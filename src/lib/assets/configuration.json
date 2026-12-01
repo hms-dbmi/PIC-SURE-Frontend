@@ -157,7 +157,7 @@
       { "text": "Filter on genomic variants" },
       { "text": "Retrieve authorized, participant-level data", "requiresLogin": true }
     ],
-    "feedbackUrl": "https://hms-dbmi.atlassian.net/servicedesk/customer/portal/5/group/6/create/362"
+    "feedbackUrl": "https://avillachlab.atlassian.net/servicedesk/customer/portal/1/create/16"
   },
   "login": {
     "description": "Where searching for, filtering on, and analyzing data is made simple.",
@@ -184,7 +184,7 @@
         "title": "Request Help",
         "description": "Need help? Submit a service desk ticket, we are here to help!",
         "icon": "fa-solid fa-handshake fa-4x",
-        "url": "https://hms-dbmi.atlassian.net/servicedesk/customer/portal/5"
+        "url": "https://avillachlab.atlassian.net/servicedesk/customer/portal/1"
       },
       {
         "title": "PIC-SURE",

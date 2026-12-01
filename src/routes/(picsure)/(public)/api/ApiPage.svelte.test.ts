@@ -127,7 +127,7 @@ describe('API page logging', () => {
         event_type: 'NAVIGATION',
         action: 'api.feedback_click',
         metadata: {
-          target: 'https://hms-dbmi.atlassian.net/servicedesk/customer/portal/5/group/6/create/362',
+          target: 'https://avillachlab.atlassian.net/servicedesk/customer/portal/1/create/16',
         },
       },
     ]);
