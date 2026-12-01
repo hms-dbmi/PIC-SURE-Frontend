@@ -15,7 +15,9 @@ test.describe('Help page', () => {
     const links = branding?.help?.links ?? [];
     expect(links.length).toBeGreaterThan(0);
     for (const { title, url } of links) {
-      const card = page.locator('.main-content a', { hasText: title });
+      const card = page
+        .locator('.main-content a')
+        .filter({ has: page.getByText(title, { exact: true }) });
       await expect(card).toBeVisible();
       await expect(card).toHaveAttribute('href', url);
       await expect(card).toHaveAttribute('target', '_blank');

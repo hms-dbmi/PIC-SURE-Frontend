@@ -126,9 +126,7 @@ describe('API page logging', () => {
       {
         event_type: 'NAVIGATION',
         action: 'api.feedback_click',
-        metadata: {
-          target: 'https://avillachlab.atlassian.net/servicedesk/customer/portal/1/create/16',
-        },
+        metadata: { target: config.branding.apiPage.feedbackUrl },
       },
     ]);
   });
