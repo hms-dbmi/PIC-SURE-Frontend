@@ -491,6 +491,34 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('toast-root')).toHaveAttribute('data-type', 'success');
     await expect(page).toHaveURL(new RegExp('/explorer'));
   });
+  test('Restoring filters the user lacks consent for warns, even when coming from Explore', async ({
+    page,
+  }) => {
+    // Given: the saved query's filter now belongs to a study the user has no consent for
+    const { GENDER } = datasetDetails.paths;
+    await mockDictionaryAPI(page, `${conceptsDetailPath}/*`, {
+      ...datasetDetails.concepts,
+      [GENDER]: { ...datasetDetails.concepts[GENDER], dataset: 'denied-study' },
+    });
+    await mockApiSuccess(page, datasetPath, mockData);
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+    await page.goto('/explorer');
+    await userIsLoggedIn(page);
+
+    // When: going from Explore to the dataset and restoring its filters
+    await page.locator('#app-nav-link-dataset').click();
+    await page.getByText(mockData[0].name, { exact: true }).click();
+    await page.waitForURL(`**/dataset/${mockData[0].uuid}`);
+    await page.getByTestId('dataset-restore-filters-trigger').click();
+    await page
+      .getByTestId('dataset-restore-filters')
+      .getByRole('button', { name: 'Restore Filters' })
+      .click();
+
+    // Then
+    await expect(page.getByTestId('explorer-filter-warning')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}$`));
+  });
   test('Restore Filters adds filters to Result Panel', async ({ page }) => {
     // Given
     await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);

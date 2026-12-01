@@ -209,6 +209,14 @@ describe('persistence and reactivity', () => {
     expect(filters.phenotypic.map((f) => f.id)).toEqual(['\\a\\', '\\b\\']);
     expect(new FilterState().phenotypic.map((f) => f.id)).toEqual(['\\a\\', '\\b\\']);
   });
+
+  it('forgets that Explore showed the filters once they are restored from elsewhere', () => {
+    filters.shownInExplore = true;
+
+    filters.restore(new LogicTree<FilterInterface>(createFilterGroup), []);
+
+    expect(filters.shownInExplore).toBe(false);
+  });
 });
 
 describe('consent-based filter access', () => {

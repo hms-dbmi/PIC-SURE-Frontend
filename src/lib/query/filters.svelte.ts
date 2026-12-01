@@ -68,6 +68,7 @@ export class FilterState {
 
   #warning: FilterWarningKind | undefined = $state();
   #discarding = false;
+  #shownInExplore = false;
 
   #phenotypic = $derived(this.#tree.leafNodes as Filter[]);
   #all = $derived([...this.#phenotypic, ...this.#genomic]);
@@ -82,6 +83,17 @@ export class FilterState {
   set warning(kind: FilterWarningKind | undefined) {
     assertNoSsrWrite('filters');
     this.#warning = kind;
+  }
+
+  /**
+   * Whether Explore, not Discover, last showed these filters, so going back to Explore needn't
+   * recheck consent. `restore()` clears it, since restored filters haven't been through Explore.
+   */
+  get shownInExplore(): boolean {
+    return this.#shownInExplore;
+  }
+  set shownInExplore(shown: boolean) {
+    this.#shownInExplore = shown;
   }
 
   get tree(): LogicTree<FilterInterface> {
@@ -295,6 +307,7 @@ export class FilterState {
     assertNoSsrWrite('filters');
     this.#tree = tree;
     this.#genomic = genomic;
+    this.#shownInExplore = false;
     this.#persist();
   }
 
