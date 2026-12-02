@@ -44,7 +44,7 @@ describe('LandingStats', () => {
     expect(stats.auth).toEqual([]);
 
     session.setToken('token');
-    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue({});
+    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue([]);
     await stats.load();
     await counts();
 
@@ -54,7 +54,7 @@ describe('LandingStats', () => {
 
   it('reloads the signed-in stats when another user signs in', async () => {
     const { transport, stats } = setup();
-    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue({});
+    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue([]);
     session.setToken(jwt('first-user'));
     await stats.load();
     await counts();
@@ -70,7 +70,7 @@ describe('LandingStats', () => {
 
   it("drops the previous user's counts before the next user's consents load", async () => {
     const { stats } = setup();
-    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue({});
+    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue([]);
     session.setToken(jwt('first-user'));
     await stats.load();
     await counts();
@@ -91,7 +91,7 @@ describe('LandingStats', () => {
 
     await stats.load();
     session.setToken('token');
-    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue({});
+    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue([]);
     await stats.load();
     await counts();
     resolveFirst(99);

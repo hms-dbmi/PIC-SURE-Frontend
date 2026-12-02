@@ -107,7 +107,7 @@ test.describe('A fresh tab', () => {
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
-    await expect.poll(() => sentConsents).toContainEqual(mockConsents['\\_consents\\']);
+    await expect.poll(() => sentConsents).toContainEqual(mockConsents);
     await expect(page.getByTestId('toast-root')).not.toBeVisible();
   });
 });

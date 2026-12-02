@@ -19,10 +19,7 @@ import { addConsents } from '#lib/explorer/Dictionary.ts';
 import { Psama } from '#lib/api/paths.ts';
 import { ApiError } from '#lib/api/errors.ts';
 
-const consents = {
-  '\\_consents\\': ['phs001', 'phs002'],
-  '\\_harmonized_consent\\': ['phs001'],
-};
+const consents = ['phs001', 'phs002'];
 
 const blankRequest = () => ({ facets: [], search: '', consents: [] });
 
@@ -40,23 +37,23 @@ beforeEach(() => {
   mockToaster.error.mockReset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   session.setToken('token');
-  session.user = { consents: {} };
+  session.user = { consents: [] };
   config.features.termsOfService = false;
   config.features.enforceTermsOfService = false;
 });
 
 describe('getConsents', () => {
-  it('unwraps the consents map from the UserConsents entity', async () => {
+  it('unwraps the consents from the UserConsents response', async () => {
     mockApi.request.mockResolvedValue({ uuid: 'abc', userId: '1234', consents });
 
     await expect(getConsents()).resolves.toEqual(consents);
     expect(mockApi.request).toHaveBeenCalledWith(Psama.User.Consents);
   });
 
-  it('returns an empty map when the response has no consents key', async () => {
+  it('returns no consents when the response has no consents key', async () => {
     mockApi.request.mockResolvedValue({ uuid: 'abc', userId: '1234' });
 
-    await expect(getConsents()).resolves.toEqual({});
+    await expect(getConsents()).resolves.toEqual([]);
   });
 
   describe('retries', () => {
@@ -139,7 +136,7 @@ describe('loadConsents', () => {
     const fresh = session.loadConsents();
     await fresh;
 
-    resolveStale({ consents: { '\\_consents\\': ['prior-user-study'] } });
+    resolveStale({ consents: ['prior-user-study'] });
     await stale;
 
     expect(session.user.consents).toEqual(consents);
@@ -209,7 +206,7 @@ describe('ensureConsentsLoaded', () => {
 
 describe('accessUnavailable', () => {
   it('distinguishes "loaded, no access" from "could not determine access"', () => {
-    session.user = { consents: {} };
+    session.user = { consents: [] };
     expect(session.accessUnavailable).toBe(false);
 
     session.user = { consents: undefined };
@@ -245,7 +242,7 @@ describe('addConsents', () => {
   });
 
   it('sends an empty list when the user genuinely has no access', async () => {
-    session.user = { consents: {} };
+    session.user = { consents: [] };
 
     await expect(addConsents(blankRequest())).resolves.toHaveProperty('consents', []);
   });

@@ -35,7 +35,7 @@ afterEach(() => {
 describe('Stats', () => {
   it('shows the public stats once the session ends, when they matched the signed-in ones', async () => {
     session.setToken('token');
-    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue({});
+    vi.spyOn(session, 'ensureConsentsLoaded').mockResolvedValue([]);
     render(Stats);
 
     await vi.waitFor(() => expect(screen.queryByText('Public counts')).not.toBeInTheDocument());
