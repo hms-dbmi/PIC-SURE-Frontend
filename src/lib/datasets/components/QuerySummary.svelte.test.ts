@@ -153,6 +153,15 @@ describe('QuerySummary', () => {
         (candidate.leafNodes as Filter[]).filter((filter) => filter.dataset === 'denied'),
       );
       mockLoadQuerySummaryData.mockReturnValue({ ...baseData, filterTree: Promise.resolve(tree) });
+      return tree;
+    }
+
+    function consentsStillLoading() {
+      let arrive!: (consents: object) => void;
+      mockSession.ensureConsentsLoaded.mockReturnValue(
+        new Promise((resolve) => (arrive = resolve)),
+      );
+      return (consents: object) => arrive(consents);
     }
 
     const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -187,7 +196,7 @@ describe('QuerySummary', () => {
     });
 
     it('restores the rest when the user goes on without them', async () => {
-      savedQueryWithDeniedFilter();
+      const saved = savedQueryWithDeniedFilter();
       render(QuerySummary, baseProps);
       await confirmRestore();
 
@@ -199,24 +208,42 @@ describe('QuerySummary', () => {
       expect((restored.leafNodes as Filter[]).map((filter) => filter.dataset)).toEqual(['allowed']);
       expect(exportState.replace).toHaveBeenCalledOnce();
       expect(goto).toHaveBeenCalledOnce();
+      // The page still shows the dataset as it was saved
+      expect(saved.leafNodes).toHaveLength(2);
     });
 
-    it('waits for consents that are still loading', async () => {
+    it('waits for consents that are still loading, and says so', async () => {
       savedQueryWithDeniedFilter();
-      let arrive!: (consents: object) => void;
-      mockSession.ensureConsentsLoaded.mockReturnValue(
-        new Promise((resolve) => (arrive = resolve)),
-      );
+      const arrive = consentsStillLoading();
       render(QuerySummary, baseProps);
 
       await confirmRestore();
       await settle();
+      const trigger = screen.getByTestId('dataset-restore-filters-trigger');
+      expect(trigger).toBeDisabled();
+      expect(trigger).toHaveTextContent('Restoring…');
       expect(filterState.restore).not.toHaveBeenCalled();
       expect(goto).not.toHaveBeenCalled();
 
       arrive({});
       expect(await screen.findByTestId('dataset-restore-unconsented')).toBeVisible();
+      expect(trigger).toBeEnabled();
       expect(filterState.restore).not.toHaveBeenCalled();
+    });
+
+    it('drops a restore when the user leaves the page before consents arrive', async () => {
+      mockLoadQuerySummaryData.mockReturnValue(baseData);
+      const arrive = consentsStillLoading();
+      const { unmount } = render(QuerySummary, baseProps);
+      await confirmRestore();
+
+      unmount();
+      arrive({});
+      await settle();
+
+      expect(filterState.restore).not.toHaveBeenCalled();
+      expect(exportState.replace).not.toHaveBeenCalled();
+      expect(goto).not.toHaveBeenCalled();
     });
 
     it("restores nothing when the user's access could not be loaded", async () => {

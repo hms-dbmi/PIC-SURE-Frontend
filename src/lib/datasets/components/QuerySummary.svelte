@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
   import { toaster } from '#lib/ui/toaster.ts';
@@ -58,33 +59,41 @@
 
   let unconsented: Filter[] = $state.raw([]);
   let unconsentedModal = $state(false);
+  let restoring = $state(false);
+  let mounted = true;
+  onDestroy(() => (mounted = false));
 
   /**
    * Checks the saved filters against the user's consents before replacing anything, so a restore
    * the user backs out of, or whose access can't be loaded, leaves the active query as it was.
+   * Consents can take seconds to arrive, so a restore whose page the user has left by then is
+   * dropped.
    */
   async function setFilters({ withoutUnconsented = false } = {}) {
     modal = false;
-    const [exportdata, filterdata, genomicData, consents] = await Promise.all([
+    restoring = true;
+    const [exportdata, savedTree, genomicData, consents] = await Promise.all([
       queryData.exports,
       queryData.filterTree,
       queryData.genomicFilters,
       session.ensureConsentsLoaded(),
-    ]);
-    if (!consents) return;
+    ]).finally(() => (restoring = false));
+    if (!consents || !mounted) return;
 
-    const denied = unconsentedFilters(filterdata, consents);
+    let tree = savedTree;
+    const denied = unconsentedFilters(savedTree, consents);
     if (denied.length > 0) {
       if (!withoutUnconsented) {
         unconsented = denied;
         unconsentedModal = true;
         return;
       }
-      filterdata.remove(...denied);
+      tree = savedTree.clone();
+      tree.remove(...unconsentedFilters(tree, consents));
     }
 
     exportState.replace(exportdata.map(mapSearchResultAsExport));
-    filterState.restore(filterdata, genomicData);
+    filterState.restore(tree, genomicData);
     // Success toasts hide after two seconds; raised before the navigation, it can expire while
     // the explorer renders.
     await goto(resolve('explorer'));
@@ -121,7 +130,8 @@
   {#if restoreQueryButton && !hasErrors}
     <div class="float-right">
       <ConfirmButton
-        label="Restore Filters"
+        label={restoring ? 'Restoring…' : 'Restore Filters'}
+        disabled={restoring}
         variant="filled-surface"
         size="sm"
         class="float-right"

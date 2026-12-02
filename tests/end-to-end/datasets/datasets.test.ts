@@ -577,7 +577,7 @@ test.describe('dataset/[uuid]', () => {
       await userIsLoggedIn(page);
 
       await confirmRestore(page);
-      await expect(page.getByTestId('dataset-restore-filters')).toBeHidden();
+      await expect(page.getByTestId('dataset-restore-filters-trigger')).toBeDisabled();
       await expect(page).toHaveURL(datasetUrl);
 
       sendConsents();

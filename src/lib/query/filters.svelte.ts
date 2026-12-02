@@ -259,11 +259,10 @@ export class FilterState {
     if (this.#phenotypic.length === 0) return;
 
     const consents = await session.ensureConsentsLoaded();
-    if (!consents?.['\\_consents\\']) return;
+    if (!consents) return;
 
-    const count = this.#removeWhere(
-      (filter) => !isGenomic(filter) && !hasConsentForFilter(filter, consents),
-    );
+    const unconsented = unconsentedFilters(this.#tree, consents);
+    const count = this.#removeWhere((filter) => unconsented.includes(filter));
     if (count > 0) log(createLog('FILTER', 'filter.remove_invalid', { count }));
   }
 
