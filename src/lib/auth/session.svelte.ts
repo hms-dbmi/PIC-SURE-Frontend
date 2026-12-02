@@ -5,7 +5,7 @@ import * as psamaUser from '#lib/api/psama/user.ts';
 import { registerSessionHooks } from '#lib/api/sessionHooks.ts';
 import { asksForTerms, awaitsTerms } from '#lib/auth/access.ts';
 import { loginRedirectPath } from '#lib/auth/loginRedirect.ts';
-import { isTopAdmin, type ConsentsMap, type User } from '#lib/auth/model/user.ts';
+import { isTopAdmin, type User } from '#lib/auth/model/user.ts';
 import type AuthProvider from '#lib/auth/providers/AuthProvider.ts';
 import {
   LOGOUT_REASON_KEY,
@@ -64,16 +64,16 @@ const awaitingTerms = (error: unknown) =>
 const CONSENTS_RETRY_DELAYS_MS = [0, 0, 3_000];
 
 /**
- * Requires PSAMA to answer 200 with an empty map when a user has no consents; its 500 is
+ * Requires PSAMA to answer 200 with an empty list when a user has no consents; its 500 is
  * indistinguishable from a transient failure. Throws once attempts are exhausted rather than
- * returning `{}` - the dictionary treats an empty list as no filter and returns everything.
+ * returning `[]` - the dictionary treats an empty list as no filter and returns everything.
  */
-export async function getConsents(): Promise<ConsentsMap> {
+export async function getConsents(): Promise<string[]> {
   for (const [attempt, delay] of CONSENTS_RETRY_DELAYS_MS.entries()) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     try {
       const res = await psamaUser.consents();
-      return res?.consents || {};
+      return res?.consents ?? [];
     } catch (error) {
       if (sessionEndedBy(error) || awaitingTerms(error)) throw error;
       if (attempt === CONSENTS_RETRY_DELAYS_MS.length - 1) {
@@ -262,16 +262,15 @@ export class Session {
   }
 
   /**
-   * `\_consents\` is the complete grant list; the harmonized and topmed keys are subsets the
-   * backend uses to authorize queries. Token-gated, so a logout in another tab cannot leave a
-   * restored sessionStorage blob reporting access the user no longer has.
+   * Token-gated, so a logout in another tab cannot leave a restored sessionStorage blob reporting
+   * access the user no longer has.
    */
   get consentedStudies(): string[] {
-    return this.isLoggedIn ? (this.#user.consents?.['\\_consents\\'] ?? []) : [];
+    return this.isLoggedIn ? (this.#user.consents ?? []) : [];
   }
 
   /**
-   * Unknown access, not absent access: `{}` is loaded-with-none, missing is unknown.
+   * Unknown access, not absent access: `[]` is loaded-with-none, missing is unknown.
    * Derived from the profile because it persists to sessionStorage and a flag would not: a
    * reload skips re-hydrating, so a flag would reset to "fine" and fail open again.
    */
@@ -365,7 +364,7 @@ export class Session {
   }
 
   /** Waits for or starts the consent request when access has not been loaded yet. */
-  ensureConsentsLoaded(): Promise<ConsentsMap | undefined> {
+  ensureConsentsLoaded(): Promise<string[] | undefined> {
     return untrack(async () => {
       await this.consentsSettled();
       if (this.#user.consents !== undefined) return this.#user.consents;

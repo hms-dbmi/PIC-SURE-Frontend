@@ -4,7 +4,6 @@ import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 
 import { browser } from '$app/env';
 import { session } from '#lib/auth/session.svelte.ts';
-import type { ConsentsMap } from '#lib/auth/model/user.ts';
 import { getConceptDetails } from '#lib/explorer/Dictionary.ts';
 import {
   log,
@@ -27,16 +26,13 @@ function isGenomic(filter: Filter): boolean {
 }
 
 /**
- * A study filter needs its study among the `\_consents\` grants. A DCC Harmonized filter belongs to no
- * single study, so, as the backend's ConsentFilterBuilder does, it needs any harmonized consent.
+ * A study filter needs its study among the user's consents. A DCC Harmonized filter is always
+ * allowed: it belongs to no single study, and the query only reads the user's own consents.
  */
-function hasConsentForFilter(filter: Filter, consents: ConsentsMap): boolean {
-  if (filter.id.startsWith(harmonizedPathPrefix)) {
-    return (consents['\\_harmonized_consent\\']?.length ?? 0) > 0;
-  }
+function hasConsentForFilter(filter: Filter, consents: string[]): boolean {
+  if (filter.id.startsWith(harmonizedPathPrefix)) return true;
   const filterDataset = filter.dataset || '';
-  const studies = consents['\\_consents\\'] ?? [];
-  return filterDataset.length > 0 && studies.some((consent) => consent.includes(filterDataset));
+  return filterDataset.length > 0 && consents.some((consent) => consent.includes(filterDataset));
 }
 
 function emptyTree(): LogicTree<FilterInterface> {
@@ -127,7 +123,7 @@ export class FilterState {
    */
   get hasInvalidFilter(): boolean {
     const consents = session.user?.consents;
-    if (this.#phenotypic.length === 0 || !consents?.['\\_consents\\']) return false;
+    if (this.#phenotypic.length === 0 || !consents) return false;
 
     return this.#phenotypic.some((filter) => !hasConsentForFilter(filter, consents));
   }
@@ -249,7 +245,7 @@ export class FilterState {
     if (this.#phenotypic.length === 0) return;
 
     const consents = await session.ensureConsentsLoaded();
-    if (!consents?.['\\_consents\\']) return;
+    if (!consents) return;
 
     const count = this.#removeWhere(
       (filter) => !isGenomic(filter) && !hasConsentForFilter(filter, consents),

@@ -84,7 +84,7 @@ describe('work started inside an effect', () => {
   });
 
   it('is not re-run when the profile it loaded changes', () => {
-    session.user = { privileges: ['QUERY'], token: 'long-term', consents: {} };
+    session.user = { privileges: ['QUERY'], token: 'long-term', consents: [] };
 
     expect(
       effectRuns(
@@ -205,9 +205,7 @@ function stubPsama(profile: object = { privileges: ['QUERY'] }) {
     vi.fn((input: RequestInfo | URL) => {
       const path = new URL(String(input), 'http://localhost').pathname;
       paths.push(path);
-      const body = path.endsWith('/consents')
-        ? { consents: { '\\_consents\\': ['phs1'] } }
-        : profile;
+      const body = path.endsWith('/consents') ? { consents: ['phs1'] } : profile;
       return Promise.resolve(new Response(JSON.stringify(body)));
     }),
   );
@@ -310,7 +308,7 @@ describe('the bootstrap', () => {
     const consents = await session.ensureConsentsLoaded();
     await booting;
 
-    expect(consents).toEqual({ '\\_consents\\': ['phs1'] });
+    expect(consents).toEqual(['phs1']);
     expect(paths.filter((path) => path.endsWith('/consents'))).toHaveLength(1);
   });
 
@@ -440,7 +438,7 @@ describe('another tab changing the token', () => {
   it('runs this page’s guards again for the new user when the other tab signs in as someone else', async () => {
     stubPsama({ privileges: ['NAMED_DATASET'] });
     session.setToken(jwt('admin'));
-    session.user = { privileges: ['SUPER_ADMIN'], consents: {} };
+    session.user = { privileges: ['SUPER_ADMIN'], consents: [] };
     let guardedToken = '';
     rerunGuards.mockImplementationOnce(async () => {
       guardedToken = session.token;
@@ -465,7 +463,7 @@ describe('another tab changing the token', () => {
   it('loads the new user’s profile when the other tab signs in as someone else', async () => {
     const paths = stubPsama({ privileges: ['NAMED_DATASET'] });
     session.setToken(jwt('user-a'));
-    session.user = { privileges: ['SUPER_ADMIN'], consents: {} };
+    session.user = { privileges: ['SUPER_ADMIN'], consents: [] };
 
     storeFromAnotherTab(jwt('user-b'));
     expect(session.user.privileges).toBeUndefined();
@@ -478,7 +476,7 @@ describe('another tab changing the token', () => {
   it('keeps the profile when the other tab refreshes the same user’s token', () => {
     const paths = stubPsama();
     session.setToken(jwt('refreshing'));
-    session.user = { privileges: ['QUERY'], consents: {} };
+    session.user = { privileges: ['QUERY'], consents: [] };
 
     storeFromAnotherTab(jwt('refreshing') + 'x');
 

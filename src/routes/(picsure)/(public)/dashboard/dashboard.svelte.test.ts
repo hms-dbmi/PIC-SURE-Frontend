@@ -39,7 +39,7 @@ describe('loadDashboardData Access column', () => {
   });
 
   it('grants access for exact and version-normalized accession matches', async () => {
-    session.user = { consents: { '\\_consents\\': ['phs001', 'phs002.c2'] } };
+    session.user = { consents: ['phs001', 'phs002.c2'] };
 
     await dashboard.load();
 
@@ -52,7 +52,7 @@ describe('loadDashboardData Access column', () => {
   });
 
   it('denies everything when the user has no consents', async () => {
-    session.user = { consents: {} };
+    session.user = { consents: [] };
 
     await dashboard.load();
 
@@ -60,7 +60,7 @@ describe('loadDashboardData Access column', () => {
   });
 
   it('denies everything when the token is gone but the user blob lingers', async () => {
-    session.user = { consents: { '\\_consents\\': ['phs001'] } };
+    session.user = { consents: ['phs001'] };
     session.removeToken();
 
     await dashboard.load();

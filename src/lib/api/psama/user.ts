@@ -1,6 +1,6 @@
 import { request } from '#lib/api/client.ts';
 import { Psama } from '#lib/api/paths.ts';
-import type { ConsentsMap, User } from '#lib/auth/model/user.ts';
+import type { User } from '#lib/auth/model/user.ts';
 
 /**
  * The signed-in user's profile. With `hasToken`, PSAMA also refreshes and returns their long-term
@@ -11,8 +11,8 @@ export function me({ hasToken = false } = {}): Promise<User> {
   return request<User>(hasToken ? `${Psama.User.Me}?hasToken` : Psama.User.Me);
 }
 
-export function consents(): Promise<{ consents?: ConsentsMap } | null> {
-  return request<{ consents?: ConsentsMap } | null>(Psama.User.Consents);
+export function consents(): Promise<{ consents?: string[] } | null> {
+  return request<{ consents?: string[] } | null>(Psama.User.Consents);
 }
 
 export function refreshLongTermToken(): Promise<{ userLongTermToken?: string }> {
