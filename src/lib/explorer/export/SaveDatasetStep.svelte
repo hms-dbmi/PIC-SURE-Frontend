@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Summary from '#lib/explorer/export/Summary.svelte';
   import TimedLoading, { type TimedMessage } from '#lib/ui/TimedLoading.svelte';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
@@ -17,6 +17,10 @@
   const RETRYING_MESSAGES: TimedMessage[] = [
     { afterMs: 0, text: "Something's taking longer than usual. We are still working on it…" },
   ];
+  let active = true;
+  onDestroy(() => {
+    active = false;
+  });
   let retrying = $state(false);
   let datasetIdPromise: Promise<void> = $state(Promise.resolve());
 
@@ -30,6 +34,7 @@
         ...exportState.variables.map(({ conceptPath }) => conceptPath),
       ];
       const res = await startQuery(request);
+      if (!active) return;
       if (!res.picsureResultId) throw new Error('No dataset ID returned');
       exportState.setDatasetId(res.picsureResultId);
       log(
@@ -39,6 +44,7 @@
         }),
       );
     } catch (error) {
+      if (!active) return;
       if (canRetry) return submitQuery(false);
       throw error;
     }

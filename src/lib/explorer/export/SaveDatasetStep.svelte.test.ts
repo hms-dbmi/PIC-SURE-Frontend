@@ -3,6 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 const mocks = vi.hoisted(() => ({ submitQuery: vi.fn(), createDatasetName: vi.fn() }));
 vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('#lib/ui/stepper/stepper.svelte.ts', () => ({
+  getStepper: () => ({ state: { current: 1 } }),
+}));
 vi.mock('#lib/api/picsure/query.ts', () => ({ ...mocks }));
 vi.mock('#lib/api/picsure/datasets.ts', () => ({ createDatasetName: mocks.createDatasetName }));
 vi.mock('#lib/explorer/export/Summary.svelte', async () => ({
@@ -32,4 +35,21 @@ it.each(['missing', 'failed'])('keeps an %s ID unsavable after retry', async (ki
   expect(exportState.canSave).toBe(false);
   await expect(exportState.saveDataset()).rejects.toThrow('No dataset ID provided');
   expect(mocks.createDatasetName).not.toHaveBeenCalled();
+});
+
+it('ignores a response from a Save step that was left', async () => {
+  let finish: (value: { picsureResultId: string }) => void = () => {};
+  mocks.submitQuery.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const oldVisit = render(SaveDatasetStep);
+  oldVisit.unmount();
+  mocks.submitQuery.mockResolvedValueOnce({ picsureResultId: 'new' });
+  render(SaveDatasetStep);
+  await waitFor(() => expect(exportState.datasetId).toBe('new'));
+  finish({ picsureResultId: 'old' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(exportState.datasetId).toBe('new');
 });
