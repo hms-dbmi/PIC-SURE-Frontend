@@ -39,6 +39,18 @@ function hasConsentForFilter(filter: Filter, consents: ConsentsMap): boolean {
   return filterDataset.length > 0 && studies.some((consent) => consent.includes(filterDataset));
 }
 
+/**
+ * The filters in `tree` the user lacks consent for, as `hasConsentForFilter` decides. None when the
+ * deployment has no consent model, which shows as a map without `\_consents\`.
+ */
+export function unconsentedFilters(
+  tree: LogicTree<FilterInterface>,
+  consents: ConsentsMap,
+): Filter[] {
+  if (!consents['\\_consents\\']) return [];
+  return (tree.leafNodes as Filter[]).filter((filter) => !hasConsentForFilter(filter, consents));
+}
+
 function emptyTree(): LogicTree<FilterInterface> {
   return new LogicTree<FilterInterface>(createFilterGroup);
 }
@@ -127,9 +139,7 @@ export class FilterState {
    */
   get hasInvalidFilter(): boolean {
     const consents = session.user?.consents;
-    if (this.#phenotypic.length === 0 || !consents?.['\\_consents\\']) return false;
-
-    return this.#phenotypic.some((filter) => !hasConsentForFilter(filter, consents));
+    return consents !== undefined && unconsentedFilters(this.#tree, consents).length > 0;
   }
 
   byType(type: string): Filter[] {

@@ -10,7 +10,16 @@ import { loadQuerySummaryData } from '#lib/query/restore.ts';
 import { QueryVersion } from '#lib/api/picsure/datasets.ts';
 import { LogicTree } from '#lib/query/logicTree.svelte.ts';
 import { createQuery } from '#lib/query/query.ts';
-import type { FilterInterface, FilterGroupInterface } from '#lib/query/filter.svelte.ts';
+import {
+  createCategoricalFilter,
+  createFilterGroup,
+  type Filter,
+  type FilterInterface,
+  type FilterGroupInterface,
+} from '#lib/query/filter.svelte.ts';
+import { filterState, unconsentedFilters } from '#lib/query/filters.svelte.ts';
+import { exportState } from '#lib/explorer/index.ts';
+import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 
 const mockBypassPath = 'some_path';
 
@@ -24,7 +33,11 @@ vi.mock('#lib/config/config.svelte.ts', () => ({ config: mockConfig }));
 
 vi.mock('#lib/query/filters.svelte.ts', () => ({
   filterState: { all: [], restore: vi.fn() },
+  unconsentedFilters: vi.fn(),
 }));
+
+const mockSession = vi.hoisted(() => ({ ensureConsentsLoaded: vi.fn() }));
+vi.mock('#lib/auth/session.svelte.ts', () => ({ session: mockSession }));
 
 const mockConceptPath = vi.hoisted(() => vi.fn());
 vi.mock('#lib/explorer/index.ts', () => ({
@@ -71,10 +84,22 @@ const baseData = {
 
 const baseProps = { query: createQuery(), sourceVersion: QueryVersion.V3 };
 
+async function confirmRestore() {
+  await fireEvent.click(await screen.findByTestId('dataset-restore-filters-trigger'));
+  await fireEvent.click(
+    within(screen.getByTestId('dataset-restore-filters')).getByRole('button', {
+      name: 'Restore Filters',
+    }),
+  );
+}
+
 describe('QuerySummary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConfig.features.restoreV2queries = false;
+    vi.mocked(goto).mockResolvedValue();
+    mockSession.ensureConsentsLoaded.mockResolvedValue({});
+    vi.mocked(unconsentedFilters).mockReturnValue([]);
   });
 
   it('shows the enabled Restore Filters button when there are no errors', async () => {
@@ -94,12 +119,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
     render(QuerySummary, { ...baseProps, name: 'cohort' });
 
-    await fireEvent.click(await screen.findByTestId('dataset-restore-filters-trigger'));
-    await fireEvent.click(
-      within(screen.getByTestId('dataset-restore-filters')).getByRole('button', {
-        name: 'Restore Filters',
-      }),
-    );
+    await confirmRestore();
     await waitFor(() => expect(goto).toHaveBeenCalled());
     expect(toaster.success).not.toHaveBeenCalled();
 
@@ -109,6 +129,108 @@ describe('QuerySummary', () => {
         description: 'Filters restored for cohort dataset.',
       }),
     );
+  });
+
+  describe('restoring filters the user may lack consent for', () => {
+    const filterOn = (dataset: string, name: string) =>
+      createCategoricalFilter(
+        {
+          conceptPath: `\\${dataset}\\${name}\\`,
+          dataset,
+          name,
+          display: name,
+          allowFiltering: true,
+        } as SearchResult,
+        ['value'],
+      );
+
+    // The consent rule itself is covered in filters.svelte.test.ts; here the 'denied' study stands
+    // in for whatever the user lacks consent for.
+    function savedQueryWithDeniedFilter() {
+      const tree = new LogicTree<FilterInterface>(createFilterGroup);
+      tree.add(filterOn('allowed', 'age'), filterOn('denied', 'sex'));
+      vi.mocked(unconsentedFilters).mockImplementation((candidate) =>
+        (candidate.leafNodes as Filter[]).filter((filter) => filter.dataset === 'denied'),
+      );
+      mockLoadQuerySummaryData.mockReturnValue({ ...baseData, filterTree: Promise.resolve(tree) });
+    }
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('asks before replacing the active query and names the filters', async () => {
+      savedQueryWithDeniedFilter();
+      render(QuerySummary, baseProps);
+
+      await confirmRestore();
+
+      const prompt = await screen.findByTestId('dataset-restore-unconsented');
+      expect(prompt).toHaveTextContent('sex');
+      expect(prompt).not.toHaveTextContent('age');
+      expect(filterState.restore).not.toHaveBeenCalled();
+      expect(exportState.replace).not.toHaveBeenCalled();
+      expect(goto).not.toHaveBeenCalled();
+      expect(toaster.success).not.toHaveBeenCalled();
+    });
+
+    it('leaves the active query alone when the user cancels', async () => {
+      savedQueryWithDeniedFilter();
+      render(QuerySummary, baseProps);
+      await confirmRestore();
+
+      const prompt = await screen.findByTestId('dataset-restore-unconsented');
+      await fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }));
+      await settle();
+
+      expect(filterState.restore).not.toHaveBeenCalled();
+      expect(exportState.replace).not.toHaveBeenCalled();
+      expect(goto).not.toHaveBeenCalled();
+    });
+
+    it('restores the rest when the user goes on without them', async () => {
+      savedQueryWithDeniedFilter();
+      render(QuerySummary, baseProps);
+      await confirmRestore();
+
+      const prompt = await screen.findByTestId('dataset-restore-unconsented');
+      await fireEvent.click(within(prompt).getByRole('button', { name: 'Restore Without Them' }));
+
+      await waitFor(() => expect(toaster.success).toHaveBeenCalled());
+      const [restored] = vi.mocked(filterState.restore).mock.calls[0];
+      expect((restored.leafNodes as Filter[]).map((filter) => filter.dataset)).toEqual(['allowed']);
+      expect(exportState.replace).toHaveBeenCalledOnce();
+      expect(goto).toHaveBeenCalledOnce();
+    });
+
+    it('waits for consents that are still loading', async () => {
+      savedQueryWithDeniedFilter();
+      let arrive!: (consents: object) => void;
+      mockSession.ensureConsentsLoaded.mockReturnValue(
+        new Promise((resolve) => (arrive = resolve)),
+      );
+      render(QuerySummary, baseProps);
+
+      await confirmRestore();
+      await settle();
+      expect(filterState.restore).not.toHaveBeenCalled();
+      expect(goto).not.toHaveBeenCalled();
+
+      arrive({});
+      expect(await screen.findByTestId('dataset-restore-unconsented')).toBeVisible();
+      expect(filterState.restore).not.toHaveBeenCalled();
+    });
+
+    it("restores nothing when the user's access could not be loaded", async () => {
+      mockSession.ensureConsentsLoaded.mockResolvedValue(undefined);
+      mockLoadQuerySummaryData.mockReturnValue(baseData);
+      render(QuerySummary, baseProps);
+
+      await confirmRestore();
+      await settle();
+
+      expect(filterState.restore).not.toHaveBeenCalled();
+      expect(exportState.replace).not.toHaveBeenCalled();
+      expect(goto).not.toHaveBeenCalled();
+    });
   });
 
   it('passes a V3 summary through to loadQuerySummaryData without filtering system fields', async () => {

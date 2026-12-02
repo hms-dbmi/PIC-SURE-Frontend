@@ -9,6 +9,17 @@ export const userIsLoggedIn = async (page: Page) => {
   ).toBeVisible();
 };
 
+/** The state a reload lands in before access has loaded: privileges intact, no consents. */
+export async function reloadStateWithoutAccess(page: Page) {
+  await page.addInitScript(() => {
+    const raw = sessionStorage.getItem('user');
+    if (!raw) return;
+    const stored = JSON.parse(raw);
+    delete stored.consents;
+    sessionStorage.setItem('user', JSON.stringify(stored));
+  });
+}
+
 export const expectUniqueIds = async (page: Page) => {
   const duplicates = await page.evaluate(() => {
     const counts = new Map<string, number>();

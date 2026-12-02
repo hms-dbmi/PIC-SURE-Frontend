@@ -27,7 +27,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   registerAssociatedStudies: vi.fn(),
 }));
 
-import { FilterState, filterState } from '#lib/query/filters.svelte.ts';
+import { FilterState, filterState, unconsentedFilters } from '#lib/query/filters.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { getConceptDetails } from '#lib/explorer/Dictionary.ts';
 import { log } from '#lib/telemetry/logger.ts';
@@ -236,6 +236,31 @@ describe('consent-based filter access', () => {
     await filters.removeInvalid();
 
     expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual(['authorized-dataset']);
+  });
+
+  describe('checking a query that is not the active one', () => {
+    function savedTree() {
+      const tree = new LogicTree<FilterInterface>(createFilterGroup);
+      tree.add(
+        createCategoricalFilter(mockSearchResult('\\demo\\authorized\\', 'authorized-dataset'), [
+          'value',
+        ]),
+        createCategoricalFilter(mockSearchResult('\\demo\\denied\\', 'denied-dataset'), ['value']),
+      );
+      return tree;
+    }
+
+    it('names the filters the user lacks consent for', () => {
+      const unconsented = unconsentedFilters(savedTree(), {
+        '\\_consents\\': ['authorized-dataset'],
+      });
+
+      expect(unconsented.map((filter) => filter.dataset)).toEqual(['denied-dataset']);
+    });
+
+    it('accepts every filter on a deployment without a consent model', () => {
+      expect(unconsentedFilters(savedTree(), {})).toEqual([]);
+    });
   });
 
   it('does not mark gene or SNP filters invalid, since they belong to no study', () => {
