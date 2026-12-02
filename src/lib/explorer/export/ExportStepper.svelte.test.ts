@@ -8,9 +8,8 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   config: { features: { explorer: { enablePfbExport: false, showTreeStep: false } }, settings: {} },
 }));
 import ExportStepper from './ExportStepper.svelte';
-import { exportState } from './export.svelte.ts';
+import { exportState, mapSearchResultAsExport } from './export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
-import { mapSearchResultAsExport } from './export.svelte.ts';
 afterEach(() => {
   cleanup();
   exportState.clear();
