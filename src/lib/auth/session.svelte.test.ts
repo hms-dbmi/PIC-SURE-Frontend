@@ -175,15 +175,19 @@ describe('a refreshed token', () => {
 
   it('is ignored while a logout waits for PSAMA', async () => {
     const psamaLogout = holdFirstRequest();
-    session.setToken(jwt('leaving'));
+    const token = jwt('leaving');
+    session.setToken(token);
     session.user = { privileges: ['QUERY'] };
 
     const loggingOut = session.logout();
-    sessionHooks().onTokenRefreshed(jwt('leaving') + 'refreshed');
+    // Same subject: another user's token would end the session on its own, fix or not.
+    sessionHooks().onTokenRefreshed(token + 'refreshed');
+    const tokenDuringLogout = localStorage.getItem('token');
     psamaLogout.respond(new Response('{}'));
     await loggingOut;
     await new Promise((resolve) => setTimeout(resolve));
 
+    expect(tokenDuringLogout).toBe(token);
     // Only PSAMA's logout: no profile or consents request for the refreshed token.
     expect(fetch).toHaveBeenCalledOnce();
     expect(localStorage.getItem('token')).toBeNull();
