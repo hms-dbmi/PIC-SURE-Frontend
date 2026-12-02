@@ -133,7 +133,7 @@ export class Session {
       console.log('Clearing expired token from storage.');
       this.clear();
       log(createLog('AUTH', 'session.expired'));
-    } else {
+    } else if (token) {
       this.#token = token;
       this.user = restoreUser();
     }
@@ -451,9 +451,12 @@ export class Session {
     }
   }
 
-  /** Takes a refreshed token for the signed-in user. One that arrives after a logout is ignored. */
+  /**
+   * Takes a refreshed token for the signed-in user. One that arrives during or after a logout is
+   * ignored.
+   */
   refresh(token: string): Promise<void> {
-    if (!untrack(() => this.isLoggedIn)) return Promise.resolve();
+    if (this.#pendingLogout || !untrack(() => this.isLoggedIn)) return Promise.resolve();
     return this.login(token);
   }
 
