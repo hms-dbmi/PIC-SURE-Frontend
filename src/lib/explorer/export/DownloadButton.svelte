@@ -28,7 +28,7 @@
   );
 
   async function download(): Promise<void> {
-    if (!config.features.explorer.allowDownload) {
+    if (isDownloading || !config.features.explorer.allowDownload) {
       return;
     }
     if (!datasetId) {
@@ -102,7 +102,9 @@
       {config.branding.explorePage.confirmDownloadMessage ||
         'This action will download the data to your local machine. Are you sure you want to proceed?'}
     </ConfirmDialog>
-    <Button onclick={() => (config.features.confirmDownload ? (modalOpen = true) : download())}
+    <Button
+      disabled={isDownloading}
+      onclick={() => (config.features.confirmDownload ? (modalOpen = true) : download())}
       ><i class="fa-solid fa-download mr-1"></i>{format.label}
       {#if isDownloading}
         <Loading ring size="micro" color="white" />

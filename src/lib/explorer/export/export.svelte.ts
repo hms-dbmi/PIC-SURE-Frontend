@@ -170,6 +170,7 @@ class ExportState {
   setDatasetId(id: string | undefined) {
     assertNoSsrWrite('exportState');
     this.#datasetId = id;
+    this.#downloadLocked = true;
   }
 
   setDatasetName(name: string | undefined) {
@@ -196,7 +197,9 @@ class ExportState {
     if (!id) throw new Error('No dataset ID provided');
     await withBackoff(
       async () => {
+        if (id !== this.#datasetId) return;
         const { status } = await getQueryStatus(id);
+        if (id !== this.#datasetId) return;
         if (status === 'ERROR') {
           this.setDownloadLocked(true);
           throw new ExportStatusError(status);

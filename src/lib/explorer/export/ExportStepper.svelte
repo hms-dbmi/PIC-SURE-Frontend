@@ -33,7 +33,8 @@
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
 
-  onMount(async () => {
+  onMount(() => {
+    exportState.resetStepper();
     exportState.setRequest(
       buildRequest(filterState.queryFilters, 'COUNT', (query) => {
         // populate selected export columns from filters

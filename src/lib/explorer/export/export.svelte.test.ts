@@ -268,3 +268,26 @@ describe('the result type', () => {
     expect(exportState.request.query.expectedResultType).toBe('DATAFRAME_PFB');
   });
 });
+
+describe('superseded exports', () => {
+  it.each(['AVAILABLE', 'ERROR'])('ignores an old %s response', async (status) => {
+    let finish: (value: { status: string }) => void = () => {};
+    mocks.getQueryStatus.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    exportState.setDatasetId('old');
+    const oldPoll = exportState.waitForExport();
+    exportState.setDatasetId('new');
+    if (status === 'ERROR') exportState.setDownloadLocked(false);
+    finish({ status });
+    await oldPoll;
+    expect(exportState.downloadLocked).toBe(status !== 'ERROR');
+  });
+  it('locks a new dataset even when the previous export was ready', () => {
+    exportState.setDownloadLocked(false);
+    exportState.setDatasetId('new');
+    expect(exportState.downloadLocked).toBe(true);
+  });
+});
