@@ -69,7 +69,6 @@ const drop = (event: Partial<DropEvent>): DropEvent => ({
   sourceId: 'a',
   targetId: null,
   canceled: false,
-  moved: true,
   reordered: false,
   ...event,
 });
@@ -286,16 +285,15 @@ describe('classifyDrop', () => {
   });
 
   it('treats a click on the own container as no movement', () => {
-    expect(classifyDrop(tree, a, drop({ targetId: 'root', moved: false }))).toEqual({
+    expect(classifyDrop(tree, a, drop({ targetId: 'root' }))).toEqual({
       type: 'no-movement',
     });
     const b = get(tree, 'b');
-    expect(classifyDrop(tree, b, drop({ sourceId: 'b', targetId: 'G', moved: false }))).toEqual({
+    expect(classifyDrop(tree, b, drop({ sourceId: 'b', targetId: 'G' }))).toEqual({
       type: 'no-movement',
     });
-    expect(classifyDrop(tree, a, drop({ targetId: 'root' }))).toEqual({
-      type: 'fallback',
-      targetId: 'root',
+    expect(classifyDrop(tree, a, drop({ targetId: 'root', reordered: true }))).toEqual({
+      type: 'reorder-applied',
     });
   });
 
