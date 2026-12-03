@@ -56,9 +56,11 @@
     children: Snippet;
     /** Runs when the popover opens, and again when a click pins one that hover or focus opened. */
     onopen?: (by: TriggerType) => void;
+    /** Bind to open or close the popover from outside its triggers. */
+    open?: boolean;
   }
 
-  const {
+  let {
     role = 'tooltip',
     label,
     triggerTypes = ['click'],
@@ -69,6 +71,7 @@
     trigger,
     children,
     onopen,
+    open = $bindable(false),
   }: Props = $props();
 
   // The pointer must rest on the trigger this long before it opens, so a pointer passing over
@@ -77,7 +80,6 @@
   const HOVER_REST_MS = 150;
 
   const id = $props.id();
-  let open = $state(false);
   // A popover opened by click stays open when the pointer or focus leaves; one opened by hover
   // or focus closes with it.
   let openedBy: TriggerType | undefined;
