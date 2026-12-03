@@ -22,7 +22,11 @@
     { name: 'hpds-open-access', title: 'Open Queries', signedInOnly: false },
   ];
   const SERVICE_PARAM = 'service';
-  const UNAVAILABLE = 'API documentation is unavailable on this deployment.';
+  const problems = {
+    unavailable: 'API documentation is unavailable on this deployment.',
+    failed: 'Unable to load API documentation. Please try again.',
+  };
+  type Problem = keyof typeof problems;
   type SelectSource = 'tab' | 'url' | 'session';
 
   let documented = $state.raw<string[]>([]);
@@ -36,7 +40,7 @@
   let selected = $state('');
   let loading = $state(true);
   let hasRendered = $state(false);
-  let error = $state('');
+  let problem = $state<Problem>();
   let host: HTMLDivElement;
   let controller: AbortController | undefined;
   let generation = 0;
@@ -80,7 +84,7 @@
     const signal = controller.signal;
     const request = ++generation;
     loading = true;
-    error = '';
+    problem = undefined;
     let stage = index ? 'registry' : 'document';
     try {
       if (index) {
@@ -91,7 +95,7 @@
         documented = names;
         selected = serviceFromUrl() ?? visible[0]?.name ?? '';
         if (!selected) {
-          fail(UNAVAILABLE);
+          fail('unavailable');
           return;
         }
       }
@@ -167,16 +171,16 @@
           ),
         );
       }
-      fail(unavailable ? UNAVAILABLE : 'Unable to load API documentation. Please try again.');
+      fail(unavailable ? 'unavailable' : 'failed');
     } finally {
       if (request === generation) loading = false;
     }
   }
 
-  function fail(message: string) {
-    error = message;
+  function fail(next: Problem) {
+    problem = next;
     announceNext = false;
-    void announcer.announce(message);
+    void announcer.announce(problems[next]);
   }
 
   function retry() {
@@ -252,7 +256,7 @@
       controller?.abort();
       selected = '';
       loading = false;
-      fail(UNAVAILABLE);
+      fail('unavailable');
     });
   });
 
@@ -295,17 +299,19 @@
         <p class="mx-0 mt-4">
           Loading API documentation{selected ? ` for ${titleOf(selected)}` : ''}…
         </p>
-      {:else if error}
+      {:else if problem}
         <div class="border border-surface-200 rounded p-4 mt-4">
-          <p class="mx-0">{error}</p>
-          <Button variant="outlined-static" class="mt-2" onclick={retry}>Retry</Button>
+          <p class="mx-0">{problems[problem]}</p>
+          {#if problem === 'failed'}
+            <Button variant="outlined-static" class="mt-2" onclick={retry}>Retry</Button>
+          {/if}
         </div>
       {/if}
       <div
         bind:this={host}
         {@attach nestHeadings}
         class="swagger-host"
-        hidden={!hasRendered || !!error}
+        hidden={!hasRendered || !!problem}
       ></div>
     {/snippet}
   </Tabs>
