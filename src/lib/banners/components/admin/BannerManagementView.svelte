@@ -204,8 +204,9 @@
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    if (event.canceled)
+    if (event.canceled) {
       queue.orderUuids = dragStartOrder.filter((uuid) => queue.orderUuids.includes(uuid));
+    }
     activeDragUuid = null;
     dragTargetUuid = null;
     dragStartOrder = [];
