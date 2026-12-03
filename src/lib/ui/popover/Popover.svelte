@@ -54,7 +54,7 @@
     'data-testid'?: string;
     trigger: Snippet<[PopoverTriggerProps]>;
     children: Snippet;
-    /** Runs when the popover opens, and again when a click pins one that hover or focus opened. */
+    /** Runs when a trigger opens it, and again when a click pins one that hover or focus opened. */
     onopen?: (by: TriggerType) => void;
     /** Bind to open or close the popover from outside its triggers. */
     open?: boolean;
