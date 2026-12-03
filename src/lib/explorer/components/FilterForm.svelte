@@ -20,7 +20,6 @@
   // One shared empty selection, so re-reading props with no filter doesn't reset the draft.
   const noSelection: string[] = [];
   let lastSearchTerm = '';
-  let loading = $state(false);
 
   const bound = (value: number | string | undefined | null) =>
     value !== undefined && value !== null ? value.toString() : '';
@@ -64,7 +63,6 @@
     const allOptions = concept.values || [];
     if (allOptions.length === 0) return;
 
-    loading = true;
     if (search !== lastSearchTerm) {
       unselectedOptions = [];
       lastSearchTerm = search;
@@ -83,7 +81,6 @@
       .slice(0, pageSize);
 
     unselectedOptions = [...unselectedOptions, ...nextOptions];
-    loading = false;
   }
 </script>
 
@@ -107,7 +104,6 @@
         <OptionsSelectionList
           bind:unselectedOptions
           bind:selectedOptions
-          bind:currentlyLoading={loading}
           allOptions={concept.values}
           onscroll={getNextValues}
           onselectall={logSelectAll}

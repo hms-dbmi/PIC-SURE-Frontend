@@ -195,6 +195,38 @@ test.describe('Filter warning navigation', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('genomicFilters'))).toBe('[]');
   });
 
+  test('keeps the warning text until the dialog has closed', async ({ page }) => {
+    await seedDeniedFilter(page);
+    await page.goto('/discover');
+    await page.locator('#app-nav-link-explorer').click();
+    const warning = page.getByRole('alertdialog');
+    await expect(warning).toBeVisible();
+    const shown = (await warning.textContent()) ?? '';
+
+    // Record the dialog's text on every DOM change until it has gone.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seenWarnings: string[] }).seenWarnings = seen;
+      new MutationObserver(() => {
+        const dialog = document.querySelector('[role="alertdialog"]');
+        if (dialog) seen.push(dialog.textContent ?? '');
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    });
+    await page.getByRole('button', { name: 'Back to Discover' }).click();
+    await expect(warning).toBeHidden();
+
+    const seen = await page.evaluate(
+      () => (window as unknown as { seenWarnings: string[] }).seenWarnings,
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    for (const text of seen) expect(text).toBe(shown);
+  });
+
   [
     { seed: seedDeniedFilter, from: '/discover', to: 'explorer', back: 'Back to Discover' },
     { seed: seedGenomicFilter, from: '/explorer', to: 'discover', back: 'Back to Explore' },

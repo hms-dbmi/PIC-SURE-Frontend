@@ -41,8 +41,6 @@ export class FilterTreeEditor {
   #lastProjected: OrderMap | null = null;
   #snapshot: string | null = null;
   #reordered = false;
-  // A drag-over moved the source; false for a click on the handle.
-  #moved = false;
 
   constructor(tree: LogicTree<FilterInterface>, saved = tree.serialized) {
     this.tree = tree;
@@ -105,7 +103,6 @@ export class FilterTreeEditor {
     if (node) this.activeNode = node;
     this.#snapshot = this.tree.serialized;
     this.#reordered = false;
-    this.#moved = false;
   };
 
   dragOver = (event: DragOverEvent) => {
@@ -127,7 +124,6 @@ export class FilterTreeEditor {
       this.#projected = result.order;
       this.#lastProjected = result.order;
       this.#reordered = true;
-      this.#moved = true;
       if (this.activeNode) applyOrder(this.tree, this.activeNode, result.order);
     }
   };
@@ -139,7 +135,6 @@ export class FilterTreeEditor {
       targetId: target?.id ? String(target.id) : null,
       targetData: target?.data as DropZoneData | undefined,
       canceled: event.canceled,
-      moved: this.#moved,
       reordered: this.#reordered,
     });
 
@@ -179,7 +174,6 @@ export class FilterTreeEditor {
     this.#lastProjected = null;
     this.#snapshot = null;
     this.#reordered = false;
-    this.#moved = false;
   }
 }
 
