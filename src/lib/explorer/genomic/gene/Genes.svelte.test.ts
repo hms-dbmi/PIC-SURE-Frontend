@@ -18,6 +18,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   log: vi.fn(),
   createLog: vi.fn(),
   getPageContext: vi.fn(),
+  registerSignedInUser: vi.fn(),
 }));
 
 vi.mock('#lib/ui/toaster.ts', () => ({
@@ -106,5 +107,30 @@ describe('Genes', () => {
 
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2), { timeout: 2000 });
     expect(mockGet.mock.calls[1][1]?.query).toMatchObject({ query: 'BRC' });
+  });
+
+  it('shows the latest search when an earlier one answers last', async () => {
+    render(Genes);
+    await genesHaveLoaded();
+
+    const answers: ((genes: string[]) => void)[] = [];
+    mockGet.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          answers.push((genes) => resolve({ results: genes, total: genes.length, page: 1 })),
+        ),
+    );
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await fireEvent.input(search, { target: { value: 'BR' } });
+    await waitFor(() => expect(answers).toHaveLength(1), { timeout: 2000 });
+    await fireEvent.input(search, { target: { value: 'CF' } });
+    await waitFor(() => expect(answers).toHaveLength(2), { timeout: 2000 });
+
+    answers[1](['CFTR']);
+    await screen.findByRole('checkbox', { name: 'CFTR' });
+    answers[0](['BRCA1', 'BRCA2']);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(optionsIn('available')).toEqual(['CFTR']);
   });
 });
