@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '#lib/ui/Button.svelte';
+  import { toaster } from '#lib/ui/toaster.ts';
   import type { ButtonSize, ButtonVariant } from '#lib/ui/button.ts';
 
   import { createInstance } from '#lib/auth/providerRegistry.ts';
@@ -34,25 +35,35 @@
   );
   const help = $derived(sanitizeHTML(helpText ?? ''));
 
+  let starting = $state(false);
+
   let login = async (redirectTo: string, providerType: string) => {
-    log(
-      createLog(
-        'AUTH_LOGIN',
-        'login.click',
-        { provider: providerType },
-        { idp: provider?.name ?? undefined },
-      ),
-    );
-    let instance = await createInstance(provider!);
-    instance.login(redirectTo, providerType).then(() => {
+    if (starting) return;
+    starting = true;
+    try {
+      log(
+        createLog(
+          'AUTH_LOGIN',
+          'login.click',
+          { provider: providerType },
+          { idp: provider?.name ?? undefined },
+        ),
+      );
+      const instance = await createInstance(provider!);
+      await instance.login(redirectTo, providerType);
       explorerSearch.reset();
-    });
+    } catch (err) {
+      starting = false;
+      console.error(err);
+      toaster.error({ description: 'Unable to start login. Please try again.' });
+    }
   };
 </script>
 
 {#if provider}
   <Button
     data-testid={testId}
+    disabled={starting}
     {variant}
     {size}
     class={className}
