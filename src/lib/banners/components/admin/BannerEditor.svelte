@@ -15,7 +15,7 @@
   } from '#lib/banners/model/banner.ts';
   import { BANNER_CONTENT_MAX_LENGTH, BANNER_TITLE_MAX_LENGTH } from '#lib/banners/model/limits.ts';
   import { BANNER_APPEARANCE_PRESENTATION } from '#lib/banners/components/presentation.ts';
-  import { BannerDraftForm, type BannerEditorMode } from '#lib/banners/draft.svelte.ts';
+  import { BannerDraftForm, type BannerEditorView } from '#lib/banners/draft.svelte.ts';
   import { sanitizeBannerHTML } from '#lib/banners/model/html.ts';
   import { createUnsavedGuard } from '#lib/ui/unsavedGuard.svelte.ts';
   import { cardClass } from '#lib/ui/surface.ts';
@@ -23,21 +23,15 @@
   type EditorTransition = { kind: 'cancel' };
 
   interface Props {
-    banner?: ManagedBanner | null;
-    mode?: BannerEditorMode;
+    view?: BannerEditorView;
     onsuccess?: (banner: ManagedBanner) => void;
     oncancel?: () => void;
   }
 
-  let {
-    banner = null,
-    mode = undefined,
-    onsuccess = () => {},
-    oncancel = () => {},
-  }: Props = $props();
+  let { view = { kind: 'create' }, onsuccess = () => {}, oncancel = () => {} }: Props = $props();
   // The management view mounts a new editor for each banner it opens, so the form reads its
   // source once.
-  const form = untrack(() => new BannerDraftForm(banner, mode));
+  const form = untrack(() => new BannerDraftForm(view));
   const contentLimit = BANNER_CONTENT_MAX_LENGTH.toLocaleString('en-US');
   const appearanceOptions = BANNER_APPEARANCES.map((value) => ({
     value,
