@@ -7,7 +7,7 @@ import {
   facetResultPath,
   geneValues,
 } from '../../../support/mock-data';
-import { userIsLoggedIn } from '../../utils';
+import { chooseGenomicFilterType, userIsLoggedIn } from '../../utils';
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
@@ -103,4 +103,24 @@ test.describe('Single-flag branches', () => {
     // Then
     await expect(page.getByTestId('explorer-genomic-filter-open')).not.toBeVisible();
   });
+});
+
+test('Leaving the genomic filter page by another link drops its unsaved selections', async ({
+  page,
+}) => {
+  await mockApiSuccess(page, '*/**/picsure/hpds/auth/search/values?*', geneValues);
+  await page.goto('/explorer/genome-filter');
+  await chooseGenomicFilterType(page, 'gene');
+  const available = page.getByTestId('ui-options-selection-list-available');
+  const selected = page.getByTestId('ui-options-selection-list-selected');
+  await available.getByLabel(geneValues.results[0]).click();
+  await expect(selected.getByLabel(geneValues.results[0])).toBeVisible();
+
+  await page.locator('#app-nav-link-explorer').click();
+  await expect(page).toHaveURL('/explorer');
+  await page.getByTestId('explorer-genomic-filter-open').click();
+  await chooseGenomicFilterType(page, 'gene');
+
+  await expect(available.getByLabel(geneValues.results[0])).toBeVisible();
+  await expect(selected.getByRole('listitem')).toHaveCount(0);
 });
