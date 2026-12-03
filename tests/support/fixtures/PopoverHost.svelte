@@ -1,10 +1,11 @@
 <script lang="ts">
-  import Popover from '#lib/ui/popover/Popover.svelte';
+  import Popover, { type TriggerType } from '#lib/ui/popover/Popover.svelte';
 
+  let { triggerTypes = ['click'] }: { triggerTypes?: TriggerType[] } = $props();
   let open = $state(false);
 </script>
 
-<Popover bind:open>
+<Popover bind:open {triggerTypes}>
   {#snippet trigger(props)}
     <button {...props} type="button">Details</button>
   {/snippet}

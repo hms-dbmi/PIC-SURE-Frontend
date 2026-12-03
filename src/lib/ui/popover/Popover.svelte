@@ -93,6 +93,7 @@
   function show(by: TriggerType) {
     // A click pins a popover that hover or focus opened; nothing downgrades a click-opened one.
     if (open && (openedBy === 'click' || by !== 'click')) return;
+    clearTimeout(hoverTimer);
     open = true;
     openedBy = by;
     onopen?.(by);
