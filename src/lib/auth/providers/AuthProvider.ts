@@ -77,8 +77,10 @@ export default class AuthProvider implements AuthData {
     if (!browser) return;
     sessionStorage.setItem('redirect', redirectTo);
     sessionStorage.setItem('providerName', this.name);
-    type && sessionStorage.setItem('type', type);
-    idp && sessionStorage.setItem('idp', idp);
+    if (type) sessionStorage.setItem('type', type);
+    else sessionStorage.removeItem('type');
+    if (idp) sessionStorage.setItem('idp', idp);
+    else sessionStorage.removeItem('idp');
   }
 
   protected getState() {
