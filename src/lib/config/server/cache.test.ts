@@ -137,7 +137,7 @@ describe('configCache', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     vi.advanceTimersByTime(29_999);
-    // Awaited without running timers: it must resolve without a backoff sleep.
+    // Awaited without running timers, so it resolves without any backoff sleep.
     await getConfig();
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
@@ -146,6 +146,24 @@ describe('configCache', () => {
     await vi.runAllTimersAsync();
     await afterCooldown;
     expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('fetches on a forced refresh during the cooldown', async () => {
+    fetchMock.mockRejectedValue(new Error('network error'));
+
+    const { getConfig } = await loadConfigCache();
+    const first = getConfig();
+    await vi.runAllTimersAsync();
+    await first;
+
+    const featuresData = [{ name: 'FEATURE_A', value: 'true' }];
+    fetchMock.mockResolvedValue(jsonResponse(featuresData));
+    const forced = getConfig(true);
+    await vi.runAllTimersAsync();
+    const result = await forced;
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(result.features).toEqual(featuresData);
   });
 
   it('gives a forced refresh rows from a request that started after it was called', async () => {
