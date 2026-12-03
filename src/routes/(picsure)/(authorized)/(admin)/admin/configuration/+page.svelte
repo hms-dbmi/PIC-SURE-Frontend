@@ -68,9 +68,17 @@
   // replaceState doesn't update page.url, so this doesn't fire for tab clicks. The banner editor's
   // navigation guard has already confirmed any unsaved changes by the time the URL changes.
   $effect(() => {
-    const linked = tabFromUrl(page.url) ?? visibleTabs[0];
+    const url = page.url;
+    const linked = untrack(() => tabFromUrl(url) ?? visibleTabs[0]);
     untrack(() => {
       if (linked !== tabSet) showTab(linked);
+    });
+  });
+
+  $effect(() => {
+    const tabs = visibleTabs;
+    untrack(() => {
+      if (!tabs.includes(tabSet)) showTab(tabs[0]);
     });
   });
 

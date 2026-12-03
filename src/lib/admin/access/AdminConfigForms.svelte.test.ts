@@ -86,3 +86,22 @@ describe('admin configuration forms', () => {
     expect(screen.getByLabelText('Name:')).toHaveValue('Analyst');
   });
 });
+
+it('ignores a second submit while saving and allows another after completion', async () => {
+  let finish!: () => void;
+  vi.mocked(admin.roles.update).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { container } = render(RoleForm, { role, privilegeList });
+  await save(container);
+  await save(container);
+  expect(admin.roles.update).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('admin-role-save')).toBeDisabled();
+  finish();
+  await vi.waitFor(() => expect(screen.getByTestId('admin-role-save')).toBeEnabled());
+  await save(container);
+  expect(admin.roles.update).toHaveBeenCalledTimes(2);
+});
