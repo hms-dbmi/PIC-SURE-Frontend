@@ -51,14 +51,21 @@
       );
       const instance = await createInstance(provider!);
       await instance.login(redirectTo, providerType);
-      explorerSearch.reset();
     } catch (err) {
       starting = false;
       console.error(err);
       toaster.error({ description: 'Unable to start login. Please try again.' });
+      return;
     }
+    explorerSearch.reset();
   };
 </script>
+
+<svelte:window
+  onpageshow={(event) => {
+    if (event.persisted) starting = false;
+  }}
+/>
 
 {#if provider}
   <Button

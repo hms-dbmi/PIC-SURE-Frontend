@@ -50,6 +50,21 @@ describe('starting a login', () => {
     expect(createInstance).toHaveBeenCalledOnce();
   });
 
+  it('allows another login when Back restores the page from the back-forward cache', async () => {
+    render(LoginButton, { provider });
+    const button = screen.getByRole('button', { name: 'Log In' });
+    await fireEvent.click(button);
+    await waitFor(() => expect(reset).toHaveBeenCalledOnce());
+
+    await fireEvent(window, Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(button).toBeDisabled();
+    await fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(button).toBeEnabled();
+
+    await fireEvent.click(button);
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+  });
+
   it.each(['provider load', 'provider login'])('allows retry after failed %s', async (stage) => {
     const failed = Promise.withResolvers<never>();
     (stage === 'provider load' ? createInstance : login).mockReturnValueOnce(failed.promise);
