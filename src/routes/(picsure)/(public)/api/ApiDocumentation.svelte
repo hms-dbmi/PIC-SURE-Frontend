@@ -244,14 +244,16 @@
   }
 
   // A sign-out (here, in another tab, or by expiry) hides the authorized queries; move off them.
+  // A sign-in elsewhere can show a service on a page that had none to show.
   $effect(() => {
     const names = visible.map((service) => service.name);
     untrack(() => {
-      if (!selected || names.includes(selected)) return;
+      if (names.includes(selected)) return;
       if (names.length > 0) {
         showService(names[0], 'session');
         return;
       }
+      if (!selected) return;
       generation++;
       controller?.abort();
       selected = '';

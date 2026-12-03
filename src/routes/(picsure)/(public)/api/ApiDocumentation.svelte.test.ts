@@ -319,6 +319,26 @@ describe('ApiDocumentation', () => {
     );
   });
 
+  it('shows the authorized queries once the visitor signs in elsewhere', async () => {
+    mockSession.isLoggedIn = false;
+    const fetchMock = serve(['hpds-query-service']);
+    render(ApiDocumentation);
+    await waitFor(() =>
+      expect(announcement()).toBe('API documentation is unavailable on this deployment.'),
+    );
+
+    mockSession.isLoggedIn = true;
+    flushSync();
+
+    await waitFor(() =>
+      expect(announcement()).toBe('Showing the Authorized Queries API documentation.'),
+    );
+    expect(fetchedDocuments(fetchMock)).toEqual(['hpds-query-service']);
+    expect(serviceSelections()).toEqual([
+      { from: undefined, to: 'hpds-query-service', source: 'session' },
+    ]);
+  });
+
   for (const [why, registry] of [
     ['has no documentation registry', () => new Response('', { status: 404 })],
     ['documents no service on this page', () => new Response('[]', { status: 200 })],
