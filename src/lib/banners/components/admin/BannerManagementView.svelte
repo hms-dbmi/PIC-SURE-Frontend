@@ -9,6 +9,7 @@
   import type { ManagedBanner } from '#lib/banners/model/banner.ts';
   import type { LifecycleTab } from '#lib/banners/model/list.ts';
   import { BannerQueue } from '#lib/banners/queue.svelte.ts';
+  import type { BannerView } from '#lib/banners/draft.svelte.ts';
   import SortableProvider from '#lib/ui/sortable/SortableProvider.svelte';
   import {
     DragOverlay,
@@ -36,14 +37,15 @@
   const queue = new BannerQueue();
   let lifecycleTabList: ReturnType<typeof Tabs<LifecycleTab>> | undefined = $state();
   let openUuid: string | null = $state(null);
-  let mode: 'list' | 'create' | 'edit' | 'restore' = $state('list');
-  let editingBanner: ManagedBanner | null = $state(null);
+  let view: BannerView = $state.raw({ kind: 'list' });
   let arrivalUuid: string | null = $state(null);
   let arrivalTimeout: number | undefined;
   let activeDragUuid: string | null = $state(null);
   let dragStartOrder: string[] = [];
   let dragTargetUuid: string | null = null;
-  const orderGuard = createUnsavedGuard<OrderTransition>(() => mode === 'list' && queue.orderDirty);
+  const orderGuard = createUnsavedGuard<OrderTransition>(
+    () => view.kind === 'list' && queue.orderDirty,
+  );
 
   function reorderDescription(uuid: string, position = queue.orderUuids.indexOf(uuid) + 1): string {
     return `${queue.actionLabels.get(uuid) ?? 'banner'}. Position ${position} of ${queue.orderUuids.length}.`;
@@ -94,8 +96,7 @@
   }
 
   function openCreateEditor() {
-    editingBanner = null;
-    mode = 'create';
+    view = { kind: 'create' };
   }
 
   function editBanner(banner: ManagedBanner) {
@@ -105,8 +106,7 @@
   }
 
   function openEditor(banner: ManagedBanner) {
-    editingBanner = banner;
-    mode = 'edit';
+    view = { kind: 'edit', banner };
   }
 
   function restoreBanner(banner: ManagedBanner) {
@@ -114,8 +114,7 @@
     // restore commit underneath it would let that older response replace the authoritative
     // restore reconciliation with the archived source and drop the new occurrence.
     if (queue.savingOrder) return;
-    editingBanner = banner;
-    mode = 'restore';
+    view = { kind: 'restore', banner };
   }
 
   function selectLifecycleTab(tab: LifecycleTab, focus = false) {
@@ -157,10 +156,7 @@
     const archived = await queue.archive(uuid);
     if (!archived) return;
     if (openUuid === archived) openUuid = null;
-    if (editingBanner?.uuid === archived) {
-      mode = 'list';
-      editingBanner = null;
-    }
+    if ('banner' in view && view.banner.uuid === archived) view = { kind: 'list' };
   }
 
   async function showArrival(uuid: string) {
@@ -180,8 +176,7 @@
   ) {
     queue.adopt(banner, sourceUuid);
     openUuid = openDetails ? banner.uuid : null;
-    mode = 'list';
-    editingBanner = null;
+    view = { kind: 'list' };
     await showArrival(banner.uuid);
   }
 
@@ -190,7 +185,7 @@
   }
 
   async function handleRestoreSuccess(banner: ManagedBanner) {
-    await reconcileSuccess(banner, editingBanner?.uuid ?? null, true);
+    await reconcileSuccess(banner, 'banner' in view ? view.banner.uuid : null, true);
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -209,7 +204,9 @@
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    if (event.canceled) queue.orderUuids = dragStartOrder;
+    if (event.canceled) {
+      queue.orderUuids = dragStartOrder.filter((uuid) => queue.orderUuids.includes(uuid));
+    }
     activeDragUuid = null;
     dragTargetUuid = null;
     dragStartOrder = [];
@@ -229,15 +226,11 @@
   You have unsaved banner ordering. Discard it or keep ordering.
 </ConfirmDialog>
 
-{#if mode !== 'list'}
+{#if view.kind !== 'list'}
   <BannerEditor
-    banner={editingBanner}
-    {mode}
-    onsuccess={mode === 'restore' ? handleRestoreSuccess : handleSuccess}
-    oncancel={() => {
-      mode = 'list';
-      editingBanner = null;
-    }}
+    {view}
+    onsuccess={view.kind === 'restore' ? handleRestoreSuccess : handleSuccess}
+    oncancel={() => (view = { kind: 'list' })}
   />
 {:else}
   <section
