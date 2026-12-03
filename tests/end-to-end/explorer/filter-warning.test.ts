@@ -223,6 +223,7 @@ test.describe('Filter warning navigation', () => {
     const seen = await page.evaluate(
       () => (window as unknown as { seenWarnings: string[] }).seenWarnings,
     );
+    expect(seen.length).toBeGreaterThan(0);
     for (const text of seen) expect(text).toBe(shown);
   });
 

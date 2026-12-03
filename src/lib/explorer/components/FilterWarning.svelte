@@ -17,7 +17,7 @@
 
   let { returnFocus }: Props = $props();
 
-  type ExplorePath = 'discover' | 'explorer' | '';
+  type ExplorePath = 'discover' | 'explorer';
 
   interface Warning {
     message: string;

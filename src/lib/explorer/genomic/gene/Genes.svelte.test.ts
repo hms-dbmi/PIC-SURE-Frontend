@@ -133,4 +133,29 @@ describe('Genes', () => {
 
     expect(optionsIn('available')).toEqual(['CFTR']);
   });
+
+  it('shows the earlier term again when the search returns to it mid-request', async () => {
+    render(Genes);
+    await genesHaveLoaded();
+
+    let answer: (genes: string[]) => void = () => {};
+    mockGet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = (genes) => resolve({ results: genes, total: genes.length, page: 1 });
+        }),
+    );
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await fireEvent.input(search, { target: { value: 'CF' } });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    const answerCF = answer;
+
+    await fireEvent.input(search, { target: { value: '' } });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(3), { timeout: 2000 });
+    answer(GENES);
+    answerCF(['CFTR']);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(optionsIn('available')).toEqual(GENES);
+  });
 });
