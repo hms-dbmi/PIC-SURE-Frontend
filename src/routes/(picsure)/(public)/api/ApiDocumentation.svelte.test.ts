@@ -319,6 +319,49 @@ describe('ApiDocumentation', () => {
     );
   });
 
+  it('shows the authorized queries once the visitor signs in elsewhere', async () => {
+    mockSession.isLoggedIn = false;
+    const fetchMock = serve(['hpds-query-service']);
+    render(ApiDocumentation);
+    await waitFor(() =>
+      expect(announcement()).toBe('API documentation is unavailable on this deployment.'),
+    );
+
+    mockSession.isLoggedIn = true;
+    flushSync();
+
+    await waitFor(() =>
+      expect(announcement()).toBe('Showing the Authorized Queries API documentation.'),
+    );
+    expect(fetchedDocuments(fetchMock)).toEqual(['hpds-query-service']);
+    expect(serviceSelections()).toEqual([
+      { from: undefined, to: 'hpds-query-service', source: 'session' },
+    ]);
+  });
+
+  for (const [why, registry] of [
+    ['has no documentation registry', () => new Response('', { status: 404 })],
+    ['documents no service on this page', () => new Response('[]', { status: 200 })],
+  ] as const) {
+    it(`offers no retry and logs no failure when the deployment ${why}`, async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => registry()),
+      );
+      render(ApiDocumentation);
+
+      const viewer = screen.getByTestId('api-documentation');
+      await waitFor(() =>
+        expect(viewer).toHaveTextContent('API documentation is unavailable on this deployment.'),
+      );
+      expect(within(viewer).queryByRole('button', { name: 'Retry' })).toBeNull();
+      const actions = vi
+        .mocked(log)
+        .mock.calls.map(([entry]) => (entry as { action: string }).action);
+      expect(actions).not.toContain('api.docs_load_failed');
+    });
+  }
+
   it('announces the document a retry recovers', async () => {
     let fail = true;
     vi.stubGlobal(
