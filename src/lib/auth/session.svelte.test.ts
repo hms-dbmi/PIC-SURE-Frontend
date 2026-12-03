@@ -12,7 +12,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
 import { sessionHooks } from '#lib/api/sessionHooks.ts';
 import { ACCESS } from '#lib/auth/access.ts';
 import { requireAccess } from '#lib/auth/guard.ts';
-import { session } from '#lib/auth/session.svelte.ts';
+import { Session, session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
 import { createLog, registerSignedInUser } from '#lib/telemetry/logger.ts';
 
@@ -171,6 +171,28 @@ describe('a refreshed token', () => {
 
     expect(session.isLoggedIn).toBe(false);
     expect(localStorage.getItem('token')).toBeNull();
+  });
+
+  it('is ignored while a logout waits for PSAMA', async () => {
+    const psamaLogout = holdFirstRequest();
+    const token = jwt('leaving');
+    session.setToken(token);
+    session.user = { privileges: ['QUERY'] };
+
+    const loggingOut = session.logout();
+    // Same subject: another user's token would end the session on its own, fix or not.
+    sessionHooks().onTokenRefreshed(token + 'refreshed');
+    const tokenDuringLogout = localStorage.getItem('token');
+    psamaLogout.respond(new Response('{}'));
+    await loggingOut;
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(tokenDuringLogout).toBe(token);
+    // Only PSAMA's logout: no profile or consents request for the refreshed token.
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('user') ?? '{}')).toEqual({});
+    expect(sessionStorage.getItem('logout-reason')).toBeNull();
   });
 });
 
@@ -532,6 +554,20 @@ describe('the end of a session', () => {
 });
 
 describe('the profile', () => {
+  it('is not restored in a tab that starts without a token', () => {
+    sessionStorage.setItem('user', JSON.stringify({ privileges: ['QUERY'] }));
+    // Remove the storage listeners the new session adds, so it can't react to later tests.
+    const addListener = vi.spyOn(window, 'addEventListener');
+
+    const fresh = new Session();
+
+    for (const [type, listener] of addListener.mock.calls) {
+      window.removeEventListener(type, listener);
+    }
+    addListener.mockRestore();
+    expect(fresh.user).toEqual({});
+  });
+
   it('is kept in this tab’s sessionStorage without its long-term token', () => {
     session.user = { email: 'set@example.org', token: 'long-term', privileges: ['QUERY'] };
 
