@@ -192,6 +192,15 @@ describe('mapFeatures / mapSettings / mapBranding - regression baseline', () => 
     expect(mapSettings([]).rateLimits).toEqual({ perMinute: 0, perDay: 0 });
     expect(mapBranding('', []).login.logoHeight).toBe(7.5);
   });
+
+  it('resolves every assistant flag to off when no API rows and no env vars are set', () => {
+    const features = mapFeatures([]) as Record<string, unknown>;
+    const assistantFlags = Object.keys(features).filter((key) => /assist/i.test(key));
+    expect(assistantFlags).toEqual(
+      expect.arrayContaining(['enableAssistedSearch', 'enableAssistedSearchDiscover']),
+    );
+    for (const key of assistantFlags) expect(features[key], key).toBe(false);
+  });
 });
 
 describe('resolveConfigMap - layering', () => {

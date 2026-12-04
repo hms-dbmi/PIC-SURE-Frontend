@@ -1,7 +1,7 @@
 <script lang="ts">
   import { buttonClass } from '#lib/ui/button.ts';
   import { resolve } from '$app/paths';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { elasticInOut } from 'svelte/easing';
   import { slide, scale } from 'svelte/transition';
 
@@ -14,6 +14,7 @@
   import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import { exploreMode } from '#lib/explorer/mode.ts';
+  import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
   import { resultsPanelRules } from '#lib/explorer/resultsPanelRules.ts';
 
   import Filters from '#lib/explorer/components/results/Filters.svelte';
@@ -23,6 +24,9 @@
   import Counts from '#lib/explorer/components/results/Counts.svelte';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import Button from '#lib/ui/Button.svelte';
+
+  /** Something to add to the confirmation, for a feature that clears with the filters. */
+  let { clearNote }: { clearNote?: Snippet } = $props();
 
   const isDiscoverPage = $derived(exploreMode() === 'discover');
   let modalOpen: boolean = $state(false);
@@ -68,9 +72,11 @@
   onconfirm={() => {
     filterState.clear();
     exportState.clear();
+    explorerPanel.clearAll();
   }}
 >
-  Are you sure you want to clear all filters?
+  <p>Are you sure you want to clear all filters?</p>
+  {@render clearNote?.()}
 </ConfirmDialog>
 <section
   id="results-panel"
