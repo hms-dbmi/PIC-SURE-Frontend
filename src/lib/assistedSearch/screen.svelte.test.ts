@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { loadQuerySummaryData, fakeSearch } = vi.hoisted(() => {
+const { loadQuerySummaryData, fakeSearch, mode } = vi.hoisted(() => {
   const fakeSearch = {
     term: '',
     selectedFacets: [] as unknown[],
@@ -8,9 +8,17 @@ const { loadQuerySummaryData, fakeSearch } = vi.hoisted(() => {
     setTerm: (term: string) => void (fakeSearch.term = term),
     setFacets: (facets: unknown[]) => void (fakeSearch.selectedFacets = facets),
   };
-  return { loadQuerySummaryData: vi.fn(), fakeSearch };
+  return {
+    loadQuerySummaryData: vi.fn(),
+    fakeSearch,
+    mode: { value: undefined as 'explorer' | 'discover' | undefined },
+  };
 });
 
+vi.mock('#lib/explorer/mode.ts', async (original) => ({
+  ...(await original<object>()),
+  exploreMode: () => mode.value,
+}));
 vi.mock('#lib/query/restore.ts', () => ({ loadQuerySummaryData }));
 vi.mock('#lib/explorer/search.svelte.ts', () => ({ explorerSearch: fakeSearch }));
 
@@ -127,6 +135,41 @@ describe('applyScreen guards', () => {
     await expect(applyScreen({ query: query as never, search: 'bmi' })).rejects.toThrow(/negated/);
     expect(loadQuerySummaryData).not.toHaveBeenCalled();
     expect(fakeSearch.term).toBe('');
+  });
+
+  describe('on Discover', () => {
+    const query = { select: [], phenotypicClause: null, genomicFilters: [] };
+
+    beforeEach(() => (mode.value = 'discover'));
+    afterEach(() => (mode.value = undefined));
+
+    it('refuses a gene or SNP filter before changing anything', async () => {
+      const tree = new LogicTree(createFilterGroup);
+      loadQuerySummaryData.mockReturnValue({
+        ...loaded(),
+        filterTree: Promise.resolve(tree),
+        genomicFilters: Promise.resolve([{ filterType: 'genomic' }]),
+      });
+      await expect(applyScreen({ query, search: 'bmi' })).rejects.toThrow(/Discover/);
+      expect(fakeSearch.term).toBe('');
+      expect(filterState.all).toHaveLength(0);
+    });
+
+    it('refuses a filter on a variable that cannot be filtered on', async () => {
+      const tree = new LogicTree(createFilterGroup);
+      tree.add(createRequiredFilter({ ...result('\\ds\\sex\\'), allowFiltering: false }));
+      loadQuerySummaryData.mockReturnValue({ ...loaded(), filterTree: Promise.resolve(tree) });
+      await expect(applyScreen({ query })).rejects.toThrow(/Discover/);
+      expect(filterState.all).toHaveLength(0);
+    });
+
+    it('applies an allowed filter', async () => {
+      const tree = new LogicTree(createFilterGroup);
+      tree.add(createRequiredFilter({ ...result('\\ds\\sex\\'), allowFiltering: true }));
+      loadQuerySummaryData.mockReturnValue({ ...loaded(), filterTree: Promise.resolve(tree) });
+      await applyScreen({ query });
+      expect(filterState.phenotypic).toHaveLength(1);
+    });
   });
 
   it('writes nothing when it is no longer wanted after the lookup', async () => {

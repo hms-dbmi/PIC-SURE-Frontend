@@ -488,6 +488,77 @@ describe('ChatSession screen races', () => {
     expect(reply.applyFailed).toBeFalsy();
   });
 
+  const hangUntilAborted = (_: unknown, signal: AbortSignal) =>
+    new Promise<ChatResponse>((_resolve, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason)),
+    );
+
+  it('sends an identical message again under the stopped turn’s requestId, as the same turn', async () => {
+    const send = vi
+      .fn()
+      .mockImplementationOnce(hangUntilAborted)
+      .mockResolvedValue({ response: 'ok' });
+    const { chat } = setup({ send });
+    const first = chat.send('find bmi');
+    await vi.waitFor(() => expect(chat.pending).toBe(true));
+    chat.stop();
+    await first;
+    await chat.send('find bmi');
+    const [a, b] = send.mock.calls.map(([request]) => request.requestId);
+    expect(b).toBe(a);
+    expect(chat.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('uses a new requestId when the message or the screen changed after Stop', async () => {
+    const send = vi
+      .fn()
+      .mockImplementationOnce(hangUntilAborted)
+      .mockResolvedValue({ response: 'ok' });
+    const { chat } = setup({ send });
+    const first = chat.send('find bmi');
+    await vi.waitFor(() => expect(chat.pending).toBe(true));
+    chat.stop();
+    await first;
+    await chat.send('find age');
+    const [a, b] = send.mock.calls.map(([request]) => request.requestId);
+    expect(b).not.toBe(a);
+  });
+
+  it('writes nothing and flags the reply when the researcher edits the replaced part during the lookup', async () => {
+    const lookup = gate();
+    let screen = emptyScreen();
+    const onapply = vi.fn();
+    const { chat } = setup({
+      readScreen: () => screen,
+      applyScreen: async (parts, stillWanted) => {
+        await lookup.wait;
+        if (stillWanted?.() ?? true) screen = { ...screen, ...parts };
+      },
+      send: vi.fn(async () => ({ response: 'ok', search: 'bmi' })),
+    });
+    chat.onapply = onapply;
+    const sending = chat.send('find bmi');
+    await vi.waitFor(() => expect(chat.pending).toBe(true));
+    await Promise.resolve();
+    screen = { ...screen, search: 'mine' };
+    lookup.open();
+    await sending;
+    expect(screen.search).toBe('mine');
+    expect(onapply).not.toHaveBeenCalled();
+    const reply = chat.messages.at(-1);
+    expect(reply).toMatchObject({ role: 'assistant', text: 'ok', applyFailed: true });
+    expect(reply?.changed).toBeUndefined();
+  });
+
+  it('treats an explicit null search as unchanged', async () => {
+    const { chat, deps } = setup({
+      send: vi.fn(async () => ({ response: 'ok', search: null }) as unknown as ChatResponse),
+    });
+    await chat.send('hi');
+    expect(deps.applyScreen).not.toHaveBeenCalled();
+    expect(chat.messages.at(-1)).toMatchObject({ text: 'ok' });
+  });
+
   it('offers no undo when the apply failed before anything was set', async () => {
     let screen = emptyScreen();
     const { chat } = setup({

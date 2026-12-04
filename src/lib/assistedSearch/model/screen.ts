@@ -62,7 +62,8 @@ export function changedParts(response: ChatResponse, current: ScreenState): Part
   if (response.facets && !sameFacets(response.facets, current.facets)) {
     changes.facets = response.facets;
   }
-  if (response.search !== undefined && !sameSearch(response.search, current.search)) {
+  // The response validator lets an explicit null through; like an omitted field, it means unchanged.
+  if (typeof response.search === 'string' && !sameSearch(response.search, current.search)) {
     changes.search = response.search;
   }
   return changes;

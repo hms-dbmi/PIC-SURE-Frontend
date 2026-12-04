@@ -16,7 +16,12 @@
   import SidePanel from '#lib/explorer/components/results/SidePanel.svelte';
   import Footer from '#lib/shell/Footer.svelte';
   import FilterWarning from '#lib/explorer/components/FilterWarning.svelte';
-  import { chat, AssistedSearch, assistedSearchEnabled } from '#lib/assistedSearch/index.ts';
+  import {
+    chat,
+    AssistedSearch,
+    ClearNote,
+    assistedSearchEnabled,
+  } from '#lib/assistedSearch/index.ts';
 
   let { children }: { children?: Snippet } = $props();
   let filterWarningModal: boolean = $state(false);
@@ -34,10 +39,9 @@
   );
 
   let showAssistedSearch = $derived.by(() => {
-    const path = page.url.pathname.replace(/\/$/, '');
-    const onDiscover = path.endsWith('/discover');
-    const onExplorer = path.endsWith('/explorer');
-    return chat.open && (onDiscover || onExplorer) && assistedSearchEnabled(onDiscover);
+    // Only the page itself, not its sub pages (the sidebar's `showSidebar` handles those the same way).
+    const mode = showSidebar ? exploreMode() : undefined;
+    return chat.open && mode !== undefined && assistedSearchEnabled(mode === 'discover');
   });
 
   beforeNavigate(({ to, cancel }) => {
@@ -71,7 +75,11 @@
   {#snippet sidebarRight()}
     {#if showSidebar}
       <div id="results-sidebar" class="flex overflow-auto">
-        <SidePanel />
+        <SidePanel>
+          {#snippet clearNote()}
+            <ClearNote />
+          {/snippet}
+        </SidePanel>
       </div>
     {/if}
   {/snippet}

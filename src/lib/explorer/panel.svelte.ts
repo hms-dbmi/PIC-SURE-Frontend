@@ -62,6 +62,24 @@ class ExplorerPanel implements RowExpansion {
     this.#row = '';
     this.#view = 'info';
   }
+
+  // Like the search's reset listeners: lets a feature that belongs to the search, such as the
+  // assistant's conversation, start over when the researcher clears every filter, without this
+  // module importing it.
+  #clearListeners: (() => void)[] = [];
+
+  /** Runs `listener` on every clearAll(); returns the unsubscribe. */
+  onClearAll = (listener: () => void): (() => void) => {
+    this.#clearListeners.push(listener);
+    return () => {
+      this.#clearListeners = this.#clearListeners.filter((l) => l !== listener);
+    };
+  };
+
+  /** Called once the researcher has confirmed clearing all filters and selected variables. */
+  clearAll() {
+    this.#clearListeners.forEach((listener) => listener());
+  }
 }
 
 export const explorerPanel = new ExplorerPanel();

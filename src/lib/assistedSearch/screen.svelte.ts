@@ -2,14 +2,16 @@ import { untrack } from 'svelte';
 
 import { config } from '#lib/config/config.svelte.ts';
 import { genomicToClauses, treeToClause } from '#lib/query/build.ts';
+import type { Filter } from '#lib/query/filter.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
 import { parseQuery } from '#lib/query/query.ts';
 import { loadQuerySummaryData } from '#lib/query/restore.ts';
 import { getConceptTree } from '#lib/api/picsure/dictionary.ts';
-import { explorerSearch } from '#lib/explorer/search.svelte.ts';
-import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import {
   ENSURE_MAX_DEPTH,
+  exploreMode,
+  explorerPanel,
+  explorerSearch,
   exportState,
   getConceptDetails,
   mapSearchResultAsExport,
@@ -50,6 +52,14 @@ async function queryToState(query: ChatQuery) {
     data.errors,
   ]);
   if (errors.length) throw new Error(`Could not load: ${errors.join(', ')}`);
+  // The service cannot tell Discover from Explorer, so the rules Discover applies to hand-made
+  // filters (see the layout's navigation guard) are enforced here, refusing the query whole.
+  if (
+    exploreMode() === 'discover' &&
+    (genomic.length > 0 || (tree.leafNodes as Filter[]).some((f) => !f.allowFiltering))
+  ) {
+    throw new Error('The assistant sent a filter that Discover does not allow');
+  }
   return () => {
     filterState.restore(tree, genomic);
     exportState.replace(selected.map(mapSearchResultAsExport));

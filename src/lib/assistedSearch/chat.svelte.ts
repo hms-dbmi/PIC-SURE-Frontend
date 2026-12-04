@@ -139,6 +139,9 @@ export class ChatSession {
   /** When the thread last had contact with the service; the save's age counts from here. */
   #savedAt = 0;
   #controller: AbortController | undefined;
+  /** The turn being asked, and the last one the researcher stopped waiting on (same conversation). */
+  #sent: { requestId: string; content: Omit<ChatRequest, 'requestId'> } | undefined;
+  #stopped: { requestId: string; content: Omit<ChatRequest, 'requestId'> } | undefined;
   #deps: ChatDeps;
 
   constructor(deps: ChatDeps) {
@@ -290,17 +293,27 @@ export class ChatSession {
     const message = text.trim();
     if (!message || this.pending) return;
 
-    const requestId = this.#deps.newId();
+    let requestId = this.#deps.newId();
     this.#conversationId ??= this.#deps.newId();
     const conversationId = this.#conversationId;
+    const content = { message, conversationId, ...this.#deps.readScreen() };
+    // Stop leaves the turn running on the service, which treats the same content under a new
+    // requestId as a duplicate of it and has nothing stored under the new id. Sending it again as
+    // the same turn picks up the stored reply or the one still being made.
+    const stopped = this.#stopped;
+    this.#stopped = undefined;
+    const resumed = stopped && JSON.stringify(stopped.content) === JSON.stringify(content);
+    if (resumed) {
+      requestId = stopped.requestId;
+      this.messages = this.messages.filter((m) => !(m.id === requestId && m.role === 'user'));
+    }
     this.messages.push({ id: requestId, role: 'user', text: message });
     // Saved so a refresh can recover the turn, but nothing has reached the service yet.
     this.#persist(false);
     this.#deps.log?.('chat.send', { requestId, conversationId });
 
-    await this.#run(requestId, (signal) =>
-      this.#ask({ message, conversationId, requestId, ...this.#deps.readScreen() }, signal),
-    );
+    this.#sent = { requestId, content };
+    await this.#run(requestId, (signal) => this.#ask({ ...content, requestId }, signal));
   }
 
   /** Stops waiting for the reply. The service still finishes the turn and keeps its result. */
@@ -362,6 +375,7 @@ export class ChatSession {
   reset(): void {
     const hadConversation = this.messages.length > 0;
     this.#epoch++;
+    this.#stopped = undefined;
     this.stop();
     // The aborted turn's cleanup runs later; don't make the next message wait for it.
     this.pending = false;
@@ -396,6 +410,7 @@ export class ChatSession {
       if (controller.signal.aborted) {
         const sent = this.messages.findLast((m) => m.id === requestId && m.role === 'user');
         if (sent) sent.stopped = true;
+        if (this.#sent?.requestId === requestId) this.#stopped = this.#sent;
         this.#deps.log?.('chat.stop', { requestId });
       } else {
         contacted = statusOf(e) !== undefined;
@@ -424,19 +439,29 @@ export class ChatSession {
     this.#deps.log?.('chat.response', { requestId, changed: partsOf(changes) });
 
     if (partsOf(changes).length) {
-      // The concept lookup is slow enough for a reset to land first; the new conversation's screen
-      // is then not the one these changes were made for, so nothing is written.
-      const stillWanted = () => epoch === this.#epoch;
+      // The concept lookup is slow enough for a reset to land first (the new conversation's screen is
+      // not the one these changes were made for) or for the researcher to edit the parts about to be
+      // replaced (their edit, and the `before` undo would restore, must not be lost): either way
+      // nothing is written.
+      const changed = partsOf(changes);
+      let edited = false;
+      const stillWanted = () =>
+        epoch === this.#epoch && !(edited = !sameParts(this.#deps.readScreen(), current, changed));
       try {
         await this.#deps.applyScreen(changes, stillWanted);
-        if (!stillWanted()) return;
+        if (epoch !== this.#epoch) return;
+        if (edited) {
+          reply.applyFailed = true;
+          this.messages.push(reply);
+          return;
+        }
         this.onapply?.(changes);
         reply.changed = partsOf(changes);
         reply.before = current;
         reply.after = this.#deps.readScreen();
       } catch (e) {
         console.error('Could not apply the assistant’s changes', e);
-        if (!stillWanted()) return;
+        if (epoch !== this.#epoch) return;
         reply.applyFailed = true;
         // Only the parts that were set before the failure can be taken back; none when it failed
         // while preparing, whatever the researcher has changed meanwhile.

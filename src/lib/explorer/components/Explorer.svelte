@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '#lib/ui/Button.svelte';
   import { resolve } from '$app/paths';
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, onDestroy, tick, type Snippet } from 'svelte';
 
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -24,9 +24,14 @@
   import ExplorerTour from '#lib/explorer/components/tour/ExplorerTour.svelte';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { exploreMode } from '#lib/explorer/mode.ts';
-  import { chat, ChatToggleButton, assistedSearchEnabled } from '#lib/assistedSearch/index.ts';
 
-  let { tourConfig }: { tourConfig: TourDataType } = $props();
+  interface Props {
+    tourConfig: TourDataType;
+    /** Sits beside the Reset button; given a way to set the search the way a typed one is set. */
+    searchActions?: Snippet<[(term: string) => void]>;
+  }
+
+  let { tourConfig, searchActions }: Props = $props();
 
   const initialSearch = page.url.searchParams.get('search') || search.term;
   let searchInput = $state(initialSearch);
@@ -41,7 +46,6 @@
       : resolve('/(picsure)/(public)/explorer'),
   );
   let allowGenomicFiltering = $derived(genomicFeaturesEnabled && !isDiscoverPage);
-  let assistedSearchOn = $derived(assistedSearchEnabled(isDiscoverPage));
   // ?startTour=true (the export page's "Learn How") opens the tour's instructions. A first search
   // with criteria hides the tour, so then the tour waits for that search to settle.
   let tourStart: 'none' | 'pending' | 'autostart' = $state(
@@ -62,8 +66,10 @@
     syncUrl(searchInput);
   }
 
-  function toggleChat() {
-    chat.setOpen(!chat.open);
+  // A search set from outside, such as by the assistant, goes in the URL like a typed one.
+  function applySearch(term: string) {
+    searchInput = term;
+    syncUrl(term);
   }
 
   function reset() {
@@ -82,13 +88,6 @@
 
   onMount(async () => {
     releaseHandler = search.start();
-    // A search the assistant sets, or undoes, goes in the URL like a typed one.
-    chat.onapply = (parts) => {
-      if (parts.search === undefined) return;
-      searchInput = parts.search;
-      syncUrl(parts.search);
-    };
-    if (assistedSearchOn) chat.restore();
     if (searchInput && searchInput !== search.term) {
       search.setTerm(searchInput);
     } else {
@@ -109,7 +108,6 @@
 
   onDestroy(() => {
     releaseHandler?.();
-    chat.onapply = undefined;
   });
 </script>
 
@@ -150,9 +148,7 @@
         >
           Reset
         </Button>
-        {#if assistedSearchOn}
-          <ChatToggleButton open={chat.open} ontoggle={toggleChat} />
-        {/if}
+        {@render searchActions?.(applySearch)}
       </div>
     </div>
     {#if search.error}

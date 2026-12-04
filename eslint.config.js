@@ -216,19 +216,7 @@ export default [
   ]),
   ...importBoundary(
     'explorer',
-    [
-      'explorer',
-      'assistedSearch/index.ts',
-      'query',
-      'api',
-      'assets',
-      'auth',
-      'config',
-      'shell',
-      'telemetry',
-      'ui',
-      'utils',
-    ],
+    ['explorer', 'query', 'api', 'assets', 'auth', 'config', 'shell', 'telemetry', 'ui', 'utils'],
     {},
     {
       // The dictionary helpers sit below explorer search; importing it back restores the cycle
@@ -241,6 +229,19 @@ export default [
       ],
     },
   ),
+  // The assistant reads and drives the explorer's search through explorer/index.ts; the explorer
+  // knows nothing of it. The pages and layout mount it into the explorer's slots.
+  ...importBoundary('assistedSearch', [
+    'assistedSearch',
+    'explorer/index.ts',
+    'query',
+    'api',
+    'auth',
+    'config',
+    'telemetry',
+    'ui',
+    'utils',
+  ]),
   ...importBoundary('admin', [
     'admin',
     'query',

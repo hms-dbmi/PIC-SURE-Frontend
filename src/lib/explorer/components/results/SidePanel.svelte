@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import ResultsPanel from '#lib/explorer/components/results/ResultsPanel.svelte';
   import { filterState } from '#lib/query/filters.svelte.ts';
   import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import Button from '#lib/ui/Button.svelte';
+
+  let { clearNote }: { clearNote?: Snippet } = $props();
 
   onMount(() => {
     if (filterState.phenotypic.length !== 0 || exportState.variables.length !== 0) {
@@ -34,7 +36,7 @@
     </Button>
   </div>
   {#if explorerPanel.open}
-    <ResultsPanel />
+    <ResultsPanel {clearNote} />
   {/if}
 </div>
 

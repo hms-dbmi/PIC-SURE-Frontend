@@ -22,6 +22,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   createLog: (category: string, event: string, data?: unknown) => ({ category, event, data }),
   getPageContext: () => 'explorer',
   registerSignedInUser: vi.fn(),
+  registerAssociatedStudies: vi.fn(),
 }));
 
 import { chat } from './session.ts';
