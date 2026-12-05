@@ -117,6 +117,8 @@ export function createIdentityCheck() {
       return UNVERIFIED;
     } finally {
       clearTimeout(timer);
+      // Frees the connection when a non-2xx response's body was left unread.
+      controller.abort();
     }
   }
 

@@ -115,11 +115,24 @@ describe('createIdentityCheck', () => {
 
   it('is unverified when PSAMA redirects, and does not follow the redirect', async () => {
     vi.useRealTimers();
-    const server = await redirectingServer({ verified: true, expired: false, sub: 'user-1' });
+    const server = await redirectingServer({
+      followedBody: { verified: true, expired: false, sub: 'user-1' },
+    });
     try {
       expect(await check.verify(bearer(), server.url)).toEqual({ identity: 'unverified' });
       expect(server.followed).toEqual([]);
       expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('redirected (307)'));
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('does not hold the connection open for a response body it does not read', async () => {
+    vi.useRealTimers();
+    const server = await redirectingServer({ holdRedirectBody: true });
+    try {
+      expect(await check.verify(bearer(), server.url)).toEqual({ identity: 'unverified' });
+      await expect.poll(() => server.heldClosed).toBe(1);
     } finally {
       await server.close();
     }

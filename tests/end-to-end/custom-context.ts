@@ -6,7 +6,7 @@ import type { ExpectedResultType } from '../../src/lib/query/query';
 import { TEST_CONFIG_COOKIE } from '../../src/lib/config/testOverride';
 import * as mockData from '../support/mock-data';
 import { configurationPath } from '../support/mock-data';
-import { buildAuditEvent } from '../../src/lib/server/auditEvent';
+import { buildAuditEvent, MAX_EVENT_BYTES } from '../../src/lib/server/auditEvent';
 
 // Fixtures are shared by every test in a worker, so a test that mutates one silently changes
 // what later tests see. Freeze them so a mutation throws where it happens instead; spread a
@@ -256,8 +256,8 @@ export const test = base.extend({
     );
 
     // Stub log endpoint so tests don't wait on fire-and-forget audit requests. Each event still
-    // goes through the server's rebuild, which would drop it silently in production if its event
-    // type or action were not allowed.
+    // goes through the server's size cap and rebuild, which would drop it silently in production if
+    // it were too large or its event type or action were not allowed.
     const droppedLogEvents: string[] = [];
     await context.route('**/api/v1/log', (route) => {
       const body = route.request().postData() ?? '';
@@ -267,7 +267,8 @@ export const test = base.extend({
       } catch {
         event = undefined;
       }
-      const built = buildAuditEvent(event, {});
+      const built =
+        Buffer.byteLength(body) > MAX_EVENT_BYTES ? 'too_large' : buildAuditEvent(event, {});
       if (typeof built === 'string') droppedLogEvents.push(`${built}: ${body}`);
       return route.fulfill({ status: 202, json: { result: 'accepted' } });
     });

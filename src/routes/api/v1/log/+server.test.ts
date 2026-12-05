@@ -260,16 +260,19 @@ describe('POST /api/v1/log', () => {
       expect(callsTo(fetchSpy, '/logging/audit')).toHaveLength(2);
     });
 
-    it('uses IDENTITY_TARGET over HTTPS or plain HTTP to loopback', async () => {
-      for (const target of ['https://psama.example.com/identity', 'http://127.0.0.1:9000/x']) {
-        mockEnv.IDENTITY_TARGET = target;
-        const fetchSpy = mockBackends({ body: { verified: true, expired: false } });
+    it.each([
+      'https://psama.example.com/token/identity',
+      'http://127.0.0.1:9000/token/identity',
+      'http://localhost:9000/token/identity',
+      'http://[::1]:9000/token/identity',
+    ])('verifies tokens at IDENTITY_TARGET %s', async (target) => {
+      mockEnv.IDENTITY_TARGET = target;
+      const fetchSpy = mockBackends({ body: { verified: true, expired: false } });
 
-        await post({ Authorization: `Bearer ${makeJwt(target)}` });
+      await post({ Authorization: `Bearer ${makeJwt()}` });
 
-        expect(fetchSpy.mock.calls[0][0]).toBe(target);
-        fetchSpy.mockRestore();
-      }
+      expect(fetchSpy.mock.calls[0][0]).toBe(target);
+      expect(forwarded(fetchSpy).headers['X-Audit-Identity']).toBe('verified');
     });
 
     it('refuses to send tokens over plain HTTP to a non-loopback IDENTITY_TARGET', async () => {
@@ -323,6 +326,8 @@ describe('POST /api/v1/log', () => {
       await post(authorization);
       for (let i = 0; i < 59; i++) await post();
       expect(await result(await post())).toBe('dropped');
+      for (let i = 0; i < 140; i++) await post({}, `203.0.113.${i}`);
+      expect(await result(await post({}, '192.0.2.1'))).toBe('dropped');
 
       for (let i = 0; i < 100; i++)
         expect(await result(await post(authorization))).toBe('accepted');
@@ -413,12 +418,24 @@ describe('POST /api/v1/log', () => {
         expect(await result(await post({ Authorization: `Bearer ${makeJwt()}` }))).toBe('accepted');
         expect(server.followed).toEqual([]);
         expect(console.error).toHaveBeenCalledWith(
-          expect.stringContaining('Upstream returned 307'),
+          expect.stringContaining('Upstream redirected (307)'),
         );
       } finally {
         await server.close();
       }
     });
+
+    it('answers without waiting for the body of a redirect from the logging service', async () => {
+      vi.useRealTimers();
+      const server = await redirectingServer({ holdRedirectBody: true });
+      mockEnv.LOGGING_TARGET = server.url;
+      try {
+        expect(await result(await post())).toBe('accepted');
+        await expect.poll(() => server.heldClosed).toBe(1);
+      } finally {
+        await server.close();
+      }
+    }, 2000);
 
     it('sends no X-API-Key when LOGGING_API_KEY is not set', async () => {
       mockEnv = {};

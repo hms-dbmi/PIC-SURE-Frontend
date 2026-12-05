@@ -22,7 +22,8 @@ export function createLimiter({ perSecond, burst, maxKeys = 10_000 }: LimiterOpt
     if (bucket) {
       // Re-inserted below, so the Map's first key is always the least recently used.
       buckets.delete(key);
-      const refill = ((now - bucket.updatedAt) / 1000) * perSecond;
+      // A wall clock set back must not take tokens away.
+      const refill = (Math.max(0, now - bucket.updatedAt) / 1000) * perSecond;
       bucket = { tokens: Math.min(burst, bucket.tokens + refill), updatedAt: now };
     } else {
       bucket = { tokens: burst, updatedAt: now };

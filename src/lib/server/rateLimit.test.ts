@@ -30,6 +30,15 @@ describe('createLimiter', () => {
     expect(take(limit, 'a', 10)).toBe(5);
   });
 
+  it('takes no tokens away when the clock is set back', () => {
+    const limit = createLimiter({ perSecond: 2, burst: 5 });
+    limit('a');
+
+    vi.setSystemTime(Date.now() - 60_000);
+
+    expect(take(limit, 'a', 10)).toBe(4);
+  });
+
   it('keeps a bucket per key', () => {
     const limit = createLimiter({ perSecond: 1, burst: 2 });
 

@@ -15,6 +15,9 @@ import { LOG_EVENT_TYPES, type LogEventType } from '#lib/telemetry/types.ts';
 // `metadata` and `error` keep at most three levels: the record and two levels of objects or arrays
 // inside it. Objects and arrays nested any deeper are dropped.
 
+/** The largest request body the proxy reads; the browser's events are a few KB. */
+export const MAX_EVENT_BYTES = 32 * 1024;
+
 const ACTION = /^[A-Za-z][A-Za-z0-9_]*(?:[.-][A-Za-z0-9_]+)*$/;
 const ACTION_MAX = 64;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

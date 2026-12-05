@@ -1,6 +1,6 @@
 import { IDENTITY_TARGET, LOGGING_API_KEY, LOGGING_TARGET } from '$app/env/private';
 import type { RequestHandler } from './$types';
-import { buildAuditEvent, type AuditRejection } from '#lib/server/auditEvent.ts';
+import { buildAuditEvent, MAX_EVENT_BYTES, type AuditRejection } from '#lib/server/auditEvent.ts';
 import { createIdentityCheck, parseAuthorization } from '#lib/server/auditIdentity.ts';
 import type { AuditIdentity } from '#lib/server/auditIdentity.ts';
 import { clientAddress } from '#lib/server/clientAddress.ts';
@@ -8,10 +8,7 @@ import { createLimiter } from '#lib/server/rateLimit.ts';
 
 const ACCEPTED = 202;
 
-// The browser's events are a few KB; anything bigger is not one of them.
-const MAX_BODY_BYTES = 32 * 1024;
-
-const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1']);
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // Both targets receive the client's bearer token (and LOGGING_TARGET the X-API-Key), so only
 // loopback destinations (the local mock-api or a same-host gateway) may use plaintext HTTP -
@@ -68,7 +65,7 @@ function dropped(reason: DropReason): Response {
 async function readBody(
   request: Request,
 ): Promise<{ json: unknown } | 'too_large' | 'invalid_json'> {
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return 'too_large';
+  if (Number(request.headers.get('content-length')) > MAX_EVENT_BYTES) return 'too_large';
   let text: string;
   try {
     text = await request.text();
@@ -76,7 +73,7 @@ async function readBody(
     // adapter-node errors the stream when a body outgrows BODY_SIZE_LIMIT or its Content-Length.
     return 'too_large';
   }
-  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return 'too_large';
+  if (Buffer.byteLength(text) > MAX_EVENT_BYTES) return 'too_large';
   try {
     return { json: JSON.parse(text) };
   } catch {
@@ -164,7 +161,11 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
       redirect: 'manual',
     });
 
-    if (!upstream.ok) {
+    if (upstream.status >= 300 && upstream.status < 400) {
+      // Not followed, and its body is not worth waiting for.
+      await upstream.body?.cancel();
+      console.error(`[log] Upstream redirected (${upstream.status}), not followed`);
+    } else if (!upstream.ok) {
       console.error(
         `[log] Upstream returned ${upstream.status}: ${await upstream.text().catch(() => '(no body)')}`,
       );
