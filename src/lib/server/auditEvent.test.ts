@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { LOG_EVENT_TYPES } from '#lib/telemetry/types.ts';
-import { buildAuditEvent } from './auditEvent.ts';
+import { buildAuditEvent, type RequestContext } from './auditEvent.ts';
 
 const context = { srcIp: '203.0.113.7', userAgent: 'Mozilla/5.0 (Test)' };
 const SESSION_ID = '0b4f3c4e-1d2a-4e5f-8a9b-0c1d2e3f4a5b';
@@ -11,13 +11,20 @@ const LRI = String.fromCodePoint(0x2066);
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const C1 = String.fromCodePoint(0x85);
 
+// The rebuilt event, failing the test if the body is turned away.
+function rebuilt(body: unknown, requestContext: RequestContext = context) {
+  const event = buildAuditEvent(body, requestContext);
+  if (typeof event === 'string') throw new Error(`rejected: ${event}`);
+  return event;
+}
+
 function build(body: Record<string, unknown>) {
-  return buildAuditEvent({ event_type: 'ACTION', ...body }, context);
+  return rebuilt({ event_type: 'ACTION', ...body });
 }
 
 describe('buildAuditEvent', () => {
   it('rebuilds a createLog-shaped event, keeping only allowlisted fields', () => {
-    const event = buildAuditEvent(
+    const event = rebuilt(
       {
         _time: '2026-12-04T00:00:00.000Z',
         event_type: 'DOWNLOAD',
@@ -70,18 +77,18 @@ describe('buildAuditEvent', () => {
   });
 
   it.each(LOG_EVENT_TYPES)('accepts event type %s', (eventType) => {
-    expect(buildAuditEvent({ event_type: eventType }, context)?.event_type).toBe(eventType);
+    expect(rebuilt({ event_type: eventType }).event_type).toBe(eventType);
   });
 
   it.each(['LOGOUT', 'action', 'AUTH ', '', 42, undefined])(
     'drops the event for event type %j',
     (eventType) => {
-      expect(buildAuditEvent({ event_type: eventType }, context)).toBeUndefined();
+      expect(buildAuditEvent({ event_type: eventType }, context)).toBe('unknown_event_type');
     },
   );
 
   it.each([null, 'QUERY', [], ['QUERY'], 7])('drops a body that is not an object: %j', (body) => {
-    expect(buildAuditEvent(body, context)).toBeUndefined();
+    expect(buildAuditEvent(body, context)).toBe('not_an_object');
   });
 
   // Actions sent by call sites on main, including the dynamic ones.
@@ -106,13 +113,15 @@ describe('buildAuditEvent', () => {
     'tos.accept',
     'waf.captcha_loop',
   ])('accepts action %s', (action) => {
-    expect(build({ action })?.action).toBe(action);
+    expect(build({ action }).action).toBe(action);
   });
 
   it.each(['', 'has space', '.leading', 'trailing.', 'a..b', '1abc', 'a/b', 'a'.repeat(65), 3])(
     'drops the event for malformed action %j',
     (action) => {
-      expect(build({ action })).toBeUndefined();
+      expect(buildAuditEvent({ event_type: 'QUERY', action }, context)).toBe(
+        'malformed_action:QUERY',
+      );
     },
   );
 
@@ -125,11 +134,11 @@ describe('buildAuditEvent', () => {
   });
 
   it('takes src_ip and the user agent from the request, never the body', () => {
-    const event = buildAuditEvent(
+    const event = rebuilt(
       { event_type: 'ACTION', src_ip: '10.0.0.1', http_user_agent: 'from-body' },
       {},
     );
-    expect(event?.request).toEqual({});
+    expect(event.request).toEqual({});
   });
 
   describe('URLs', () => {
@@ -137,24 +146,22 @@ describe('buildAuditEvent', () => {
       const event = build({
         url: 'https://user:pass@picsure.example.com/login/loading?code=abc&state=1#access_token=xyz',
       });
-      expect(event?.request.url).toBe(
+      expect(event.request.url).toBe(
         'https://picsure.example.com/login/loading?code=redacted&state=1',
       );
-      expect(event?.request.query_string).toBe('?code=redacted&state=1');
+      expect(event.request.query_string).toBe('?code=redacted&state=1');
     });
 
     it.each(['javascript:alert(1)', 'data:text/html,hi', '/relative/path', 'not a url', 7])(
       'drops a non-http(s) URL: %j',
       (url) => {
-        expect(build({ url, referrer: url })?.request).not.toHaveProperty('url');
-        expect(build({ url, referrer: url })?.request).not.toHaveProperty('referrer');
+        expect(build({ url, referrer: url }).request).not.toHaveProperty('url');
+        expect(build({ url, referrer: url }).request).not.toHaveProperty('referrer');
       },
     );
 
     it('drops a URL over 2048 characters', () => {
-      expect(
-        build({ url: `https://example.com/${'a'.repeat(2048)}` })?.request.url,
-      ).toBeUndefined();
+      expect(build({ url: `https://example.com/${'a'.repeat(2048)}` }).request.url).toBeUndefined();
     });
   });
 
@@ -171,12 +178,12 @@ describe('buildAuditEvent', () => {
       ['duration', 24 * 60 * 60 * 1000 + 1],
       ['duration', Infinity],
     ])('drops %s = %j', (field, value) => {
-      expect(build({ [field]: value })?.request).not.toHaveProperty(field);
+      expect(build({ [field]: value }).request).not.toHaveProperty(field);
     });
 
     it('keeps bytes and duration at their limits', () => {
       expect(
-        build({ bytes: Number.MAX_SAFE_INTEGER, duration: 24 * 60 * 60 * 1000 })?.request,
+        build({ bytes: Number.MAX_SAFE_INTEGER, duration: 24 * 60 * 60 * 1000 }).request,
       ).toEqual({
         bytes: Number.MAX_SAFE_INTEGER,
         duration: 24 * 60 * 60 * 1000,
@@ -188,14 +195,14 @@ describe('buildAuditEvent', () => {
 
   it('keeps session_id only when it is a UUID', () => {
     expect(build({ session_id: 'not-a-uuid' })).not.toHaveProperty('session_id');
-    expect(build({ session_id: SESSION_ID.toUpperCase() })?.session_id).toBe(
+    expect(build({ session_id: SESSION_ID.toUpperCase() }).session_id).toBe(
       SESSION_ID.toUpperCase(),
     );
   });
 
   describe('metadata and error', () => {
     it('strips control, line separator and bidi characters from strings', () => {
-      const event = buildAuditEvent(
+      const event = rebuilt(
         {
           event_type: 'ERROR',
           metadata: { message: `a\u0000b\nc${C1}d${LINE_SEPARATOR}e${RLO}f${LRI}g` },
@@ -203,31 +210,31 @@ describe('buildAuditEvent', () => {
         },
         { userAgent: `agent${RLO}\r\n` },
       );
-      expect(event?.metadata).toEqual({ message: 'abcdefg' });
-      expect(event?.error).toEqual({ message: 'xyz' });
-      expect(event?.request.http_user_agent).toBe('agent');
+      expect(event.metadata).toEqual({ message: 'abcdefg' });
+      expect(event.error).toEqual({ message: 'xyz' });
+      expect(event.request.http_user_agent).toBe('agent');
     });
 
     it('caps strings at 1024 characters and arrays at 50 items', () => {
       const event = build({
         metadata: { stack: 'x'.repeat(4000), ids: Array.from({ length: 80 }, (_, i) => i) },
       });
-      expect(event?.metadata?.stack).toHaveLength(1024);
-      expect(event?.metadata?.ids).toHaveLength(50);
+      expect(event.metadata?.stack).toHaveLength(1024);
+      expect(event.metadata?.ids).toHaveLength(50);
     });
 
     it('drops keys that do not match the key pattern, including __proto__', () => {
       const body = JSON.parse(
         '{"event_type":"ACTION","metadata":{"__proto__":{"polluted":true},"constructor":1,"_x":1,"a-b":1,"ok_Key1":1}}',
       );
-      const event = buildAuditEvent(body, context);
-      expect(event?.metadata).toEqual({ constructor: 1, ok_Key1: 1 });
-      expect(Object.getPrototypeOf(event?.metadata)).toBe(Object.prototype);
+      const event = rebuilt(body);
+      expect(event.metadata).toEqual({ constructor: 1, ok_Key1: 1 });
+      expect(Object.getPrototypeOf(event.metadata)).toBe(Object.prototype);
     });
 
     it('drops metadata.session_id', () => {
       expect(
-        build({ metadata: { session_id: SESSION_ID, filterType: 'categorical' } })?.metadata,
+        build({ metadata: { session_id: SESSION_ID, filterType: 'categorical' } }).metadata,
       ).toEqual({
         filterType: 'categorical',
       });
@@ -242,7 +249,7 @@ describe('buildAuditEvent', () => {
           nested: { deeper: { kept: true, gone: { x: 1 }, list: [1] }, list: [1, [2]] },
         },
       });
-      expect(event?.metadata).toEqual({
+      expect(event.metadata).toEqual({
         flat: 1,
         list: [1, [2]],
         nested: { deeper: { kept: true }, list: [1] },
@@ -255,13 +262,13 @@ describe('buildAuditEvent', () => {
     ] as const)('keeps at most %s keys in %s, also in nested records', (field, max) => {
       const many = Object.fromEntries(Array.from({ length: max + 10 }, (_, i) => [`k${i}`, i]));
       const event = build({ [field]: { ...many, nested: many } });
-      expect(Object.keys(event?.[field] ?? {})).toHaveLength(max);
-      const nested = build({ [field]: { nested: many } })?.[field]?.nested;
+      expect(Object.keys(event[field] ?? {})).toHaveLength(max);
+      const nested = build({ [field]: { nested: many } })[field]?.nested;
       expect(Object.keys(nested ?? {})).toHaveLength(max);
     });
 
     it('drops non-finite numbers', () => {
-      expect(build({ metadata: { a: Infinity, b: NaN, c: null, d: false } })?.metadata).toEqual({
+      expect(build({ metadata: { a: Infinity, b: NaN, c: null, d: false } }).metadata).toEqual({
         c: null,
         d: false,
       });
@@ -274,7 +281,7 @@ describe('buildAuditEvent', () => {
         associated_study: ['phs000001.v1.p1', `phs${RLO}2`, 'x'.repeat(200), 7, ''],
         metadata: { associated_study: ['from metadata'] },
       });
-      expect(event?.metadata?.associated_study).toEqual([
+      expect(event.metadata?.associated_study).toEqual([
         'phs000001.v1.p1',
         'phs2',
         'x'.repeat(128),
@@ -284,7 +291,7 @@ describe('buildAuditEvent', () => {
 
     it('keeps at most 50 studies', () => {
       const studies = Array.from({ length: 60 }, (_, i) => `phs${i}`);
-      expect(build({ associated_study: studies })?.metadata?.associated_study).toHaveLength(50);
+      expect(build({ associated_study: studies }).metadata?.associated_study).toHaveLength(50);
     });
   });
 });

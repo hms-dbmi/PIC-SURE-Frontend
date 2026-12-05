@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { redirectingServer } from '../../../../../tests/support/redirectingServer.ts';
 
 let mockEnv: Record<string, string | undefined> = {};
 
@@ -359,6 +360,28 @@ describe('POST /api/v1/log', () => {
       await post({}, '198.51.100.10');
       expect(console.warn).toHaveBeenCalledOnce();
     });
+
+    it('counts rejected events by reason and event type, never by what the browser sent', async () => {
+      mockBackends();
+      for (const body of [
+        { event_type: 'LOGOUT' },
+        { event_type: 'QUERY', action: 'not an action' },
+        { event_type: 'QUERY', action: '../../etc' },
+        { event_type: 'SEARCH', action: 'not an action' },
+        ['QUERY'],
+      ]) {
+        await POST(makeEvent(makeRequest(body)));
+      }
+
+      vi.advanceTimersByTime(60_000);
+      await post();
+
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '{"unknown_event_type":1,"malformed_action:QUERY":2,"malformed_action:SEARCH":1,"not_an_object":1}',
+        ),
+      );
+    });
   });
 
   describe('forwarding', () => {
@@ -379,6 +402,22 @@ describe('POST /api/v1/log', () => {
         expect.stringContaining('Network error'),
         expect.any(Error),
       );
+    });
+
+    it('does not follow a redirect from the logging service', async () => {
+      vi.useRealTimers();
+      const server = await redirectingServer();
+      mockEnv.LOGGING_TARGET = server.url;
+      mockEnv.IDENTITY_TARGET = 'http://127.0.0.1:1/token/identity';
+      try {
+        expect(await result(await post({ Authorization: `Bearer ${makeJwt()}` }))).toBe('accepted');
+        expect(server.followed).toEqual([]);
+        expect(console.error).toHaveBeenCalledWith(
+          expect.stringContaining('Upstream returned 307'),
+        );
+      } finally {
+        await server.close();
+      }
     });
 
     it('sends no X-API-Key when LOGGING_API_KEY is not set', async () => {

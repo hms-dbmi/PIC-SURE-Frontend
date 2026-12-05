@@ -66,6 +66,12 @@ export interface AuditEvent {
   error?: AuditRecord;
 }
 
+/** Why a body was not forwarded. Never holds the body's own strings, so the set stays bounded. */
+export type AuditRejection =
+  | 'not_an_object'
+  | 'unknown_event_type'
+  | `malformed_action:${LogEventType}`;
+
 export interface RequestContext {
   srcIp?: string;
   userAgent?: string | null;
@@ -157,19 +163,22 @@ function cleanStudies(value: unknown): string[] | undefined {
 }
 
 /**
- * Returns the event to forward, or undefined when the body is not an object, its event_type is not
- * one of LOG_EVENT_TYPES, or its action is malformed. Every other field that fails validation is
- * left out, not rejected.
+ * Returns the event to forward, or why it can't be: the body is not an object, its event_type is
+ * not one of LOG_EVENT_TYPES, or its action is malformed. Every other field that fails validation
+ * is left out, not rejected.
  */
-export function buildAuditEvent(body: unknown, context: RequestContext): AuditEvent | undefined {
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) return undefined;
+export function buildAuditEvent(
+  body: unknown,
+  context: RequestContext,
+): AuditEvent | AuditRejection {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return 'not_an_object';
   const raw: Record<string, unknown> = { ...body };
 
-  if (!isLogEventType(raw.event_type)) return undefined;
+  if (!isLogEventType(raw.event_type)) return 'unknown_event_type';
   let action: string | undefined;
   if (raw.action !== undefined) {
     action = matching(raw.action, ACTION, ACTION_MAX);
-    if (!action) return undefined;
+    if (!action) return `malformed_action:${raw.event_type}`;
   }
 
   const request: AuditRequestInfo = {};

@@ -118,6 +118,53 @@ test.describe('Variable Distributions visualizations', () => {
     ).toBeVisible();
   });
 
+  test('logs a plot image download', async ({ page }) => {
+    await mockApiSuccess(page, distributionsPath, {
+      categoricalData: [
+        {
+          title: detailResponseCat.display,
+          conceptPath: detailResponseCat.conceptPath,
+          categoricalMap: { Yes: 1 },
+          obfuscated: false,
+          xaxisName: detailResponseCat.display,
+          yaxisName: 'Participants',
+        },
+      ],
+      continuousData: [],
+    });
+    const downloads: { action?: string; metadata?: Record<string, unknown> }[] = [];
+    await page.route('**/api/v1/log', (route) => {
+      const { event_type, action, metadata } = route.request().postDataJSON() ?? {};
+      if (event_type === 'DOWNLOAD') downloads.push({ action, metadata });
+      // On to the fixture's handler, which checks the server would forward the event.
+      return route.fallback();
+    });
+
+    await page.goto('/explorer?search=somedata');
+    await userIsLoggedIn(page);
+    await addFilterFromRow(page, 0);
+    await page.getByTestId('results-distributions-open').click();
+    const plot = page.locator(
+      '[aria-label="Column chart showing the visualization of Any family with heart attack?"]',
+    );
+    await plot.hover();
+    const download = page.waitForEvent('download');
+    await plot.locator('[data-title="Download plot as a png"]').click();
+
+    // Browsers replace the title's '?', so only its start and the extension are checked.
+    expect((await download).suggestedFilename()).toMatch(/^Any family with heart attack.*\.png$/);
+    expect(downloads).toEqual([
+      {
+        action: 'visualization.image_download',
+        metadata: {
+          title: detailResponseCat.display,
+          conceptPath: detailResponseCat.conceptPath,
+          format: 'png',
+        },
+      },
+    ]);
+  });
+
   test('shows a loading message while the distributions are generated', async ({ page }) => {
     let releaseDistributions = () => {};
     const distributionsHeld = new Promise<void>((resolve) => (releaseDistributions = resolve));

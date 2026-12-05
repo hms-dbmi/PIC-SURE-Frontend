@@ -267,7 +267,8 @@ export const test = base.extend({
       } catch {
         event = undefined;
       }
-      if (!buildAuditEvent(event, {})) droppedLogEvents.push(body);
+      const built = buildAuditEvent(event, {});
+      if (typeof built === 'string') droppedLogEvents.push(`${built}: ${body}`);
       return route.fulfill({ status: 202, json: { result: 'accepted' } });
     });
     // Backend calls that no test route answered. Every route a test registers is registered

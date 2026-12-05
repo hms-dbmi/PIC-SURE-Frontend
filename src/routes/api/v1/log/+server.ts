@@ -1,6 +1,6 @@
 import { IDENTITY_TARGET, LOGGING_API_KEY, LOGGING_TARGET } from '$app/env/private';
 import type { RequestHandler } from './$types';
-import { buildAuditEvent } from '#lib/server/auditEvent.ts';
+import { buildAuditEvent, type AuditRejection } from '#lib/server/auditEvent.ts';
 import { createIdentityCheck, parseAuthorization } from '#lib/server/auditIdentity.ts';
 import type { AuditIdentity } from '#lib/server/auditIdentity.ts';
 import { clientAddress } from '#lib/server/clientAddress.ts';
@@ -38,7 +38,7 @@ const globalLimit = createLimiter({ perSecond: 20, burst: 200 });
 type DropReason =
   | 'too_large'
   | 'invalid_json'
-  | 'malformed'
+  | AuditRejection
   | 'user_limit'
   | 'ip_limit'
   | 'global_limit';
@@ -98,7 +98,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     srcIp,
     userAgent: request.headers.get('user-agent'),
   });
-  if (!event) return dropped('malformed');
+  if (typeof event === 'string') return dropped(event);
 
   const authorization = parseAuthorization(request.headers.get('Authorization'));
   const token = typeof authorization === 'string' ? undefined : authorization;
@@ -160,6 +160,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
       method: 'POST',
       headers,
       body: JSON.stringify(event),
+      // A redirect would carry the token and API key somewhere else; a 3xx is an upstream error.
+      redirect: 'manual',
     });
 
     if (!upstream.ok) {

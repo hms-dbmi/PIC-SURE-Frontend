@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { decodeJwtPayload, payloadExpiration } from '#lib/auth/jwt.ts';
 
 // Decides who an audit event belongs to before the /api/v1/log proxy forwards it. The browser's token is
 // checked with PSAMA, which confirms the signature and reports expiry; the verdict goes to
@@ -52,22 +53,14 @@ export function parseAuthorization(header: string | null): BearerToken | 'anonym
   return { jwt, key: createHash('sha256').update(jwt).digest('hex') };
 }
 
-// Read only once PSAMA has accepted the signature, so the claim can be trusted.
+// Read only once PSAMA has accepted the signature, so the claim can be trusted. Without a readable
+// exp the verdict lasts its normal TTL.
 function expiresAt(jwt: string): number | undefined {
   try {
-    const payload: unknown = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
-    if (
-      typeof payload === 'object' &&
-      payload !== null &&
-      'exp' in payload &&
-      typeof payload.exp === 'number'
-    ) {
-      return payload.exp * 1000;
-    }
+    return payloadExpiration(decodeJwtPayload(jwt));
   } catch {
-    // No readable exp: the verdict lasts its normal TTL.
+    return undefined;
   }
-  return undefined;
 }
 
 // PSAMA answers { verified, expired, sub }. Anything else counts as PSAMA trouble.
@@ -104,8 +97,14 @@ export function createIdentityCheck() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: jwt }),
+        // A redirect would carry the token somewhere else.
+        redirect: 'manual',
         signal: controller.signal,
       });
+      if (response.status >= 300 && response.status < 400) {
+        warn(`Token check was redirected (${response.status}), not followed`);
+        return UNVERIFIED;
+      }
       if (!response.ok) {
         warn(`Token check returned ${response.status}`);
         return UNVERIFIED;

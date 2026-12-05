@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeJwtPayload } from '#lib/auth/token.ts';
+import { decodeJwtPayload, payloadExpiration } from '#lib/auth/jwt.ts';
 
 // Encodes the way token issuers do: UTF-8 JSON, base64url alphabet, padding stripped.
 function base64url(claims: object): string {
@@ -45,5 +45,22 @@ describe('decodeJwtPayload', () => {
     ['a payload that is not JSON', `header.${btoa('not json')}.sig`],
   ])('throws for %s', (_case, token) => {
     expect(() => decodeJwtPayload(token)).toThrow();
+  });
+});
+
+describe('payloadExpiration', () => {
+  it('converts exp from seconds to milliseconds', () => {
+    expect(payloadExpiration({ exp: 4102444800 })).toBe(4102444800000);
+  });
+
+  it.each([
+    ['no exp', { sub: 'u' }],
+    ['a string exp', { exp: '4102444800' }],
+    ['an infinite exp', { exp: Infinity }],
+    ['an exp too large to convert', { exp: Number.MAX_VALUE }],
+    ['a payload that is not an object', 'claims'],
+    ['a null payload', null],
+  ])('is undefined for %s', (_case, payload) => {
+    expect(payloadExpiration(payload)).toBeUndefined();
   });
 });

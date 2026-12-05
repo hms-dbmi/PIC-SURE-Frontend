@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createIdentityCheck, parseAuthorization, type BearerToken } from './auditIdentity.ts';
+import { redirectingServer } from '../../../tests/support/redirectingServer.ts';
 
 const TARGET = 'http://localhost/psama/token/identity';
 
@@ -110,6 +111,18 @@ describe('createIdentityCheck', () => {
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(await verdict).toEqual({ identity: 'unverified' });
+  });
+
+  it('is unverified when PSAMA redirects, and does not follow the redirect', async () => {
+    vi.useRealTimers();
+    const server = await redirectingServer({ verified: true, expired: false, sub: 'user-1' });
+    try {
+      expect(await check.verify(bearer(), server.url)).toEqual({ identity: 'unverified' });
+      expect(server.followed).toEqual([]);
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('redirected (307)'));
+    } finally {
+      await server.close();
+    }
   });
 
   it('warns about PSAMA trouble at most once a minute', async () => {
