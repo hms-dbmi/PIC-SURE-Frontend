@@ -153,16 +153,19 @@ test.describe('Variable Distributions visualizations', () => {
 
     // Browsers replace the title's '?', so only its start and the extension are checked.
     expect((await download).suggestedFilename()).toMatch(/^Any family with heart attack.*\.png$/);
-    expect(downloads).toEqual([
-      {
-        action: 'visualization.image_download',
-        metadata: {
-          title: detailResponseCat.display,
-          conceptPath: detailResponseCat.conceptPath,
-          format: 'png',
+    // The log request is sent separately from the download, so it may land after it.
+    await expect
+      .poll(() => downloads)
+      .toEqual([
+        {
+          action: 'visualization.image_download',
+          metadata: {
+            title: detailResponseCat.display,
+            conceptPath: detailResponseCat.conceptPath,
+            format: 'png',
+          },
         },
-      },
-    ]);
+      ]);
   });
 
   test('shows a loading message while the distributions are generated', async ({ page }) => {
