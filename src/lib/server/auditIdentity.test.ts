@@ -40,7 +40,6 @@ describe('parseAuthorization', () => {
     const jwt = makeJwt();
     const token = parseAuthorization(`bearer ${jwt}`);
     expect(token).toEqual({
-      header: `bearer ${jwt}`,
       jwt,
       key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-// Decides whose an audit event is before the /api/v1/log proxy forwards it. The browser's token is
+// Decides who an audit event belongs to before the /api/v1/log proxy forwards it. The browser's token is
 // checked with PSAMA, which confirms the signature and reports expiry; the verdict goes to
 // pic-sure-logging as X-Audit-Identity, and the token itself only when it may be genuine.
 
@@ -8,8 +8,6 @@ import { createHash } from 'node:crypto';
 export type AuditIdentity = 'verified' | 'expired' | 'rejected' | 'unverified' | 'anonymous';
 
 export interface BearerToken {
-  /** The Authorization header as the browser sent it. */
-  header: string;
   jwt: string;
   /** SHA-256 of the JWT, so the cache never holds a token. */
   key: string;
@@ -51,7 +49,7 @@ export function parseAuthorization(header: string | null): BearerToken | 'anonym
   if (header.length > AUTHORIZATION_MAX) return 'rejected';
   const jwt = BEARER_JWT.exec(header)?.[1];
   if (!jwt) return 'rejected';
-  return { header, jwt, key: createHash('sha256').update(jwt).digest('hex') };
+  return { jwt, key: createHash('sha256').update(jwt).digest('hex') };
 }
 
 // Read only once PSAMA has accepted the signature, so the claim can be trusted.

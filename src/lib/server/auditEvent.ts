@@ -13,8 +13,7 @@ import { LOG_EVENT_TYPES, type LogEventType } from '#lib/telemetry/types.ts';
 // Authorization token only.
 //
 // `metadata` and `error` keep at most three levels: the record and two levels of objects or arrays
-// inside it. Objects and arrays nested any deeper are dropped. Every current call site sends flat
-// records.
+// inside it. Objects and arrays nested any deeper are dropped.
 
 const ACTION = /^[A-Za-z][A-Za-z0-9_]*(?:[.-][A-Za-z0-9_]+)*$/;
 const ACTION_MAX = 64;

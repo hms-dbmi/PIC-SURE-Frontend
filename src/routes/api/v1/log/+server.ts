@@ -69,7 +69,13 @@ async function readBody(
   request: Request,
 ): Promise<{ json: unknown } | 'too_large' | 'invalid_json'> {
   if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return 'too_large';
-  const text = await request.text();
+  let text: string;
+  try {
+    text = await request.text();
+  } catch {
+    // adapter-node errors the stream when a body outgrows BODY_SIZE_LIMIT or its Content-Length.
+    return 'too_large';
+  }
   if (Buffer.byteLength(text) > MAX_BODY_BYTES) return 'too_large';
   try {
     return { json: JSON.parse(text) };
@@ -88,7 +94,6 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (body === 'too_large' || body === 'invalid_json') return dropped(body);
 
   const srcIp = clientAddress(getClientAddress);
-  // The body is untrusted: the event is rebuilt from validated fields only.
   const event = buildAuditEvent(body.json, {
     srcIp,
     userAgent: request.headers.get('user-agent'),
@@ -99,8 +104,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   const token = typeof authorization === 'string' ? undefined : authorization;
   const cached = token && identityCheck.cached(token);
   const user =
-    token && (cached?.identity === 'verified' || cached?.identity === 'expired')
-      ? (cached.sub ?? token.key)
+    cached?.identity === 'verified' || cached?.identity === 'expired'
+      ? (cached.sub ?? token?.key)
       : undefined;
   if (user !== undefined) {
     if (!userLimit(user)) return dropped('user_limit');
@@ -146,8 +151,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (LOGGING_API_KEY) {
     headers['X-API-Key'] = LOGGING_API_KEY;
   }
-  if (token && (identity === 'verified' || identity === 'expired' || identity === 'unverified')) {
-    headers['Authorization'] = token.header;
+  if (token && identity !== 'rejected') {
+    headers['Authorization'] = `Bearer ${token.jwt}`;
   }
 
   try {

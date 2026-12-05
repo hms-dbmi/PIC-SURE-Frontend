@@ -157,6 +157,16 @@ describe('POST /api/v1/log', () => {
       expect(read).not.toHaveBeenCalled();
       expect(fetchSpy).not.toHaveBeenCalled();
     });
+    it('drops a body whose stream fails, as adapter-node does past its body size limit', async () => {
+      const fetchSpy = mockBackends();
+      const request = makeRequest({ event_type: 'QUERY' });
+      vi.spyOn(request, 'text').mockRejectedValue(
+        new Error('Content-length of 600000 exceeds limit'),
+      );
+
+      expect(await result(await POST(makeEvent(request)))).toBe('dropped');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('identity', () => {
@@ -210,6 +220,15 @@ describe('POST /api/v1/log', () => {
         'X-Audit-Identity': identity,
         ...(forwardsToken ? { Authorization: `Bearer ${jwt}` } : {}),
       });
+    });
+
+    it('forwards the token with a canonical Bearer prefix', async () => {
+      const fetchSpy = mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+      const jwt = makeJwt();
+
+      await post({ Authorization: `bearer ${jwt}` });
+
+      expect(forwarded(fetchSpy).headers['Authorization']).toBe(`Bearer ${jwt}`);
     });
 
     it('forwards only the headers it builds, never the browser’s', async () => {

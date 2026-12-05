@@ -463,15 +463,19 @@ on('POST', path('psama/token/identity'), ({ body, res }) => {
     typeof body === 'object' && body !== null && 'token' in body && typeof body.token === 'string'
       ? body.token
       : '';
-  let claims: { sub?: string; exp?: number };
+  let claims: unknown;
   try {
     claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
   } catch {
+    claims = undefined;
+  }
+  if (typeof claims !== 'object' || claims === null) {
     json(res, { verified: false, expired: false });
     return;
   }
-  const expired = typeof claims.exp === 'number' && claims.exp * 1000 < Date.now();
-  json(res, { verified: true, expired, sub: claims.sub });
+  const exp = 'exp' in claims && typeof claims.exp === 'number' ? claims.exp : undefined;
+  const sub = 'sub' in claims && typeof claims.sub === 'string' ? claims.sub : undefined;
+  json(res, { verified: true, expired: exp !== undefined && exp * 1000 < Date.now(), sub });
 });
 
 const server = createServer((req, res) => {
