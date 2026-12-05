@@ -26,8 +26,8 @@ describe('buildAuditEvent', () => {
         caller: 'PYTHON_ADAPTER',
         app: 'PIC-SURE',
         logged_in: true,
-        user_id: 'victim',
-        user_email: 'victim@example.com',
+        user_id: 'someone',
+        user_email: 'someone@example.com',
         user_id_provider: 'fence',
         roles: ['SUPER_ADMIN'],
         idp: 'google',
@@ -35,7 +35,7 @@ describe('buildAuditEvent', () => {
         request_id: 'abc',
         method: 'DELETE',
         src_ip: '10.0.0.1',
-        http_user_agent: 'spoofed',
+        http_user_agent: 'from-body',
         session_id: SESSION_ID,
         url: 'https://picsure.example.com/explorer?search=age',
         query_string: '?ignored=1',
@@ -126,7 +126,7 @@ describe('buildAuditEvent', () => {
 
   it('takes src_ip and the user agent from the request, never the body', () => {
     const event = buildAuditEvent(
-      { event_type: 'ACTION', src_ip: '10.0.0.1', http_user_agent: 'spoofed' },
+      { event_type: 'ACTION', src_ip: '10.0.0.1', http_user_agent: 'from-body' },
       {},
     );
     expect(event?.request).toEqual({});

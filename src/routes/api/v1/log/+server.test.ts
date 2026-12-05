@@ -98,7 +98,7 @@ describe('POST /api/v1/log', () => {
               client_type: 'api',
               caller: 'PYTHON_ADAPTER',
               src_ip: '10.0.0.1',
-              user_email: 'victim@example.com',
+              user_email: 'someone@example.com',
               method: 'DELETE',
               url: 'https://picsure.example.com/explorer?search=age',
               metadata: { searchTerm: 'age', session_id: 'x' },

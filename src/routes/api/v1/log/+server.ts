@@ -15,7 +15,7 @@ const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1']);
 
 // Both targets receive the client's bearer token (and LOGGING_TARGET the X-API-Key), so only
 // loopback destinations (the local mock-api or a same-host gateway) may use plaintext HTTP -
-// anything else must be HTTPS or an attacker on the network path can read them.
+// anything else must be HTTPS so nothing on the network path can read them.
 function isSecureTarget(target: string): boolean {
   let url: URL;
   try {
