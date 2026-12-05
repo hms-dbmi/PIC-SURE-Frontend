@@ -1,7 +1,7 @@
 import { joinUrl, Psama } from '#lib/api/paths.ts';
 import { CLIENT_TYPE_HEADERS } from '#lib/api/clientType.ts';
 import { log, createLog, getSessionId } from '#lib/telemetry/logger.ts';
-import { decodeJwtPayload } from '#lib/auth/token.ts';
+import { decodeJwtPayload } from '#lib/auth/jwt.ts';
 
 /**
  * Open-access sessions: a short-lived PSAMA-signed token each anonymous browser gets for itself and
