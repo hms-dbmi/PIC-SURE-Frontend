@@ -1,4 +1,3 @@
-// The /api/v1/log proxy forwards only these, so a new event type has to be added here first.
 export const LOG_EVENT_TYPES = [
   'SEARCH',
   'QUERY',

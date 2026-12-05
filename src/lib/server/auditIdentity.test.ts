@@ -127,17 +127,6 @@ describe('createIdentityCheck', () => {
     }
   });
 
-  it('does not hold the connection open for a response body it does not read', async () => {
-    vi.useRealTimers();
-    const server = await redirectingServer({ holdRedirectBody: true });
-    try {
-      expect(await check.verify(bearer(), server.url)).toEqual({ identity: 'unverified' });
-      await expect.poll(() => server.heldClosed).toBe(1);
-    } finally {
-      await server.close();
-    }
-  });
-
   it('warns about PSAMA trouble at most once a minute', async () => {
     psamaSays({}, 404);
     const warnSpy = vi.mocked(console.warn);

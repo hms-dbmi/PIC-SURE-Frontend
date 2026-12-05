@@ -1,22 +1,16 @@
 import { createHash } from 'node:crypto';
 import { decodeJwtPayload, payloadExpiration } from '#lib/auth/jwt.ts';
 
-// Decides who an audit event belongs to before the /api/v1/log proxy forwards it. The browser's token is
-// checked with PSAMA, which confirms the signature and reports expiry; the verdict goes to
-// pic-sure-logging as X-Audit-Identity, and the token itself only when it may be genuine.
-
 /** Sent as X-Audit-Identity. */
 export type AuditIdentity = 'verified' | 'expired' | 'rejected' | 'unverified' | 'anonymous';
 
 export interface BearerToken {
   jwt: string;
-  /** SHA-256 of the JWT, so the cache never holds a token. */
   key: string;
 }
 
 export interface Verdict {
   identity: Exclude<AuditIdentity, 'anonymous'>;
-  /** PSAMA's subject, when PSAMA checked the signature. */
   sub?: string;
 }
 
@@ -26,7 +20,6 @@ interface Entry {
   identity: CachedIdentity;
   sub?: string;
   until: number;
-  /** When a verified token expires, from its exp claim. */
   expiresAt?: number;
 }
 
@@ -44,7 +37,10 @@ const WARN_INTERVAL_MS = 60_000;
 
 const UNVERIFIED: Verdict = { identity: 'unverified' };
 
-/** A bearer JWT, or the identity to report when the header holds none. */
+/**
+ * A bearer JWT, or the identity to report when the header holds none. `key` is the JWT's SHA-256,
+ * so the verdict cache never holds a token.
+ */
 export function parseAuthorization(header: string | null): BearerToken | 'anonymous' | 'rejected' {
   if (!header) return 'anonymous';
   if (header.length > AUTHORIZATION_MAX) return 'rejected';
@@ -53,8 +49,10 @@ export function parseAuthorization(header: string | null): BearerToken | 'anonym
   return { jwt, key: createHash('sha256').update(jwt).digest('hex') };
 }
 
-// Read only once PSAMA has accepted the signature, so the claim can be trusted. Without a readable
-// exp the verdict lasts its normal TTL.
+/**
+ * The token's exp claim. Read only once PSAMA has accepted the signature, so the claim can be
+ * trusted. Without a readable exp the verdict lasts its normal TTL.
+ */
 function expiresAt(jwt: string): number | undefined {
   try {
     return payloadExpiration(decodeJwtPayload(jwt));
@@ -63,7 +61,7 @@ function expiresAt(jwt: string): number | undefined {
   }
 }
 
-// PSAMA answers { verified, expired, sub }. Anything else counts as PSAMA trouble.
+/** PSAMA answers { verified, expired, sub }. Anything else counts as PSAMA trouble. */
 function toVerdict(body: unknown): Verdict {
   if (typeof body !== 'object' || body === null) return UNVERIFIED;
   if (!('verified' in body) || typeof body.verified !== 'boolean') return UNVERIFIED;
@@ -74,15 +72,20 @@ function toVerdict(body: unknown): Verdict {
 }
 
 /**
- * The token check with its verdict cache. `cached` answers without a network call, so the caller
- * can apply rate limits before deciding whether to `verify`.
+ * Decides who an audit event belongs to before the /api/v1/log proxy forwards it. PSAMA confirms
+ * the token's signature and reports expiry; the verdict goes to pic-sure-logging as
+ * X-Audit-Identity, and the token itself only when it may be genuine.
+ *
+ * `cached` answers without a network call, so the caller can apply rate limits before deciding
+ * whether to `verify`. A redirect from PSAMA is not followed, because it would carry the token
+ * somewhere else. PSAMA trouble affects every uncached token, so it is warned about at most once a
+ * minute, and an unverified verdict is never cached.
  */
 export function createIdentityCheck() {
   const cache = new Map<string, Entry>();
   const inflight = new Map<string, Promise<Verdict>>();
   let lastWarnAt = -Infinity;
 
-  // PSAMA trouble affects every uncached token, so it is reported at most once a minute.
   function warn(message: string) {
     if (Date.now() - lastWarnAt < WARN_INTERVAL_MS) return;
     lastWarnAt = Date.now();
@@ -97,7 +100,6 @@ export function createIdentityCheck() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: jwt }),
-        // A redirect would carry the token somewhere else.
         redirect: 'manual',
         signal: controller.signal,
       });
@@ -117,7 +119,6 @@ export function createIdentityCheck() {
       return UNVERIFIED;
     } finally {
       clearTimeout(timer);
-      // Frees the connection when a non-2xx response's body was left unread.
       controller.abort();
     }
   }

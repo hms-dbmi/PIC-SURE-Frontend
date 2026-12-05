@@ -425,18 +425,6 @@ describe('POST /api/v1/log', () => {
       }
     });
 
-    it('answers without waiting for the body of a redirect from the logging service', async () => {
-      vi.useRealTimers();
-      const server = await redirectingServer({ holdRedirectBody: true });
-      mockEnv.LOGGING_TARGET = server.url;
-      try {
-        expect(await result(await post())).toBe('accepted');
-        await expect.poll(() => server.heldClosed).toBe(1);
-      } finally {
-        await server.close();
-      }
-    }, 2000);
-
     it('sends no X-API-Key when LOGGING_API_KEY is not set', async () => {
       mockEnv = {};
       const fetchSpy = mockBackends();

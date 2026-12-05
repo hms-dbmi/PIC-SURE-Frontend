@@ -1,27 +1,10 @@
 import { LOG_EVENT_TYPES, type LogEventType } from '#lib/telemetry/types.ts';
 
-// Builds the audit event the /api/v1/log proxy forwards to pic-sure-logging.
-//
-// /api/v1/log is reachable by anyone, and the proxy adds the server's logging API key, so the
-// browser's body is untrusted input. The event is rebuilt here from an allowlist of fields with
-// fixed formats and lengths; nothing else in the body is forwarded. client_type is always
-// "frontend", and the source IP and user agent come from this request, not from the body.
-//
-// The output matches pic-sure-logging's AuditEvent: top-level event fields, request details nested
-// under `request`, and free-form detail under `metadata` / `error`. Identity fields the browser
-// sends (user_id, user_email, roles, ...) are not forwarded: identity comes from the
-// Authorization token only.
-//
-// `metadata` and `error` keep at most three levels: the record and two levels of objects or arrays
-// inside it. Objects and arrays nested any deeper are dropped.
-
-/** The largest request body the proxy reads; the browser's events are a few KB. */
 export const MAX_EVENT_BYTES = 32 * 1024;
 
 const ACTION = /^[A-Za-z][A-Za-z0-9_]*(?:[.-][A-Za-z0-9_]+)*$/;
 const ACTION_MAX = 64;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Starts with a letter, so __proto__ and constructor-style keys can't get through.
 const RECORD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 const URL_MAX = 2048;
@@ -35,12 +18,8 @@ const METADATA_KEYS_MAX = 30;
 const ERROR_KEYS_MAX = 20;
 const DURATION_MAX_MS = 24 * 60 * 60 * 1000;
 
-// Mirrors the logger's sanitizeLocation; repeated here because the body is not trusted to have
-// gone through it.
 const REDACTED_PARAMS = ['access_token', 'id_token', 'refresh_token', 'token', 'code'];
 
-// C0 and C1 controls, the line and paragraph separators, and the bidi embedding, override and
-// isolate controls, kept out of every forwarded string.
 // eslint-disable-next-line no-control-regex
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 
@@ -102,7 +81,10 @@ function integerIn(value: unknown, min: number, max: number): number | undefined
     : undefined;
 }
 
-// An absolute http(s) URL without credentials or fragment, and with token parameters redacted.
+/**
+ * An absolute http(s) URL without credentials or fragment, and with token parameters redacted, as
+ * the logger's sanitizeLocation does: the body is not trusted to have gone through it.
+ */
 function cleanUrl(value: unknown): URL | undefined {
   if (typeof value !== 'string' || value.length > URL_MAX) return undefined;
   let url: URL;
@@ -118,8 +100,6 @@ function cleanUrl(value: unknown): URL | undefined {
   for (const param of REDACTED_PARAMS) {
     if (url.searchParams.has(param)) url.searchParams.set(param, 'redacted');
   }
-  // Serialization percent-encodes control and non-ASCII characters, so only the length needs
-  // rechecking.
   return url.toString().length <= URL_MAX ? url : undefined;
 }
 
@@ -141,6 +121,11 @@ function cleanValue(value: unknown, depth: number, maxKeys: number): Value | und
   return undefined;
 }
 
+/**
+ * A bounded copy of a metadata or error record. Keys must start with a letter, so __proto__ and
+ * constructor-style keys can't get through. Strings lose control, line-separator and bidi
+ * characters.
+ */
 function cleanRecord(value: unknown, maxKeys: number, depth = 0): AuditRecord | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const record: AuditRecord = {};
@@ -166,9 +151,19 @@ function cleanStudies(value: unknown): string[] | undefined {
 }
 
 /**
- * Returns the event to forward, or why it can't be: the body is not an object, its event_type is
- * not one of LOG_EVENT_TYPES, or its action is malformed. Every other field that fails validation
- * is left out, not rejected.
+ * Builds the audit event the /api/v1/log proxy forwards to pic-sure-logging, or says why it can't:
+ * the body is not an object, its event_type is not one of LOG_EVENT_TYPES, or its action is
+ * malformed. Every other field that fails validation is left out, not rejected.
+ *
+ * /api/v1/log is reachable by anyone and the proxy adds the server's logging API key, so the body
+ * is untrusted. The event is rebuilt from an allowlist of fields with fixed formats and lengths,
+ * and nothing else is forwarded. client_type is always "frontend"; the source IP and user agent
+ * come from the request, not the body; identity fields the browser sends are dropped, because
+ * identity comes from the Authorization token only. session_id is taken only from the top-level
+ * field, and associated_study moves into metadata, where pic-sure-logging keeps it.
+ *
+ * `metadata` and `error` keep at most three levels: the record and two levels of objects or
+ * arrays inside it.
  */
 export function buildAuditEvent(
   body: unknown,
@@ -209,9 +204,7 @@ export function buildAuditEvent(
   if (sessionId) event.session_id = sessionId;
 
   const metadata = cleanRecord(raw.metadata, METADATA_KEYS_MAX) ?? {};
-  // The session id is only taken from the top-level field, which has to be a UUID.
   delete metadata.session_id;
-  // A top-level field in the browser's event, which pic-sure-logging would drop.
   const studies = cleanStudies(raw.associated_study);
   if (studies) metadata.associated_study = studies;
   if (Object.keys(metadata).length) event.metadata = metadata;

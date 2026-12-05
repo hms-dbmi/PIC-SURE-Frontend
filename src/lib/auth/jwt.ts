@@ -1,5 +1,3 @@
-// No imports, so the browser and the server's /api/v1/log proxy can both read tokens with it.
-
 /**
  * The claims of a JWT, read without verifying the signature. Segments are unpadded base64url over
  * UTF-8: atob accepts the missing padding but not `-` or `_`, and returns one character per byte,

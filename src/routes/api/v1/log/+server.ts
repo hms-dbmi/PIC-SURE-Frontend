@@ -25,10 +25,7 @@ function isSecureTarget(target: string): boolean {
 
 const identityCheck = createIdentityCheck();
 
-// Tokens PSAMA has already checked are limited per user. Everything else is limited per client
-// address and globally before PSAMA is asked, so a flood of made-up tokens never reaches it.
 const userLimit = createLimiter({ perSecond: 10, burst: 100 });
-// A page load sends several events at once.
 const addressLimit = createLimiter({ perSecond: 2, burst: 60 });
 const globalLimit = createLimiter({ perSecond: 20, burst: 200 });
 
@@ -40,12 +37,14 @@ type DropReason =
   | 'ip_limit'
   | 'global_limit';
 
-// Drops are counted and logged as one line a minute, so a flood doesn't become a flood of log
-// lines. The line is written by the first request after the minute is up.
 const SUMMARY_INTERVAL_MS = 60_000;
 let drops: Partial<Record<DropReason, number>> = {};
 let dropsSince = Date.now();
 
+/**
+ * Logs the drop counts as one line a minute, so a flood doesn't become a flood of log lines. The
+ * line is written by the first request after the minute is up.
+ */
 function summarizeDrops() {
   if (Date.now() - dropsSince < SUMMARY_INTERVAL_MS) return;
   if (Object.keys(drops).length) {
@@ -62,6 +61,10 @@ function dropped(reason: DropReason): Response {
   return Response.json({ result: 'dropped' }, { status: ACCEPTED });
 }
 
+/**
+ * Reads the body as JSON. A body adapter-node refuses, because it outgrew BODY_SIZE_LIMIT or its
+ * Content-Length, counts as too large.
+ */
 async function readBody(
   request: Request,
 ): Promise<{ json: unknown } | 'too_large' | 'invalid_json'> {
@@ -70,7 +73,6 @@ async function readBody(
   try {
     text = await request.text();
   } catch {
-    // adapter-node errors the stream when a body outgrows BODY_SIZE_LIMIT or its Content-Length.
     return 'too_large';
   }
   if (Buffer.byteLength(text) > MAX_EVENT_BYTES) return 'too_large';
@@ -81,6 +83,15 @@ async function readBody(
   }
 }
 
+/**
+ * Forwards one browser event to pic-sure-logging, always answering 202.
+ *
+ * A token PSAMA has already checked is limited per user. Everything else is limited per client
+ * address and globally before PSAMA is asked, so a flood of made-up tokens never reaches it.
+ * The outbound headers are built from scratch: nothing the browser sent is forwarded as a header
+ * except a token that PSAMA accepted or couldn't check. A redirect from the logging service is
+ * not followed, because it would carry the token and API key somewhere else.
+ */
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   summarizeDrops();
   if (!LOGGING_API_KEY) {
@@ -139,8 +150,6 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     }
   }
 
-  // Built from scratch: nothing the browser sent is forwarded as a header except a token that
-  // PSAMA accepted or couldn't check.
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Audit-Identity': identity,
@@ -157,12 +166,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
       method: 'POST',
       headers,
       body: JSON.stringify(event),
-      // A redirect would carry the token and API key somewhere else; a 3xx is an upstream error.
       redirect: 'manual',
     });
 
     if (upstream.status >= 300 && upstream.status < 400) {
-      // Not followed, and its body is not worth waiting for.
       await upstream.body?.cancel();
       console.error(`[log] Upstream redirected (${upstream.status}), not followed`);
     } else if (!upstream.ok) {
