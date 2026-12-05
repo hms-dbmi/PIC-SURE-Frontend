@@ -6,6 +6,7 @@ import type { ExpectedResultType } from '../../src/lib/query/query';
 import { TEST_CONFIG_COOKIE } from '../../src/lib/config/testOverride';
 import * as mockData from '../support/mock-data';
 import { configurationPath } from '../support/mock-data';
+import { buildAuditEvent } from '../../src/lib/server/auditEvent';
 
 // Fixtures are shared by every test in a worker, so a test that mutates one silently changes
 // what later tests see. Freeze them so a mutation throws where it happens instead; spread a
@@ -254,10 +255,21 @@ export const test = base.extend({
       { user: userData },
     );
 
-    // Stub log endpoint so tests don't wait on fire-and-forget audit requests
-    await context.route('**/api/v1/log', (route) =>
-      route.fulfill({ status: 202, json: { result: 'accepted' } }),
-    );
+    // Stub log endpoint so tests don't wait on fire-and-forget audit requests. Each event still
+    // goes through the server's rebuild, which would drop it silently in production if its event
+    // type or action were not allowed.
+    const droppedLogEvents: string[] = [];
+    await context.route('**/api/v1/log', (route) => {
+      const body = route.request().postData() ?? '';
+      let event: unknown;
+      try {
+        event = JSON.parse(body);
+      } catch {
+        event = undefined;
+      }
+      if (!buildAuditEvent(event, {})) droppedLogEvents.push(body);
+      return route.fulfill({ status: 202, json: { result: 'accepted' } });
+    });
     // Backend calls that no test route answered. Every route a test registers is registered
     // after this one, so it runs first; anything that reaches here would otherwise hit the
     // preview server (which has no backend) and fail in a way the test never asked for.
@@ -335,6 +347,10 @@ export const test = base.extend({
     expect(
       [...new Set(unmockedApiCalls)],
       'API calls this test did not mock (mock them, or mockApiFail them on purpose)',
+    ).toEqual([]);
+    expect(
+      droppedLogEvents,
+      'Log events /api/v1/log would drop (add the event type to LOG_EVENT_TYPES, or fix the action)',
     ).toEqual([]);
   },
   page: async ({ page }, use, testInfo) => {
