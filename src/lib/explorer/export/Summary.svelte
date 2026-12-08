@@ -22,7 +22,7 @@
   });
 </script>
 
-<div id="export-summary-stats" class="mb-5 text-base text-surface-600">
+<div id="export-summary-stats" class="mb-5 self-start text-base text-surface-600">
   <span id="export-summary-participants">{format(participantCount)}</span>
   {noun(participantCount, 'participant', 'participants')} ·
   <span id="export-summary-variables">{format(exportState.variableCount)}</span>
