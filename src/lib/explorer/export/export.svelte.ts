@@ -17,7 +17,7 @@ import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
-import { toQueryJson, type ExpectedResultType, type Query } from '#lib/query/query.ts';
+import { toQueryJson, type ExportResultType, type Query } from '#lib/query/query.ts';
 import { createLog, log } from '#lib/telemetry/logger.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 import { objectUUID } from '#lib/utils/uuid.ts';
@@ -30,11 +30,6 @@ export function mapSearchResultAsExport(result: SearchResult): ExportInterface {
     conceptPath: result.conceptPath,
   };
 }
-
-export type ExportResultType = Extract<
-  ExpectedResultType,
-  'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
->;
 
 /**
  * A saved dataset exported again from View Dataset. Its stored query is submitted with another
@@ -199,6 +194,20 @@ class ExportState {
     return this.#request;
   }
 
+  /**
+   * The concept paths the export selects, as it sends them: a saved dataset's stored columns, or
+   * the system fields, the cohort's filters and the added variables. A path may repeat.
+   */
+  get select(): string[] {
+    const { select } = this.#request.query;
+    if (this.#saved) return select;
+    return [
+      ...config.settings.exportSystemFields,
+      ...select,
+      ...this.#variables.map(({ conceptPath }) => conceptPath),
+    ];
+  }
+
   get resultType() {
     return this.#resultType;
   }
@@ -305,13 +314,7 @@ class ExportState {
       query: { ...this.#request.query, expectedResultType: this.#resultType },
     };
     const request = structuredClone(this.#request);
-    if (!saved) {
-      request.query.select = [
-        ...config.settings.exportSystemFields,
-        ...request.query.select,
-        ...this.#variables.map(({ conceptPath }) => conceptPath),
-      ];
-    }
+    request.query.select = this.select;
     if (this.sample) request.query.sample = true;
     const submit = async () => {
       const { picsureResultId } = await submitQuery(request);

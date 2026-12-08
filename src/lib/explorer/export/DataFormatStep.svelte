@@ -2,18 +2,19 @@
   import { resolve } from '$app/paths';
   import { config } from '#lib/config/config.svelte.ts';
   import { canSample } from '#lib/explorer/mode.ts';
-  import { exportState, type ExportResultType } from '#lib/explorer/export/export.svelte.ts';
+  import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
   import FormatPreview from '#lib/explorer/export/FormatPreview.svelte';
+  import { resultTypeLabels, type ExportResultType } from '#lib/query/query.ts';
   import { countOf, formatCount } from '#lib/query/counts/format.ts';
-  import { isGenomic } from '#lib/query/filters.svelte.ts';
   import Summary from '#lib/explorer/export/Summary.svelte';
   import DataLimitWarning from '#lib/explorer/export/DataLimitWarning.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
+  import Notice from '#lib/ui/Notice.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
   import TimedLoading, { type TimedMessage } from '#lib/ui/TimedLoading.svelte';
-  import { cardClass, tones } from '#lib/ui/surface.ts';
+  import { cardClass } from '#lib/ui/surface.ts';
 
   const { rows = [] }: { rows?: ExportRowInterface[] } = $props();
 
@@ -31,28 +32,24 @@
     {
       type: 'DATAFRAME',
       testId: 'export-type-csv',
-      title: 'Data frame (CSV)',
       description:
         'One row per participant, one column per variable. Reads straight into pandas or an R data frame.',
     },
     {
       type: 'DATAFRAME_TIMESERIES',
       testId: 'export-type-timeseries',
-      title: 'Time series',
       description:
         'One row per observation, with the date it was recorded. Use it when the same measure is taken more than once.',
     },
     {
       type: 'DATAFRAME_PFB',
       testId: 'export-type-pfb',
-      title: 'PFB',
       description:
         'Portable Format for Biomedical Data. Required to hand the cohort off to Terra or Seven Bridges.',
     },
   ] as const satisfies readonly {
     type: ExportResultType;
     testId: string;
-    title: string;
     description: string;
   }[];
 
@@ -62,11 +59,15 @@
     DATAFRAME_PFB: config.features.explorer.enablePfbExport,
   });
 
-  // Genomic filters narrow the cohort but add no column to the export.
-  const variables = $derived(
-    rows.flatMap((row) =>
-      row.ref && row.name && !('filterType' in row.ref && isGenomic(row.ref)) ? [row.name] : [],
+  const names = $derived(
+    new Map(
+      rows.flatMap((row) => (row.variableId && row.name ? [[row.variableId, row.name]] : [])),
     ),
+  );
+  const variables = $derived(
+    [...new Set(exportState.select)]
+      .filter((path) => !config.settings.exportSystemFields.includes(path))
+      .map((path) => names.get(path) ?? path.split('\\').filter(Boolean).at(-1) ?? path),
   );
   const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
@@ -92,20 +93,13 @@
   <Summary />
   <DataLimitWarning data-testid="export-format-error" />
   {#if exportState.noParticipants}
-    <div
+    <Notice
       data-testid="export-no-participants"
-      class="{cardClass} {tones['tonal-secondary']} flex gap-3 px-4 py-3"
+      title="No participants matched. You no longer have access to the studies this cohort was built from."
     >
-      <i class="fa-solid fa-circle-info mt-1" aria-hidden="true"></i>
-      <div>
-        <b class="block"
-          >No participants matched. You no longer have access to the studies this cohort was built
-          from.</b
-        >
-        The cohort ran against the data you can access today and found nobody. This is not an error in
-        your cohort. If you expect access to these studies, check your dbGaP approvals.
-      </div>
-    </div>
+      The cohort ran against the data you can access today and found nobody. This is not an error in
+      your cohort. If you expect access to these studies, check your dbGaP approvals.
+    </Notice>
   {/if}
   <fieldset class="contents" disabled={exportState.saving !== undefined}>
     <div class={boxClass}>
@@ -152,7 +146,7 @@
               onchange={() => selectFormat(format.type)}
             />
             <span>
-              <span class="block font-bold">{format.title}</span>
+              <span class="block font-bold">{resultTypeLabels[format.type]}</span>
               <span class="block text-sm">{format.description}</span>
             </span>
           </label>
@@ -196,16 +190,10 @@
           </span>
         </div>
         {#if smallCohort !== undefined}
-          <p
-            role="status"
-            class="{cardClass} {tones[
-              'tonal-secondary'
-            ]} flex items-center gap-2 mx-0 mb-0 mt-3 px-3 py-2"
-          >
-            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <Notice role="status" class="mt-3">
             Your cohort has {countOf(smallCohort, 'participant')}, so a sample would be your whole
             cohort. You will receive the same data either way.
-          </p>
+          </Notice>
         {/if}
       </div>
     {/if}

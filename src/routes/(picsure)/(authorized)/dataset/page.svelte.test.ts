@@ -6,6 +6,7 @@ import { goto } from '$app/navigation';
 
 import type { DataSet } from '#lib/api/picsure/datasets.ts';
 import Page from './+page.svelte';
+import { makeDataSet } from '../../../../../tests/support/fixtures/datasets.ts';
 
 // Reactive, so a test can change the lists under a rendered page. The mock's getters read it lazily.
 const store = $state({
@@ -38,23 +39,8 @@ vi.mock('#lib/datasets/datasets.svelte.ts', () => ({
   },
 }));
 
-function dataset(overrides: Partial<DataSet>): DataSet {
-  return {
-    uuid: 'ds-uuid',
-    user: 'user',
-    name: 'Dataset',
-    archived: false,
-    metadata: {},
-    query: null,
-    sourceVersion: 'V3',
-    queryId: 'query-id',
-    startTime: '',
-    rawStartTime: new Date(2026, 11, 7, 12).getTime(),
-    status: 'AVAILABLE',
-    variants: [],
-    ...overrides,
-  };
-}
+const dataset = (fields: Partial<DataSet>) =>
+  makeDataSet({ rawStartTime: new Date(2026, 11, 7, 12).getTime(), ...fields });
 
 const older = dataset({
   uuid: 'older-uuid',

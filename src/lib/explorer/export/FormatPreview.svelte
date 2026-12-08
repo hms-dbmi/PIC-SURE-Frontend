@@ -1,15 +1,10 @@
 <script lang="ts">
   import { countOf } from '#lib/query/counts/format.ts';
   import { cardClass } from '#lib/ui/surface.ts';
-  import type { ExpectedResultType } from '#lib/query/query.ts';
-
-  type PreviewResultType = Extract<
-    ExpectedResultType,
-    'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
-  >;
+  import type { ExportResultType } from '#lib/query/query.ts';
 
   interface Props {
-    resultType: PreviewResultType;
+    resultType: ExportResultType;
     variables: readonly string[];
     /** Undefined when the count is unknown, which leaves it out. */
     participants: number | undefined;

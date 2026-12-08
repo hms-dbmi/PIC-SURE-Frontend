@@ -20,27 +20,10 @@ import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
 import { conceptLookup } from '#lib/explorer/index.ts';
 import { createQuery, type Query } from '#lib/query/query.ts';
-
-function dataset(fields: Partial<DataSet>): DataSet {
-  return {
-    sourceVersion: QueryVersion.V3,
-    uuid: 'ds-uuid',
-    user: 'me',
-    name: 'saved cohort',
-    archived: false,
-    metadata: {},
-    query: createQuery(),
-    queryId: 'query-id',
-    startTime: '',
-    rawStartTime: 0,
-    status: 'AVAILABLE',
-    variants: [],
-    ...fields,
-  };
-}
+import { makeDataSet } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 function show(fields: Partial<DataSet> = {}) {
-  mocks.get.mockResolvedValue(dataset(fields));
+  mocks.get.mockResolvedValue(makeDataSet(fields));
   mocks.loadQuerySummaryData.mockReturnValue({
     filterTree: new Promise(() => {}),
     genomicFilters: Promise.resolve([]),

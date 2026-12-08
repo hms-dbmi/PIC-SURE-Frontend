@@ -56,6 +56,8 @@ import ExportStepper from './ExportStepper.svelte';
 import { exportState, mapSearchResultAsExport } from './export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { createQuery } from '#lib/query/query.ts';
+import type { SavedDatasetExport } from '#lib/explorer/export/export.svelte.ts';
+import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts';
 
 beforeEach(() => {
   exportState.add(mapSearchResultAsExport({ conceptPath: 'age', name: 'Age' } as SearchResult));
@@ -332,12 +334,12 @@ describe('an export that ran under changed access', () => {
 });
 
 describe('exporting a saved dataset again', () => {
-  const saved = (fields: { participants?: number } = { participants: 10 }) => ({
-    uuid: 'ds-uuid',
-    name: 'saved cohort',
-    query: createQuery({ select: ['\\height\\'] }),
-    participants: fields.participants,
-  });
+  const saved = (fields: Partial<SavedDatasetExport> = {}) =>
+    makeSavedExport({
+      query: createQuery({ select: ['\\height\\'] }),
+      participants: 10,
+      ...fields,
+    });
 
   it('opens at Data Format with the saved name, without Select Variables', async () => {
     mocks.features.explorer.showTreeStep = true;
@@ -385,7 +387,7 @@ describe('exporting a saved dataset again', () => {
   });
 
   it("goes Back to the dataset when its participants can't be counted", async () => {
-    render(ExportStepper, { saved: saved({}) });
+    render(ExportStepper, { saved: saved({ participants: undefined }) });
 
     const warning = await screen.findByTestId('export-format-error');
     expect(warning.textContent).toContain("We couldn't count the participants in your cohort");

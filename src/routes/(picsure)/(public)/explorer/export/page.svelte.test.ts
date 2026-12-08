@@ -39,29 +39,12 @@ import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
 import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
-import { createQuery } from '#lib/query/query.ts';
+
+import { makeDataSet, makeSavedExport } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 session.setToken('a-token');
 
 const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
-
-function dataset(fields: Partial<DataSet> = {}): DataSet {
-  return {
-    sourceVersion: QueryVersion.V3,
-    uuid: 'ds-uuid',
-    user: 'me',
-    name: 'saved cohort',
-    archived: false,
-    metadata: {},
-    query: createQuery(),
-    queryId: 'query-id',
-    startTime: '',
-    rawStartTime: 0,
-    status: 'AVAILABLE',
-    variants: [],
-    ...fields,
-  };
-}
 
 afterEach(() => {
   cleanup();
@@ -72,10 +55,10 @@ afterEach(() => {
 
 it("loads the URL's dataset into the stepper, with a way back to it", async () => {
   mocks.url = new URL('http://localhost/explorer/export?dataset=a%2Fb');
-  const saved = dataset({ uuid: 'a/b' });
+  const saved = makeDataSet({ uuid: 'a/b' });
   mocks.getDataset.mockResolvedValue(saved);
   config.settings.exportSystemFields = ['\\_Topmed Study Accession with Subject ID\\'];
-  const savedExport = { uuid: 'a/b', name: 'saved cohort', query: saved.query, participants: 10 };
+  const savedExport = makeSavedExport({ uuid: 'a/b', participants: 10 });
   mocks.loadSavedExport.mockResolvedValue({
     saved: savedExport,
     rows: [{ selected: true, variableId: '\\height\\', name: 'height' }],
@@ -98,7 +81,7 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
 it('loads the dataset once the session signs in, as after a sign-in in another tab', async () => {
   session.setToken('');
   try {
-    mocks.getDataset.mockResolvedValue(dataset());
+    mocks.getDataset.mockResolvedValue(makeDataSet());
     mocks.loadSavedExport.mockResolvedValue({ saved: {}, rows: [] });
     render(Page);
     expect(screen.getByText(/You are not logged in/)).toBeInTheDocument();
@@ -129,8 +112,8 @@ it('sends Go to Login back to this export', async () => {
 });
 
 it('loads the dataset again for whoever signs in after a sign-out', async () => {
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'second user' }));
   mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
   try {
     render(Page);
@@ -157,8 +140,8 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
 
 it('loads the dataset again for another user who signs in over the first', async () => {
   session.setToken(jwt('first'));
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'second user' }));
   mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
   try {
     render(Page);
@@ -208,7 +191,7 @@ it.each([
     'This dataset is deleted. Restore it from Manage Datasets to export it again.',
   ],
 ])('says why %s cannot be exported again, instead of the stepper', async (_, fields, reason) => {
-  mocks.getDataset.mockResolvedValue(dataset(fields));
+  mocks.getDataset.mockResolvedValue(makeDataSet(fields));
   render(Page);
 
   expect(await screen.findByText(reason)).toBeInTheDocument();

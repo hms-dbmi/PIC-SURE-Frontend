@@ -86,6 +86,7 @@ import {
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { createQuery, toQueryJson } from '#lib/query/query.ts';
+import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts';
 
 const endSession = () => {
   mocks.ended.abort();
@@ -433,13 +434,13 @@ describe('exporting a saved dataset', () => {
     },
     expectedResultType: 'DATAFRAME',
   });
-  const savedDataset = (overrides: Partial<SavedDatasetExport> = {}): SavedDatasetExport => ({
-    uuid: 'dataset-uuid',
-    name: 'Obese adults, diabetic markers',
-    query: storedQuery,
-    participants: 1861,
-    ...overrides,
-  });
+  const savedDataset = (fields: Partial<SavedDatasetExport> = {}) =>
+    makeSavedExport({
+      name: 'Obese adults, diabetic markers',
+      query: storedQuery,
+      participants: 1861,
+      ...fields,
+    });
 
   beforeEach(() => {
     mocks.submitQuery.mockResolvedValue({ picsureResultId: 'variant-id' });

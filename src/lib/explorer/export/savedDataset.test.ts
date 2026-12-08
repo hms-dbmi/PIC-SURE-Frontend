@@ -21,29 +21,17 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   config: { settings: { exportSystemFields: ['\\_consents\\'] } },
 }));
 
-import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
+import { QueryVersion } from '#lib/api/picsure/datasets.ts';
 import { canExportAgain, loadSavedExport } from '#lib/explorer/export/savedDataset.ts';
 import { createQuery } from '#lib/query/query.ts';
+import { makeDataSet } from '../../../../tests/support/fixtures/datasets.ts';
 
 const query = createQuery({
   select: ['\\_consents\\', '\\phs1\\age\\', '\\phs1\\age\\'],
   expectedResultType: 'DATAFRAME',
   sample: true,
 });
-const dataset: DataSet & { query: typeof query } = {
-  uuid: 'dataset-uuid',
-  user: 'user',
-  name: 'Adults',
-  archived: false,
-  metadata: {},
-  query,
-  sourceVersion: QueryVersion.V3,
-  queryId: 'query-id',
-  startTime: '2026-12-07',
-  rawStartTime: 0,
-  status: 'AVAILABLE',
-  variants: [],
-};
+const dataset = { ...makeDataSet({ uuid: 'dataset-uuid', name: 'Adults' }), query };
 
 beforeEach(() => {
   vi.clearAllMocks();
