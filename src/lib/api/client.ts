@@ -254,7 +254,7 @@ async function handleResponse(
       throw new ApiError(403, 'terms_not_accepted', body, text);
     }
     // not for a request sent with a token other than the current one, which would end someone
-    // else's session. Once its token is merely removed, nobody else's query is left to discard.
+    // else's session. A 403 for a token since removed still ends what is left of that session.
     if (!sessionHooks().getToken() || sentWithCurrentToken(userToken)) {
       log(createLog('AUTH', 'session.forbidden', undefined, { status: 403 }));
       sessionHooks().onForbidden(openRequest || openAccess);
