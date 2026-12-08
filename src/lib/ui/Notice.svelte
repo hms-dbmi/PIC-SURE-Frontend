@@ -1,9 +1,9 @@
+<!-- @component An inline notice: an icon, an optional bold title, and its message. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
   import { cardClass, tones, warningMessageClass } from '#lib/ui/surface.ts';
 
-  /** An inline notice: an icon, an optional bold title, and its message. */
   interface Props extends HTMLAttributes<HTMLDivElement> {
     tone?: 'info' | 'warning';
     title?: string;

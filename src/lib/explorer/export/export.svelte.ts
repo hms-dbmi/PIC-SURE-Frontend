@@ -200,7 +200,7 @@ class ExportState {
    */
   get select(): string[] {
     const { select } = this.#request.query;
-    if (this.#saved) return select;
+    if (this.#saved) return [...select];
     return [
       ...config.settings.exportSystemFields,
       ...select,

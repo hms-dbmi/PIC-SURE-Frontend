@@ -39,7 +39,6 @@ import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
 import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
-
 import { makeDataSet, makeSavedExport } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 session.setToken('a-token');

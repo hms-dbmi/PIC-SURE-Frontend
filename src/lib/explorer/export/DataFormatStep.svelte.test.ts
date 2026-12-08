@@ -39,6 +39,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   },
 }));
 
+import { config } from '#lib/config/config.svelte.ts';
 import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
 import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
 import { buildRequest, filterConcepts } from '#lib/query/build.ts';
@@ -47,7 +48,6 @@ import {
   createGenomicFilter,
   createRequiredFilter,
 } from '#lib/query/filter.svelte.ts';
-
 import {
   phenotypicFilter,
   phenotypicGroup,
@@ -64,6 +64,7 @@ afterEach(() => {
   mocks.total = 1861;
   mocks.explorer.enablePfbExport = true;
   mocks.explorer.enableExportTimeseries = false;
+  config.settings.exportSystemFields = [];
   exportState.resetStepper();
   vi.clearAllMocks();
 });
@@ -232,16 +233,14 @@ describe('DataFormatStep', () => {
   });
 
   it('previews the columns the export selects, each once, named as the review step names them', () => {
-    const age = searchResult('\\phs1\\age\\');
+    config.settings.exportSystemFields = ['\\_consents\\'];
+    const age = { ...searchResult('\\phs1\\age\\'), display: 'Age at screening' };
     const visit = searchResult('\\phs1\\visit\\');
     const filters = [
       createRequiredFilter(age),
       createAnyRecordOfFilter(visit, {
         ...visit,
-        children: [
-          searchResult('\\phs1\\visit\\height\\'),
-          searchResult('\\phs1\\visit\\weight\\'),
-        ],
+        children: [searchResult('\\phs1\\visit\\height\\')],
       }),
       createGenomicFilter({ Gene_with_variant: ['BRCA1'] }),
     ];
@@ -260,17 +259,18 @@ describe('DataFormatStep', () => {
     render(DataFormatStep, {
       rows: [
         { variableId: '\\_Patient ID\\', name: 'Patient ID' },
+        { variableId: '\\_consents\\', name: '_consents' },
         ...filters.map((filter) => ({
           ref: filter,
           variableId: filter.id,
-          name: filter.variableName,
+          name: filter.searchResult?.display || filter.variableName,
         })),
         { ref: variable, variableId: variable.conceptPath, name: variable.display },
       ],
     });
 
     const columns = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
-    expect(columns).toEqual(['Patient ID', 'age', 'height', 'weight', '…']);
+    expect(columns).toEqual(['Patient ID', 'Age at screening', 'height', '…']);
   });
 
   it("leaves the count out of the preview when the saved dataset couldn't be counted", () => {

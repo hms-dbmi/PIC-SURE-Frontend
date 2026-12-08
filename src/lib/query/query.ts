@@ -16,7 +16,7 @@ export type ExportResultType = Extract<
   'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
 >;
 
-/** Each export format's name, in the order the formats are offered. */
+/** Each export format's name, in the order Manage Datasets lists a dataset's formats. */
 export const resultTypeLabels: Record<ExportResultType, string> = {
   DATAFRAME: 'Data frame (CSV)',
   DATAFRAME_TIMESERIES: 'Time series',
