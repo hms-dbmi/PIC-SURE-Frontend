@@ -539,4 +539,33 @@ describe('the profile', () => {
       privileges: ['QUERY'],
     });
   });
+
+  it('is restored from sessionStorage when its consents are a list', async () => {
+    localStorage.setItem('token', jwt('restored'));
+    sessionStorage.setItem('user', JSON.stringify({ privileges: ['QUERY'], consents: ['phs1'] }));
+    vi.resetModules();
+    const { session: restored } = await import('#lib/auth/session.svelte.ts');
+
+    expect(restored.consentedStudies).toEqual(['phs1']);
+    restored.clear();
+  });
+
+  it('is dropped, and loaded again, when it was saved with consents as a map', async () => {
+    localStorage.setItem('token', jwt('restored'));
+    sessionStorage.setItem(
+      'user',
+      JSON.stringify({ privileges: ['QUERY'], consents: { '\\_consents\\': ['phs0'] } }),
+    );
+    vi.resetModules();
+    const { session: restored } = await import('#lib/auth/session.svelte.ts');
+    expect(restored.user).toEqual({});
+
+    const paths = stubPsama();
+    await restored.bootstrap();
+    await restored.consentsSettled();
+
+    expect(paths.some((path) => path.endsWith('/me'))).toBe(true);
+    expect(restored.consentedStudies).toEqual(['phs1']);
+    restored.clear();
+  });
 });

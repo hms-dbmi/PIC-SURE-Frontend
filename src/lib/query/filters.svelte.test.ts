@@ -236,6 +236,27 @@ describe('consent-based filter access', () => {
     expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual(['authorized-dataset']);
   });
 
+  // PSAMA answers `[]` for a user with no consents row, as on a deployment without a consent model.
+  it('does not mark a study filter invalid when the user has no consents', () => {
+    mockSession.user = { consents: [] };
+    filters.add(
+      createCategoricalFilter(mockSearchResult('\\demo\\study\\', 'some-dataset'), ['value']),
+    );
+
+    expect(filters.hasInvalidFilter).toBe(false);
+  });
+
+  it('keeps study filters when removing invalid filters for a user with no consents', async () => {
+    filters.add(
+      createCategoricalFilter(mockSearchResult('\\demo\\study\\', 'some-dataset'), ['value']),
+    );
+
+    mockSession.ensureConsentsLoaded.mockResolvedValue([]);
+    await filters.removeInvalid();
+
+    expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual(['some-dataset']);
+  });
+
   it('does not mark gene or SNP filters invalid, since they belong to no study', () => {
     mockSession.user = { consents: ['authorized-dataset'] };
     filters.add(createGenomicFilter({ Gene_with_variant: ['BRCA1'] }));

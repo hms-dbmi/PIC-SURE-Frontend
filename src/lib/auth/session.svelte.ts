@@ -89,6 +89,9 @@ function restoreUser(): User {
   try {
     const stored = JSON.parse(sessionStorage.getItem(USER_KEY) || '{}');
     if (!stored || Object.keys(stored).length === 0) return {};
+    // A profile saved before consents became a flat list still holds the old map. Dropping it
+    // makes the bootstrap load the profile again; a refresh would otherwise keep the map.
+    if (stored.consents && !Array.isArray(stored.consents)) return {};
     console.log('Restored user from session storage: ', stored);
     return stored;
   } catch (error) {
