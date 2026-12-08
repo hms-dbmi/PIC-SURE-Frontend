@@ -170,8 +170,10 @@ describe('the variable count', () => {
     expect(exportState.variableCount).toBe(1);
   });
 
-  it('counts each concept of an any-record-of filter', () => {
+  // The stepper expands an any-record-of filter into its concepts (build.test.ts covers that).
+  it('counts each concept of an any-record-of filter once, even one also added', () => {
     filterOn('\\b\\', '\\c\\');
+    exportState.add(variable('\\c\\'));
 
     expect(exportState.variableCount).toBe(2);
   });

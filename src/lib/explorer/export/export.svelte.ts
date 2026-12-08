@@ -129,10 +129,7 @@ class ExportState {
     return this.#saved;
   }
 
-  /**
-   * The export's columns the user chose: each concept path it selects once, less the system
-   * fields. What the preview lists and the data limit counts.
-   */
+  /** The columns the user chose: each concept path the export selects once, less system fields. */
   get columns(): string[] {
     const systemFields = config.settings.exportSystemFields;
     return [...new Set(this.select)].filter((path) => !systemFields.includes(path));
