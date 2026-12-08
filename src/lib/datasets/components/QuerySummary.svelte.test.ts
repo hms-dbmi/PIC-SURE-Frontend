@@ -155,8 +155,8 @@ describe('QuerySummary', () => {
     render(QuerySummary, { query: dataset.query, sourceVersion: dataset.sourceVersion });
 
     await waitFor(() => expect(screen.getAllByTestId('dataset-filter-chip')).toHaveLength(2));
-    expect(screen.getByTitle('SEX, filter: Female')).toBeInTheDocument();
-    expect(screen.getByTitle('AGE, filter: 40 to 65')).toBeInTheDocument();
+    expect(screen.getByTitle('SEX from phs1, filter: Female')).toBeInTheDocument();
+    expect(screen.getByTitle('AGE from phs1, filter: 40 to 65')).toBeInTheDocument();
     expect(screen.getByTestId('dataset-variable-chip')).toHaveTextContent('HEIGHT');
   });
 

@@ -33,8 +33,14 @@ function searchResult(conceptPath: string): SearchResult {
   };
 }
 
+/** Dictionary fields that differ from the path-derived defaults, by concept path. */
+const concepts: Record<string, Partial<SearchResult>> = {};
+
 const lookup: ConceptLookup = {
-  getConceptDetails: async (conceptPath) => searchResult(conceptPath),
+  getConceptDetails: async (conceptPath) => ({
+    ...searchResult(conceptPath),
+    ...concepts[conceptPath],
+  }),
   getConceptTree: async (_dataset, conceptPath) => ({
     ...searchResult(conceptPath),
     children: [searchResult(`${conceptPath}child\\`)],
@@ -169,6 +175,26 @@ describe('buildCohortTree', () => {
     ]);
   });
 
+  it("labels a filter by its variable's display name and study, not its path", async () => {
+    const age = '\\phs1\\demographics\\phv0001\\';
+    concepts[age] = { display: 'Age at exam', studyAcronym: 'FHS' };
+    const root = await tree(filter(age, { min: 30 }));
+
+    expect(branch(root, 'phs1', 'demographics')?.items).toEqual([
+      expect.objectContaining({ kind: 'filter', label: 'Age at exam', study: 'FHS · phs1' }),
+    ]);
+  });
+
+  it("falls back to the path's last part for a filter without a variable name", async () => {
+    const age = '\\phs1\\demographics\\phv0002\\';
+    concepts[age] = { display: '', name: '' };
+    const root = await tree(filter(age, { min: 30 }));
+
+    expect(branch(root, 'phs1', 'demographics')?.items).toEqual([
+      expect.objectContaining({ kind: 'filter', label: 'phv0002' }),
+    ]);
+  });
+
   it('places a filter on a variable that is not exported in its own branch', async () => {
     const root = await tree(filter('\\phs2\\labs\\GLUCOSE\\', { min: 126 }), [
       '\\phs1\\demographics\\SEX\\',
@@ -197,7 +223,7 @@ describe('buildCohortTree', () => {
         kind: 'group',
         operator: 'OR',
         items: [
-          expect.objectContaining({ label: 'questionnaire › DIABETES' }),
+          expect.objectContaining({ label: 'DIABETES' }),
           expect.objectContaining({ label: 'GLUCOSE' }),
         ],
       },
@@ -205,7 +231,7 @@ describe('buildCohortTree', () => {
     expect(branch(root, 'phs1', 'demographics')?.items).toHaveLength(1);
   });
 
-  it('puts an OR group spanning studies at the top, with each filter labelled by its full path', async () => {
+  it('puts an OR group spanning studies at the top, with each filter naming its study', async () => {
     const root = await tree(
       group('OR', filter('\\phs1\\a\\AGE\\', { min: 1 }), filter('\\phs2\\b\\AGE\\', { min: 2 })),
     );
@@ -215,8 +241,8 @@ describe('buildCohortTree', () => {
         kind: 'group',
         operator: 'OR',
         items: [
-          expect.objectContaining({ label: 'phs1 › a › AGE' }),
-          expect.objectContaining({ label: 'phs2 › b › AGE' }),
+          expect.objectContaining({ label: 'AGE', study: 'phs1' }),
+          expect.objectContaining({ label: 'AGE', study: 'phs2' }),
         ],
       },
     ]);

@@ -25,12 +25,17 @@
 
 {#snippet chip(item: TreeChip)}
   {#if item.kind === 'filter'}
+    {@const name = item.study ? `${item.label} from ${item.study}` : item.label}
     <span
       data-testid="dataset-filter-chip"
       class="{chipClass} {tones['filled-primary']} inline-flex flex-wrap items-center gap-x-1.5"
-      title="{item.label}, filter: {item.condition.full}"
+      title="{name}, filter: {item.condition.full}"
     >
-      <span>{item.label}<span class="sr-only">, filter: {item.condition.full}</span></span>
+      <span>
+        {item.label}{#if item.study}{' '}<span class="opacity-80">from {item.study}</span>{/if}<span
+          class="sr-only">, filter: {item.condition.full}</span
+        >
+      </span>
       <span aria-hidden="true" class="rounded px-1.5 {tones['filled-primary-subtle']}">
         {item.condition.short}
       </span>

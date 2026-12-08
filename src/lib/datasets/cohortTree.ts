@@ -1,5 +1,6 @@
 import {
   isFilterGroup,
+  studyLabel,
   type Filter,
   type FilterGroupInterface,
   type FilterInterface,
@@ -19,7 +20,7 @@ export interface Condition {
 
 export type TreeChip =
   | { kind: 'variable'; label: string; path: string }
-  | { kind: 'filter'; label: string; path: string; condition: Condition };
+  | { kind: 'filter'; label: string; study?: string; path: string; condition: Condition };
 
 /** Filters joined by an operator other than their parent's: "Any of" (OR) or "All of" (AND). */
 export interface TreeGroup {
@@ -165,10 +166,12 @@ function chipLabel(path: string, branchDepth: number): string {
   return parts.slice(Math.min(branchDepth, parts.length - 1)).join(' › ') || path;
 }
 
+/** Named by the filter's variable and study; a filter without a variable name falls back to its path. */
 function filterChip(filter: PhenotypicFilter, branchDepth: number): TreeChip {
   return {
     kind: 'filter',
-    label: chipLabel(filter.id, branchDepth),
+    label: filter.variableName || chipLabel(filter.id, branchDepth),
+    study: studyLabel(filter.searchResult, { compact: true }) || filter.dataset || undefined,
     path: filter.id,
     condition: formatCondition(filter),
   };

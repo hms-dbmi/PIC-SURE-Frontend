@@ -23,8 +23,14 @@ function searchResult(conceptPath: string): SearchResult {
   };
 }
 
+/** Dictionary fields that differ from the path-derived defaults, by concept path. */
+const concepts: Record<string, Partial<SearchResult>> = {};
+
 const lookup: ConceptLookup = {
-  getConceptDetails: async (conceptPath) => searchResult(conceptPath),
+  getConceptDetails: async (conceptPath) => ({
+    ...searchResult(conceptPath),
+    ...concepts[conceptPath],
+  }),
   getConceptTree: async (_dataset, conceptPath) => searchResult(conceptPath),
   bypassConceptLookup: [],
 };
@@ -61,7 +67,7 @@ const filterChips = () =>
   });
 
 describe('CohortTree', () => {
-  it('reads each filtered variable as "<variable>, filter: <condition>"', async () => {
+  it('reads each filtered variable as "<variable> from <study>, filter: <condition>"', async () => {
     await renderTree(
       group(
         'AND',
@@ -74,11 +80,11 @@ describe('CohortTree', () => {
     );
 
     expect(filterChips()).toEqual([
-      'BMI, filter: > 30',
-      'AGE, filter: 40 to 65',
-      'SMOKER, filter: Yes',
-      'WEIGHT, filter: < 10',
-      'HEIGHT, filter: any value',
+      'BMI from phs1, filter: > 30',
+      'AGE from phs1, filter: 40 to 65',
+      'SMOKER from phs1, filter: Yes',
+      'WEIGHT from phs1, filter: < 10',
+      'HEIGHT from phs1, filter: any value',
     ]);
   });
 
@@ -86,7 +92,7 @@ describe('CohortTree', () => {
     await renderTree(filter('\\phs1\\demo\\RACE\\', { values: ['Asian', 'Black', 'White'] }));
 
     const chip = screen.getByTestId('dataset-filter-chip');
-    expect(chip).toHaveAttribute('title', 'RACE, filter: Asian, Black, White');
+    expect(chip).toHaveAttribute('title', 'RACE from phs1, filter: Asian, Black, White');
     expect(within(chip).getByText(', filter: Asian, Black, White')).toHaveClass('sr-only');
     expect(within(chip).getByText('3 values')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -110,7 +116,19 @@ describe('CohortTree', () => {
     });
 
     expect(screen.getByText('phs2')).toBeInTheDocument();
-    expect(filterChips()).toEqual(['GLUCOSE, filter: > 126']);
+    expect(filterChips()).toEqual(['GLUCOSE from phs2, filter: > 126']);
+  });
+
+  it("names a filter by its variable's display name and study rather than its path", async () => {
+    const path = '\\phs1\\demo\\phv0001\\';
+    concepts[path] = { display: 'Age at exam', studyAcronym: 'FHS' };
+    await renderTree(filter(path, { min: 30 }));
+
+    expect(screen.getByTestId('dataset-filter-chip')).toHaveAttribute(
+      'title',
+      'Age at exam from FHS · phs1, filter: > 30',
+    );
+    expect(filterChips()).toEqual(['Age at exam from FHS · phs1, filter: > 30']);
   });
 
   it('shows an OR group as a labelled "Any of" group holding its filters', async () => {

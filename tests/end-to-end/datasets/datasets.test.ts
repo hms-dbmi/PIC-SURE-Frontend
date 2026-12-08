@@ -371,7 +371,7 @@ const busyDataset = {
   },
 };
 
-/** Answers every concept detail request with a concept named after its path's last part. */
+/** Answers every concept detail request with a concept named after its path's last part, except AGE. */
 function mockAnyConceptDetail(page: Page) {
   return page.route(`${conceptsDetailPath}/**`, (route: Route) => {
     const conceptPath = route.request().postData() ?? '';
@@ -383,12 +383,12 @@ function mockAnyConceptDetail(page: Page) {
         conceptPath,
         dataset: parts[0],
         name: parts.at(-1),
-        display: parts.at(-1),
+        display: conceptPath === busyPaths.age ? 'Age at screening' : parts.at(-1),
         type: 'Categorical',
         values: [],
         description: null,
         allowFiltering: true,
-        studyAcronym: '',
+        studyAcronym: 'NHANES',
         children: null,
         meta: {},
         table: null,
@@ -492,6 +492,9 @@ test.describe('dataset/[uuid]', () => {
     // Then
     await expect(tree.getByRole('group', { name: 'Any of' })).toBeVisible();
     await expect(tree.getByTestId('dataset-filter-chip')).toHaveCount(7);
+    await expect(
+      tree.getByTitle('Age at screening from NHANES · phs000001, filter: 40 to 65'),
+    ).toBeVisible();
     await expect(tree.getByTitle('BRCA1, filter: missense_variant, Rare')).toBeVisible();
     await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
     const overflow = await tree.evaluate((element) => ({
