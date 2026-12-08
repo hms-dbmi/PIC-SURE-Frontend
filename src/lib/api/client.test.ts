@@ -387,6 +387,8 @@ describe('request', () => {
     });
 
     it('ends the session on a 401 for a keyless request', async () => {
+      // what the session reports while nobody is signed in
+      token = '';
       fetchMock.mockResolvedValue(mockFetchResponse({ ok: false, status: 401, body: '' }));
 
       await rejection(request('psama/user/me'));
@@ -394,18 +396,19 @@ describe('request', () => {
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
 
-    // another user signed in, here or in another tab, before the 401 came back
+    // the token changed, here or in another tab, before the 401 came back
     it.each([
-      ['a signed-in user', 'user-a-token'],
-      ['nobody', null],
-    ])('leaves the next user signed in on a 401 for a request %s sent', async (_, sentWith) => {
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+      ['the token is removed after a signed-in request', 'user-a-token', ''],
+    ])('leaves the session alone on a 401 when %s', async (_, sentWith, current) => {
       token = sentWith;
       let respond: (res: unknown) => void = () => {};
       fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
 
       const pending = rejection(request('picsure/test'));
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-      token = 'user-b-token';
+      token = current;
       respond(mockFetchResponse({ ok: false, status: 401, body: 'expired' }));
 
       await expect(pending).resolves.toMatchObject({ status: 401, code: 'unauthorized' });

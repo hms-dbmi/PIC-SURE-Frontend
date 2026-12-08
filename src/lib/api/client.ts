@@ -237,7 +237,7 @@ async function handleResponse(
   if (!wafCaptcha && res.status === 401 && !openRequest) {
     // not for an anonymous open request: it has no login to end, and logging out would only
     // bounce the visitor to the login page. Nor for a request sent with a token that has since
-    // been replaced or removed: the 401 is for that one, not for whoever is signed in now.
+    // been replaced (even by a refresh) or removed: the 401 is for that token, not the current one.
     if (userToken === (sessionHooks().getToken() || null)) {
       log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
       sessionHooks().onUnauthorized();

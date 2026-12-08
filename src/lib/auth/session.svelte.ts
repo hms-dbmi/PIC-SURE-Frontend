@@ -50,8 +50,9 @@ const disconnected: SessionShell = {
   showAccessUnavailable: () => {},
 };
 
-// A 401 has already started a logout, which navigates to /login. Callers that retried, toasted
-// or navigated on top of it would race that logout.
+// A 401 has already started a logout, which navigates to /login, or answers a token that has
+// since been replaced, whose session is over. Callers that retried, toasted or navigated on top of
+// it would race that logout or act for the wrong user.
 const sessionEndedBy = (error: unknown) =>
   error instanceof ApiError && error.code === 'unauthorized';
 
