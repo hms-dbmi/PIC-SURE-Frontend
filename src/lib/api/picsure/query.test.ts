@@ -142,6 +142,13 @@ describe('retries', () => {
     expect(respond).toHaveBeenCalledTimes(2);
   });
 
+  it('stops waiting when the status request itself fails', async () => {
+    const forbidden = new ApiError(403, 'http', {}, '');
+    respond.mockRejectedValueOnce(notReady).mockRejectedValueOnce(forbidden);
+    await expect(settle(getQueryResult('r1'))).rejects.toBe(forbidden);
+    expect(respond).toHaveBeenCalledTimes(2);
+  });
+
   it('retries a signed URL the backend could not serve', async () => {
     respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ signedUrl: 'https://s' });
     await expect(settle(getSignedUrl('r1'))).resolves.toBe('https://s');

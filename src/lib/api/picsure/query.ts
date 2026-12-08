@@ -114,20 +114,22 @@ function retryUnavailable<T>(call: () => Promise<T>): Promise<T> {
   return withBackoff(call, RETRY_ATTEMPTS, RETRY_BASE_MS, RETRY_MAX_MS, isUnavailable);
 }
 
-class QueryFailedError extends Error {}
+class ResultNotReadyError extends Error {}
 
 /** Polls the status, as the export wizard does, until the query's result is ready. */
 function waitUntilReady(queryId: string): Promise<void> {
   return withBackoff(
     async () => {
       const { status } = await getQueryStatus(queryId);
-      if (status === 'ERROR') throw new QueryFailedError(`Query ${queryId} failed`);
-      if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new Error(`Query ${status}`);
+      if (status === 'ERROR') throw new Error(`Query ${queryId} failed`);
+      if (status !== 'SUCCESS' && status !== 'AVAILABLE') {
+        throw new ResultNotReadyError(`Query ${queryId} is ${status}`);
+      }
     },
     15,
     500,
     60000,
-    (e) => !(e instanceof QueryFailedError),
+    (e) => e instanceof ResultNotReadyError || isUnavailable(e),
   );
 }
 
