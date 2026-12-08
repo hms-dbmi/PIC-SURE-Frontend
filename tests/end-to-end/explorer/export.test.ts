@@ -198,6 +198,23 @@ test.describe('Export Page', () => {
     );
   });
 
+  test('the review table scrolls inside its own box at 400px', async ({ page }) => {
+    await setupExportPageAndAddFilterAndExport(page);
+    await page.setViewportSize({ width: 400, height: 900 });
+    const lastHeader = page
+      .getByRole('table', { name: 'Export summary' })
+      .getByRole('columnheader')
+      .last();
+    await expectAnimationsFinished(page.locator('.main-content'));
+    await lastHeader.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => lastHeader.evaluate((th) => th.getBoundingClientRect().right))
+      .toBeLessThanOrEqual(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      400,
+    );
+  });
+
   test('Empty Export page renders', async ({ page }) => {
     await page.goto('/explorer/export');
     await userIsLoggedIn(page);
