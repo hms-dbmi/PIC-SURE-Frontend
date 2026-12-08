@@ -2,14 +2,13 @@
   import { exportState, type ExportResultType } from '#lib/explorer/export/export.svelte.ts';
   import CopyButton from '#lib/ui/CopyButton.svelte';
 
-  const { participants }: { participants: number } = $props();
-
   const FORMAT_LABELS: Record<ExportResultType, string> = {
     DATAFRAME: 'Data Frame or CSV',
     DATAFRAME_TIMESERIES: 'Time series',
     DATAFRAME_PFB: 'PFB',
   };
 
+  const participants = $derived(exportState.participants);
   const amount = $derived(exportState.sample ? 'Sample Dataset' : 'Full Dataset');
   const noun = $derived(participants === 1 ? 'participant' : 'participants');
 </script>

@@ -14,14 +14,13 @@
   import ReviewStep from './ReviewStep.svelte';
   import TreeStep from './TreeStep.svelte';
   import DataFormatStep from './DataFormatStep.svelte';
-  import TabbedAnalysisStep from './TabbedAnalysisStep.svelte';
+  import DataFrameSteps from './DataFrameSteps.svelte';
   import PfbExport from './PfbExport.svelte';
   import AnalysisPlatformLinks from './AnalysisPlatformLinks.svelte';
   import DownloadButton from './DownloadButton.svelte';
   import Summary from './Summary.svelte';
   import DatasetIdSummary from './DatasetIdSummary.svelte';
   import { dataFrameSteps, followStepsText } from './analysisSteps.ts';
-  import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
@@ -35,10 +34,6 @@
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
   const followSteps = $derived(isDataFrame ? followStepsText(dataFrameSteps().length) : '');
-  const participants = $derived.by(() => {
-    const total = typeof resultCountsState.total === 'number' ? resultCountsState.total : 0;
-    return exportState.sample ? Math.min(total, config.settings.sampleSize) : total;
-  });
 
   onMount(() => {
     exportState.resetStepper();
@@ -104,16 +99,19 @@
     {#snippet header()}{`Start Analysis: ${followSteps}`.trim()}{/snippet}
     <section class="flex flex-col w-full h-full">
       {#if exportState.sample}
-        <Summary {participants} dataPoints={participants * exportState.variableCount} />
+        <Summary
+          participants={exportState.participants}
+          dataPoints={exportState.participants * exportState.variableCount}
+        />
       {:else}
         <Summary />
       {/if}
-      <DatasetIdSummary {participants} />
+      <DatasetIdSummary />
       {#await statusPromise}
         <Loading ring size="medium" label="Preparing" />
       {:then}
         {#if isDataFrame}
-          <TabbedAnalysisStep />
+          <DataFrameSteps />
           {#if config.features.explorer.allowDownload}
             <div class="flex justify-center pt-4">
               <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />

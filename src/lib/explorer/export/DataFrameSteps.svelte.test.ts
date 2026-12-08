@@ -26,7 +26,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
     branding: { explorePage: mocks.explorePage },
   },
 }));
-import TabbedAnalysisStep from './TabbedAnalysisStep.svelte';
+import DataFrameSteps from './DataFrameSteps.svelte';
 import { exportState } from './export.svelte.ts';
 
 beforeEach(() => {
@@ -45,9 +45,9 @@ afterEach(() => {
 const steps = () => screen.queryAllByTestId('analysis-step');
 
 it('numbers the workspace, code and token steps in that order', () => {
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
 
-  expect(steps().map((step) => step.querySelector('p')?.textContent?.trim())).toEqual([
+  expect(steps().map((step) => step.firstElementChild?.textContent?.trim())).toEqual([
     'STEP 1: Create a workspace. Follow the User Guide.',
     'STEP 2: Copy and paste either Python or R code in an analysis workspace.',
     'STEP 3: Copy your personal access token and save as a text file called "token.txt" in the same working directory to execute the code above.',
@@ -55,7 +55,7 @@ it('numbers the workspace, code and token steps in that order', () => {
 });
 
 it('links from the workspace text and keeps the platform buttons in step 1', () => {
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
   const [workspace] = steps();
 
   expect(within(workspace).getByRole('link', { name: 'User Guide' })).toHaveAttribute(
@@ -71,7 +71,7 @@ it('links from the workspace text and keeps the platform buttons in step 1', () 
 it('strips unsafe markup from the workspace text', () => {
   mocks.explorePage.analysisSteps.workspace =
     'Go <img src="x" onerror="alert(1)"><script>x</script>';
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
 
   const [workspace] = steps();
   expect(workspace.querySelector('script')).toBeNull();
@@ -79,7 +79,7 @@ it('strips unsafe markup from the workspace text', () => {
 });
 
 it('offers Python and R code with the dataset id, and no Download tab', () => {
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
   const code = steps()[1];
 
   const tabs = within(code).getAllByRole('tab');
@@ -90,7 +90,7 @@ it('offers Python and R code with the dataset id, and no Download tab', () => {
 });
 
 it('puts the token card in the last step, under the code', async () => {
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
   const [, code, token] = steps();
 
   expect(await within(token).findByText('researcher@example.org')).toBeTruthy();
@@ -100,7 +100,7 @@ it('puts the token card in the last step, under the code', async () => {
 it('drops step 1 and renumbers when there is no workspace text or platform link', () => {
   mocks.explorePage.analysisSteps.workspace = '  ';
   mocks.explorePage.goTo.links = [];
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
 
   expect(steps().map((step) => step.querySelector('b')?.textContent)).toEqual([
     'STEP 1:',
@@ -111,15 +111,18 @@ it('drops step 1 and renumbers when there is no workspace text or platform link'
 
 it('keeps step 1 for platform links alone', () => {
   mocks.explorePage.analysisSteps.workspace = '';
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
 
   expect(steps()).toHaveLength(3);
+  expect(steps()[0].firstElementChild?.textContent?.trim()).toBe(
+    'STEP 1: Create a workspace in one of these analysis platforms.',
+  );
   expect(within(steps()[0]).getByRole('link', { name: 'Terra' })).toBeTruthy();
 });
 
 it('shows only the workspace step without the analysis API', () => {
   mocks.features.analyzeApi = false;
-  render(TabbedAnalysisStep);
+  render(DataFrameSteps);
 
   expect(steps()).toHaveLength(1);
   expect(screen.queryByRole('tab')).toBeNull();

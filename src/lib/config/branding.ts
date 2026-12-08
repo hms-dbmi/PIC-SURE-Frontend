@@ -75,7 +75,6 @@ export type Branding = {
     confirmDownloadTitle: string;
     confirmDownloadMessage: string;
     codeBlocks: CodeBlockConfig;
-    /** Start Analysis step text; `workspace` may hold links and is rendered as sanitized HTML. */
     analysisSteps: {
       workspace: string;
     };

@@ -66,6 +66,7 @@ afterEach(() => {
   mocks.canSample = false;
   mocks.features.analyzeApi = true;
   mocks.features.explorer.allowDownload = true;
+  mocks.features.explorer.enablePfbExport = false;
   mocks.explorePage.analysisSteps.workspace = 'Create a workspace.';
   exportState.clear();
   exportState.resetStepper();
@@ -236,4 +237,18 @@ it('shows no Download when downloads are off', async () => {
   await screen.findAllByTestId('analysis-step');
 
   expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+});
+
+it('keeps the PFB body under the summary and table until PFB gets its steps', async () => {
+  mocks.features.explorer.enablePfbExport = true;
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  exportState.setResultType('DATAFRAME_PFB');
+  await fireEvent.click(next());
+  await screen.findByText('Select an option below to export your selected data in PFB format.');
+
+  expect(heading()).toBe('Start Analysis:');
+  expect(cell('export-dataset-data')).toBe('PFB · Full Dataset (10 participants)');
+  expect(screen.queryAllByTestId('analysis-step')).toHaveLength(0);
+  expect(screen.getAllByRole('button', { name: 'Download as PFB' })).toHaveLength(1);
 });
