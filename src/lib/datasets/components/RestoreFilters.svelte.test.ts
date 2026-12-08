@@ -23,8 +23,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('#lib/ui/toaster.ts', () => ({ toaster: { success: vi.fn(), error: vi.fn() } }));
 const mockConfig = vi.hoisted(() => ({ features: { restoreV2queries: false } }));
 vi.mock('#lib/config/config.svelte.ts', () => ({ config: mockConfig }));
+const mockFilterState = vi.hoisted(() => ({ all: [] as unknown[], restore: vi.fn() }));
 vi.mock('#lib/query/filters.svelte.ts', () => ({
-  filterState: { all: [], restore: vi.fn() },
+  filterState: mockFilterState,
   unconsentedFilters: vi.fn(),
 }));
 const mockSession = vi.hoisted(() => ({ ensureConsentsLoaded: vi.fn() }));
@@ -55,10 +56,21 @@ async function confirmRestore() {
   );
 }
 
+async function unavailableReason() {
+  const trigger = await unavailableTrigger();
+  expect(trigger).toHaveAttribute('aria-disabled', 'true');
+  await fireEvent.mouseMove(trigger);
+  return (await screen.findByRole('tooltip')).textContent?.trim();
+}
+
+const ERRORS_REASON =
+  "This query can't currently be restored because it has returned errors. Refresh or contact an admin.";
+
 describe('RestoreFilters', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConfig.features.restoreV2queries = false;
+    mockFilterState.all = [];
     vi.mocked(goto).mockResolvedValue();
     mockSession.ensureConsentsLoaded.mockResolvedValue({});
     vi.mocked(unconsentedFilters).mockReturnValue([]);
@@ -69,6 +81,19 @@ describe('RestoreFilters', () => {
 
     expect(await confirmTrigger()).toBeEnabled();
     expect(screen.queryByTestId('dataset-restore-popover-trigger')).not.toBeInTheDocument();
+  });
+
+  it('warns before replacing filters the user already has', async () => {
+    mockFilterState.all = [{ id: 'age' }];
+    render(RestoreFilters, { queryData: queryData(), sourceVersion: QueryVersion.V3 });
+
+    await fireEvent.click(await confirmTrigger());
+
+    expect(
+      within(screen.getByTestId('dataset-restore-filters')).getByText(
+        'You already have active filters.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the restored toast only once the explorer is reached', async () => {
@@ -98,7 +123,7 @@ describe('RestoreFilters', () => {
       sourceVersion: QueryVersion.V3,
     });
 
-    expect(await unavailableTrigger()).toHaveAttribute('aria-disabled', 'true');
+    expect(await unavailableReason()).toBe(ERRORS_REASON);
     expect(screen.queryByTestId('dataset-restore-filters-trigger')).not.toBeInTheDocument();
   });
 
@@ -107,15 +132,16 @@ describe('RestoreFilters', () => {
     errors.catch(() => undefined);
     render(RestoreFilters, { queryData: queryData(errors), sourceVersion: QueryVersion.V3 });
 
-    const trigger = await unavailableTrigger();
-    expect(trigger).toHaveAttribute('aria-disabled', 'true');
-    expect(trigger).toHaveTextContent('Restore Filters');
+    expect(await unavailableTrigger()).toHaveTextContent('Restore Filters');
+    expect(await unavailableReason()).toBe(ERRORS_REASON);
   });
 
   it('keeps restoring a saved V2 query unavailable when the compatibility flag is off', async () => {
     render(RestoreFilters, { queryData: queryData(), sourceVersion: QueryVersion.V2 });
 
-    expect(await unavailableTrigger()).toHaveAttribute('aria-disabled', 'true');
+    expect(await unavailableReason()).toBe(
+      'Restoring queries made before the OR feature was introduced is not supported.',
+    );
     expect(screen.queryByTestId('dataset-restore-filters-trigger')).not.toBeInTheDocument();
   });
 

@@ -47,6 +47,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
 }));
 
 import type { DictionaryFacetResult } from '#lib/api/picsure/dictionary.types.ts';
+import { config } from '#lib/config/config.svelte.ts';
 import { conceptLookup, searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
 
 function facetResponse(categoryName: string, zeroCountFacet = 'empty'): DictionaryFacetResult[] {
@@ -221,5 +222,15 @@ describe('conceptLookup', () => {
       expect.stringContaining('phs1'),
       expect.objectContaining({ query: { depth: 100 }, body: conceptPath }),
     );
+  });
+
+  it('skips the lookup for the bypass paths configured now, not at load', () => {
+    const saved = config.settings.dataset.bypassConceptLookup;
+    config.settings.dataset.bypassConceptLookup = ['\\_studies_consents\\'];
+    try {
+      expect(conceptLookup.bypassConceptLookup).toEqual(['\\_studies_consents\\']);
+    } finally {
+      config.settings.dataset.bypassConceptLookup = saved;
+    }
   });
 });

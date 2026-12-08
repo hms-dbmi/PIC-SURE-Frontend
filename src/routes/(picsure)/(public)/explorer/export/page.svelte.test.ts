@@ -1,0 +1,97 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+
+const mocks = vi.hoisted(() => ({
+  url: new URL('http://localhost/explorer/export?dataset=ds-uuid'),
+  getDataset: vi.fn(),
+  loadSavedExport: vi.fn(),
+  goto: vi.fn(),
+}));
+
+vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('$app/state', () => ({
+  page: {
+    get url() {
+      return mocks.url;
+    },
+  },
+}));
+vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  getDataset: mocks.getDataset,
+}));
+vi.mock('#lib/explorer/export/savedDataset.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/explorer/export/savedDataset.ts')>()),
+  loadSavedExport: mocks.loadSavedExport,
+}));
+vi.mock(
+  '#lib/explorer/export/ExportStepper.svelte',
+  () => import('../../../../../../tests/support/fixtures/StubComponent.svelte'),
+);
+
+import Page from './+page.svelte';
+import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
+import { session } from '#lib/auth/session.svelte.ts';
+import { createQuery } from '#lib/query/query.ts';
+
+session.setToken('a-token');
+
+function dataset(fields: Partial<DataSet> = {}): DataSet {
+  return {
+    sourceVersion: QueryVersion.V3,
+    uuid: 'ds-uuid',
+    user: 'me',
+    name: 'saved cohort',
+    archived: false,
+    metadata: {},
+    query: createQuery(),
+    queryId: 'query-id',
+    startTime: '',
+    rawStartTime: 0,
+    status: 'AVAILABLE',
+    variants: [],
+    ...fields,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  mocks.url = new URL('http://localhost/explorer/export?dataset=ds-uuid');
+});
+
+it("loads the URL's dataset into the stepper, with a way back to it", async () => {
+  mocks.url = new URL('http://localhost/explorer/export?dataset=a%2Fb');
+  const saved = dataset({ uuid: 'a/b' });
+  mocks.getDataset.mockResolvedValue(saved);
+  mocks.loadSavedExport.mockResolvedValue({ saved: {}, rows: [] });
+  render(Page);
+
+  expect(await screen.findByTestId('stub-component')).toBeInTheDocument();
+  expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('a%2Fb');
+  expect(mocks.loadSavedExport).toHaveBeenCalledExactlyOnceWith(saved);
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Back to Dataset' }));
+  expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/dataset/a%2Fb');
+});
+
+it('shows an error, not the stepper, for a dataset that cannot be exported again', async () => {
+  mocks.getDataset.mockResolvedValue(dataset({ sourceVersion: QueryVersion.V2 }));
+  render(Page);
+
+  expect(await screen.findByText('API Error')).toBeInTheDocument();
+  expect(mocks.loadSavedExport).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('stub-component')).toBeNull();
+});
+
+it('shows an error when the dataset fails to load', async () => {
+  mocks.getDataset.mockRejectedValue(new Error('500'));
+  render(Page);
+
+  expect(
+    await screen.findByText('An error occurred while retrieving dataset ds-uuid.'),
+  ).toBeInTheDocument();
+  expect(screen.queryByTestId('stub-component')).toBeNull();
+});
