@@ -14,6 +14,7 @@ const mockState = vi.hoisted(() => ({
   dataPoints: 400 as number | undefined,
   pending: false,
   failed: false,
+  saved: false,
 }));
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
@@ -47,6 +48,9 @@ vi.mock('#lib/explorer/export/export.svelte.ts', async () => {
   const { checkSize } = await import('#lib/explorer/export/dataPoints.ts');
   return {
     exportState: {
+      get savedDataset() {
+        return mockState.saved ? {} : undefined;
+      },
       get cohortTotal() {
         return mockState.total;
       },
@@ -57,7 +61,8 @@ vi.mock('#lib/explorer/export/export.svelte.ts', async () => {
         return mockState.dataPoints;
       },
       get sizeCheck() {
-        const count = { pending: mockState.pending, failed: mockState.failed };
+        const failed = mockState.saved ? mockState.total === undefined : mockState.failed;
+        const count = { pending: mockState.pending, failed };
         return checkSize(count, mockState.dataPoints, 1000000);
       },
     },
@@ -87,6 +92,7 @@ beforeEach(() => {
   mockState.dataPoints = 400;
   mockState.pending = false;
   mockState.failed = false;
+  mockState.saved = false;
 });
 
 describe('export Summary.svelte access selection', () => {
@@ -149,6 +155,17 @@ describe('export Summary.svelte line', () => {
     const { container } = render(Summary);
     expect(summaryText(container)).toBe(
       '< 10 participants · 4 variables selected · data points unavailable',
+    );
+  });
+
+  it("shows a saved dataset's stored counts despite a failed Explore count", () => {
+    mockState.saved = true;
+    mockState.failed = true;
+    mockState.total = 250;
+    mockState.dataPoints = 1000;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe(
+      '250 participants · 4 variables selected · 1,000 data points',
     );
   });
 
