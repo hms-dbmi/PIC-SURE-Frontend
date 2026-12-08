@@ -112,18 +112,20 @@ describe('ReviewStep', () => {
 
     const { container } = render(ReviewStep, { query: buildRequest(null), rows: [] });
 
+    const summary = container.querySelector('#export-summary-stats');
+    expect(summary).not.toBeNull();
     const order = [
       screen.getByText(intro),
       await screen.findByRole('checkbox', { name: 'Include sample identifiers' }),
-      container.querySelector('#export-summary-stats'),
+      summary!,
       screen.getByRole('table', { name: 'Export summary' }),
     ];
-    expect(screen.getByText(intro)).toHaveTextContent(
+    expect(order[0]).toHaveTextContent(
       'If you would like to add additional variables, click the Back to Explore button. ' +
         'If you would like to include the sample identifiers of your cohort, click the checkbox below.',
     );
     order.slice(1).forEach((element, i) => {
-      expect(order[i]!.compareDocumentPosition(element!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(order[i]!.compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
   });
 

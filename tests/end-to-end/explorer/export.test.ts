@@ -201,18 +201,22 @@ test.describe('Export Page', () => {
   test('the review table scrolls inside its own box at 400px', async ({ page }) => {
     await setupExportPageAndAddFilterAndExport(page);
     await page.setViewportSize({ width: 400, height: 900 });
-    const lastHeader = page
+    const tableWrap = page
       .getByRole('table', { name: 'Export summary' })
-      .getByRole('columnheader')
-      .last();
+      .locator('xpath=ancestor::div[contains(@class, "table-wrap")][1]');
     await expectAnimationsFinished(page.locator('.main-content'));
-    await lastHeader.scrollIntoViewIfNeeded();
     await expect
-      .poll(() => lastHeader.evaluate((th) => th.getBoundingClientRect().right))
-      .toBeLessThanOrEqual(400);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      400,
-    );
+      .poll(() =>
+        tableWrap.evaluate((wrap) => {
+          const appPage = document.getElementById('app-page')!;
+          return {
+            wrapScrolls: wrap.scrollWidth > wrap.clientWidth,
+            wrapInViewport: wrap.getBoundingClientRect().right <= window.innerWidth,
+            pageOverflows: appPage.scrollWidth > appPage.clientWidth,
+          };
+        }),
+      )
+      .toEqual({ wrapScrolls: true, wrapInViewport: true, pageOverflows: false });
   });
 
   test('Empty Export page renders', async ({ page }) => {
