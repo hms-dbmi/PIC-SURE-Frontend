@@ -16,11 +16,10 @@
   import DataFormatStep from './DataFormatStep.svelte';
   import DataFrameSteps from './DataFrameSteps.svelte';
   import PfbExport from './PfbExport.svelte';
-  import AnalysisPlatformLinks from './AnalysisPlatformLinks.svelte';
   import DownloadButton from './DownloadButton.svelte';
   import Summary from './Summary.svelte';
   import DatasetIdSummary from './DatasetIdSummary.svelte';
-  import { dataFrameSteps, followStepsText } from './analysisSteps.ts';
+  import { dataFrameSteps, followStepsText, pfbSteps } from './analysisSteps.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
@@ -33,7 +32,13 @@
   const showPfbExportStep = $derived(
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
-  const followSteps = $derived(isDataFrame ? followStepsText(dataFrameSteps().length) : '');
+  const followSteps = $derived(
+    isDataFrame
+      ? followStepsText(dataFrameSteps().length)
+      : showPfbExportStep
+        ? followStepsText(pfbSteps().length)
+        : '',
+  );
 
   onMount(() => {
     exportState.resetStepper();
@@ -110,16 +115,17 @@
       {#await statusPromise}
         <Loading ring size="medium" label="Preparing" />
       {:then}
-        {#if isDataFrame}
-          <DataFrameSteps />
+        {#if isDataFrame || showPfbExportStep}
+          {#if isDataFrame}
+            <DataFrameSteps />
+          {:else}
+            <PfbExport />
+          {/if}
           {#if config.features.explorer.allowDownload}
             <div class="flex justify-center pt-4">
               <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
             </div>
           {/if}
-        {:else if showPfbExportStep}
-          <PfbExport />
-          <AnalysisPlatformLinks />
         {/if}
       {:catch e}
         <div class="flex justify-center">
