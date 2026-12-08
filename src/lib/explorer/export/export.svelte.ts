@@ -292,7 +292,7 @@ class ExportState {
    * stored query is submitted and nothing is saved. A query this visit already saved under the
    * same name only has its variant submitted.
    * Resolves false, with `saveFailure` set, when any step fails, or without it when the stepper was
-   * reset meanwhile or the end of the session aborted the submit.
+   * reset meanwhile or the end of the session aborted the first submit.
    */
   async saveDataset(): Promise<boolean> {
     assertNoSsrWrite('exportState');
