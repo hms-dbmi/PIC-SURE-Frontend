@@ -41,11 +41,12 @@
 
 <div id="export-summary-stats" class="mb-5 self-start text-base text-surface-600">
   {#if participantCount === undefined}
-    <span id="export-summary-participants">participants unavailable</span> ·
+    <span id="export-summary-participants">participants unavailable</span>
   {:else}
     <span id="export-summary-participants">{format(participantCount)}</span>
-    {noun(participantCount, 'participant', 'participants')} ·
+    {noun(participantCount, 'participant', 'participants')}
   {/if}
+  ·
   <span id="export-summary-variables">{format(exportState.variableCount)}</span>
   {noun(exportState.variableCount, 'variable', 'variables')} selected ·
   {#if dataPointCount === undefined}

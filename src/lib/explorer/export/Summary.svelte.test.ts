@@ -158,4 +158,12 @@ describe('export Summary.svelte line', () => {
       '1,000 participants · 4 variables selected · 4,000 data points',
     );
   });
+
+  it('shows the overrides while the cohort count is still loading', () => {
+    mockState.pending = true;
+    const { container } = render(Summary, { props: { participants: 1000, dataPoints: 4000 } });
+    expect(summaryText(container)).toBe(
+      '1,000 participants · 4 variables selected · 4,000 data points',
+    );
+  });
 });
