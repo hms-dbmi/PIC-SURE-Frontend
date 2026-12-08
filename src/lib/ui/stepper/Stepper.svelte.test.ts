@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 
 import TwoSteppers from '../../../../tests/support/fixtures/TwoSteppers.svelte';
@@ -40,5 +40,28 @@ describe('Stepper', () => {
     expect(second.getByText('second step one')).toBeTruthy();
     expect(second.queryByText('second step two')).toBeNull();
     expect(second.getByText('2')).toBeTruthy();
+  });
+
+  it('runs one Next at a time and stays put when it is refused', async () => {
+    let finish: (advance: boolean) => void = () => {};
+    const onnext = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const { getByRole } = render(TwoSteppers, { onnext });
+    const first = within(getByRole('region', { name: 'first stepper' }));
+    const next = first.getByRole('button', { name: /Next/ });
+
+    await fireEvent.click(next);
+    await waitFor(() => expect(onnext).toHaveBeenCalledTimes(1));
+    expect(next).toBeDisabled();
+    await fireEvent.click(next);
+    finish(false);
+
+    await waitFor(() => expect(next).toBeEnabled());
+    expect(onnext).toHaveBeenCalledTimes(1);
+    expect(first.getByText('first step one')).toBeTruthy();
+
+    await fireEvent.click(next);
+    await waitFor(() => expect(onnext).toHaveBeenCalledTimes(2));
+    finish(true);
+    await waitFor(() => expect(first.getByText('first step two')).toBeTruthy());
   });
 });

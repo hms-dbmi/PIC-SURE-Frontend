@@ -5,12 +5,18 @@
   import { tones } from '#lib/ui/surface.ts';
 
   type StepMethod = (step: number, name: string, state: StepperState) => void;
+  /** Resolving to false keeps the stepper on the current step. */
+  type NextMethod = (
+    step: number,
+    name: string,
+    state: StepperState,
+  ) => void | boolean | Promise<void | boolean>;
   const defaultStep: StepMethod = () => {};
 
   interface Props {
     buttonCompleteLabel: string;
     class?: string;
-    onnext?: StepMethod;
+    onnext?: NextMethod;
     onback?: StepMethod;
     oncomplete?: StepMethod;
     children?: Snippet;
@@ -28,19 +34,26 @@
   const stepperState = new StepperState();
 
   async function next(locked: boolean) {
-    // Allows any forms to submit before the Step is removed from the DOM:
-    // https://github.com/skeletonlabs/skeleton/issues/1328
-    await new Promise((resolve) => setTimeout(resolve));
+    if (stepperState.pending) return;
+    stepperState.pending = true;
+    try {
+      // Allows any forms to submit before the Step is removed from the DOM:
+      // https://github.com/skeletonlabs/skeleton/issues/1328
+      await new Promise((resolve) => setTimeout(resolve));
 
-    if (locked) return;
-    const step = stepperState.current + 1;
-    const name = stepperState.stepMap[step];
-    onnext(step, name, stepperState);
+      if (locked) return;
+      const step = stepperState.current + 1;
+      const name = stepperState.stepMap[step];
+      if ((await onnext(step, name, stepperState)) === false) return;
 
-    stepperState.current = step;
+      stepperState.current = step;
+    } finally {
+      stepperState.pending = false;
+    }
   }
 
   function back() {
+    if (stepperState.pending) return;
     const step = stepperState.current === 0 ? 0 : stepperState.current - 1;
     const name = stepperState.stepMap[step];
     onback(step, name, stepperState);
