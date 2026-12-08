@@ -215,7 +215,10 @@ export class Session {
     if (!this.#token && !this.#pendingLogout && !this.#navigating) this.#liftDiscard();
   }
 
-  /** Aborts when this session ends, as `onEnd` runs its listeners. */
+  /**
+   * Aborts when this session ends, as `onEnd` runs its listeners, and when its token is removed, so
+   * work started while a logout was under way stops too.
+   */
   get endSignal(): AbortSignal {
     return this.#ended.signal;
   }
@@ -299,6 +302,7 @@ export class Session {
     assertNoSsrWrite('session');
     clearToken();
     this.#token = '';
+    this.#endWork();
   }
 
   clear() {
@@ -386,9 +390,13 @@ export class Session {
   #forgetPendingRequests() {
     this.#generation++;
     this.#consentsRequest = Promise.resolve();
+    this.#endWork();
+    for (const listener of this.#endListeners) listener();
+  }
+
+  #endWork() {
     this.#ended.abort();
     this.#ended = new AbortController();
-    for (const listener of this.#endListeners) listener();
   }
 
   /**

@@ -563,6 +563,15 @@ describe('the end of a session', () => {
     expect(first.aborted).toBe(true);
     expect(sessionHooks().endSignal().aborted).toBe(false);
   });
+
+  it('aborts the signal of work started during a logout once the token is removed', () => {
+    session.setToken(jwt('first'));
+    const started = sessionHooks().endSignal();
+
+    session.removeToken();
+
+    expect(started.aborted).toBe(true);
+  });
 });
 
 describe('the profile', () => {

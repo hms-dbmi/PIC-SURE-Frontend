@@ -360,10 +360,14 @@ class ExportState {
   async waitForExport(): Promise<void> {
     const id = this.#datasetId;
     if (!id) throw new Error('No dataset ID provided');
+    const signal = session.endSignal;
     await withBackoff(
       async () => {
         if (id !== this.#datasetId) return;
-        const { status, lastRunTrigger, lastRunAt, previousRunAt } = await getQueryStatus(id);
+        const { status, lastRunTrigger, lastRunAt, previousRunAt } = await getQueryStatus(
+          id,
+          signal,
+        );
         if (id !== this.#datasetId) return;
         if (status === 'ERROR') {
           this.setDownloadLocked(true);

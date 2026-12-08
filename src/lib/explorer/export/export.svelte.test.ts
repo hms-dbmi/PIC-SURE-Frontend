@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   settings: { maxDataPointsForExport: 0, exportSystemFields: ['\\_consents\\'] },
   discardListeners: [] as Array<() => (() => void) | void>,
   endListeners: [] as Array<() => void>,
+  ended: new AbortController(),
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -24,6 +25,9 @@ vi.mock('#lib/auth/session.svelte.ts', () => ({
     onEnd: (listener: () => void) => {
       mocks.endListeners.push(listener);
       return () => {};
+    },
+    get endSignal() {
+      return mocks.ended.signal;
     },
   },
 }));
@@ -104,7 +108,11 @@ import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { createQuery, toQueryJson } from '#lib/query/query.ts';
 
-const endSession = () => mocks.endListeners.forEach((listener) => listener());
+const endSession = () => {
+  mocks.ended.abort();
+  mocks.ended = new AbortController();
+  mocks.endListeners.forEach((listener) => listener());
+};
 
 const variable = (conceptPath: string, studyId?: string) => ({
   ...mapSearchResultAsExport({ conceptPath, name: conceptPath } as SearchResult),
@@ -477,7 +485,7 @@ describe('waiting for the export', () => {
     await exportState.waitForExport();
 
     expect(mocks.getQueryStatus).toHaveBeenCalledTimes(2);
-    expect(mocks.getQueryStatus).toHaveBeenCalledWith('id');
+    expect(mocks.getQueryStatus).toHaveBeenCalledWith('id', expect.any(AbortSignal));
     expect(exportState.downloadLocked).toBe(false);
   });
 
@@ -493,7 +501,7 @@ describe('waiting for the export', () => {
     expect(exportState.lastRun).toBeUndefined();
   });
 
-  it('stops polling once the session ends', async () => {
+  it('stops polling once the session ends, aborting the status request in flight', async () => {
     mocks.getQueryStatus.mockImplementation(async () => {
       endSession();
       return { status: 'RUNNING' };
@@ -502,6 +510,7 @@ describe('waiting for the export', () => {
     await exportState.waitForExport();
 
     expect(mocks.getQueryStatus).toHaveBeenCalledOnce();
+    expect(mocks.getQueryStatus.mock.calls[0][1].aborted).toBe(true);
     expect(exportState.datasetId).toBeUndefined();
     expect(exportState.downloadLocked).toBe(true);
   });
