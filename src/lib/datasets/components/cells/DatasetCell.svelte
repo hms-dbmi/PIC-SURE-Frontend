@@ -17,8 +17,7 @@
   <a
     href={resolve('/(picsure)/(authorized)/dataset/[uuid]', { uuid: dataset.uuid })}
     class="anchor font-semibold"
-    data-testid="dataset-name-{dataset.uuid}"
-    onclick={(event) => event.stopPropagation()}>{dataset.name}</a
+    data-testid="dataset-name-{dataset.uuid}">{dataset.name}</a
   >
   {#if saved}
     <span class="text-xs text-surface-600-400">Saved {saved}</span>

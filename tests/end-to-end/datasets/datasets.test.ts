@@ -234,14 +234,17 @@ test.describe('dataset', () => {
     await page.goto('/dataset');
     await userIsLoggedIn(page);
 
+    await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+
     // When
     await expect(async () => {
       await page.getByTestId(`dataset-action-open-${mockData[0].uuid}`).click();
       await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`), { timeout: 1000 });
     }).toPass();
 
-    // Then
+    // Then: the app routed in place rather than reloading the page
     await expect(page.getByTestId('dataset-summary-container')).toBeVisible();
+    expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
   });
   test('Rows fit a 400px window: the table scrolls in its wrapper, the page does not', async ({
     page,

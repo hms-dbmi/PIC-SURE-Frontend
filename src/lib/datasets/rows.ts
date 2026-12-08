@@ -6,14 +6,16 @@ const formatNames = new Map<string | null, string>([
   ['DATAFRAME_PFB', 'PFB'],
 ]);
 
-/** The formats a dataset has been exported in, one label per distinct format and sample flag. */
+/**
+ * The formats a dataset has been exported in, one label per distinct format and sample flag, in a
+ * fixed order: by format, full before sample.
+ */
 export function formatLabels(variants: readonly QueryVariant[]): string[] {
-  const labels = variants.flatMap(({ resultType, sample }) => {
-    const name = formatNames.get(resultType);
-    if (!name) return [];
-    return [sample ? `Sample · ${name}` : name];
-  });
-  return [...new Set(labels)];
+  return [...formatNames].flatMap(([resultType, name]) =>
+    [false, true]
+      .filter((sample) => variants.some((v) => v.resultType === resultType && v.sample === sample))
+      .map((sample) => (sample ? `Sample · ${name}` : name)),
+  );
 }
 
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short' });

@@ -51,8 +51,7 @@
       href={resolve('/(picsure)/(authorized)/dataset/[uuid]', { uuid })}
       size="sm"
       class="rounded-full"
-      data-testid={`dataset-action-open-${uuid}`}
-      onclick={(event: MouseEvent) => event.stopPropagation()}>Open</Button
+      data-testid={`dataset-action-open-${uuid}`}>Open</Button
     >
     <IconButton
       icon="fa-solid fa-trash fa-xl"

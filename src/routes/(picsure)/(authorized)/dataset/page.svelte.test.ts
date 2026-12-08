@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 
+import { goto } from '$app/navigation';
+
 import type { DataSet } from '#lib/api/picsure/datasets.ts';
 import Page from './+page.svelte';
 
@@ -81,6 +83,7 @@ const rowNames = () =>
 
 describe('Manage Datasets rows', () => {
   beforeEach(() => {
+    vi.mocked(goto).mockClear();
     store.active = [newer, older];
     store.archived = [];
     store.showArchived = false;
@@ -130,6 +133,19 @@ describe('Manage Datasets rows', () => {
       '/dataset/older-uuid',
     );
     expect(table.getByTestId('dataset-action-archive-older-uuid')).toBeInTheDocument();
+  });
+
+  it('leaves navigation to the links instead of also opening the row', async () => {
+    const table = await activeTable();
+    const link = table.getByRole('link', { name: 'Obese adults' });
+    link.addEventListener('click', (event) => event.preventDefault());
+
+    await fireEvent.click(link);
+    await fireEvent.click(table.getByTestId('dataset-action-open-newer-uuid'));
+    expect(goto).not.toHaveBeenCalled();
+
+    await fireEvent.click(table.getByText('Saved 7 Dec 2026'));
+    expect(goto).toHaveBeenCalledWith('/dataset/newer-uuid');
   });
 
   it('sorts by the saved date from the Dataset header', async () => {
