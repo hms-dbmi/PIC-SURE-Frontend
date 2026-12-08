@@ -18,17 +18,19 @@ export function dataFrameSteps(): DataFrameStep[] {
 }
 
 /** A numbered step on Start Analysis for a PFB export. */
-export type PfbStep = 'workspace' | 'send';
+export type PfbStep = 'workspace' | 'send' | 'download';
 
-/** The steps a PFB export shows, in order. Step "send" needs export URLs or a download to point at. */
+/**
+ * The steps a PFB export shows, in order. The file goes to a platform through its export button,
+ * or failing that through the Download button below the steps.
+ */
 export function pfbSteps(): PfbStep[] {
-  const { explorePage } = config.branding;
-  const canSend =
-    (explorePage.pfbExportUrls?.length ?? 0) > 0 || config.features.explorer.allowDownload;
-  return [
-    ...(hasWorkspaceStep() ? (['workspace'] as const) : []),
-    ...(canSend ? (['send'] as const) : []),
-  ];
+  const handOff: PfbStep[] = config.branding.explorePage.pfbExportUrls?.length
+    ? ['send']
+    : config.features.explorer.allowDownload
+      ? ['download']
+      : [];
+  return [...(hasWorkspaceStep() ? (['workspace'] as const) : []), ...handOff];
 }
 
 const COUNTS = ['', 'this step', 'these two steps', 'these three steps'];

@@ -51,7 +51,7 @@
   {#each steps as step, index (step)}
     {#if step === 'workspace'}
       <WorkspaceStep number={index + 1} />
-    {:else if exportLinks.length > 0}
+    {:else if step === 'send'}
       <AnalysisStep number={index + 1}>
         {#snippet text()}{SEND_TEXT}{/snippet}
         <div class="flex flex-wrap justify-center gap-2">
