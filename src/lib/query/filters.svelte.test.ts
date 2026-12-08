@@ -3,7 +3,7 @@ import { flushSync } from 'svelte';
 
 const discardListeners = vi.hoisted(() => [] as Array<() => (() => void) | void>);
 const mockSession = vi.hoisted(() => ({
-  user: {} as { consents?: Record<string, string[]> },
+  user: {} as { consents?: string[] },
   ensureConsentsLoaded: vi.fn(),
   onQueryDiscard: (listener: () => (() => void) | void) => {
     discardListeners.push(listener);
@@ -213,14 +213,14 @@ describe('persistence and reactivity', () => {
 
 describe('consent-based filter access', () => {
   it('marks a Discover filter invalid using endpoint consents when query scopes are absent', () => {
-    mockSession.user = { consents: { '\\_consents\\': ['authorized-dataset'] } };
+    mockSession.user = { consents: ['authorized-dataset'] };
     filters.add(createCategoricalFilter(mockSearchResult('\\demo\\denied\\'), ['value']));
 
     expect(filters.hasInvalidFilter).toBe(true);
   });
 
   it('removes only filters missing from the endpoint consent list', async () => {
-    mockSession.user = { consents: { '\\_consents\\': ['authorized-dataset'] } };
+    mockSession.user = { consents: ['authorized-dataset'] };
     filters.add(
       createCategoricalFilter(mockSearchResult('\\demo\\authorized\\', 'authorized-dataset'), [
         'value',
@@ -230,16 +230,35 @@ describe('consent-based filter access', () => {
       createCategoricalFilter(mockSearchResult('\\demo\\denied\\', 'denied-dataset'), ['value']),
     );
 
-    mockSession.ensureConsentsLoaded.mockResolvedValue({
-      '\\_consents\\': ['authorized-dataset'],
-    });
+    mockSession.ensureConsentsLoaded.mockResolvedValue(['authorized-dataset']);
     await filters.removeInvalid();
 
     expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual(['authorized-dataset']);
   });
 
+  // PSAMA answers `[]` for a user with no consents row, as on a deployment without a consent model.
+  it('does not mark a study filter invalid when the user has no consents', () => {
+    mockSession.user = { consents: [] };
+    filters.add(
+      createCategoricalFilter(mockSearchResult('\\demo\\study\\', 'some-dataset'), ['value']),
+    );
+
+    expect(filters.hasInvalidFilter).toBe(false);
+  });
+
+  it('keeps study filters when removing invalid filters for a user with no consents', async () => {
+    filters.add(
+      createCategoricalFilter(mockSearchResult('\\demo\\study\\', 'some-dataset'), ['value']),
+    );
+
+    mockSession.ensureConsentsLoaded.mockResolvedValue([]);
+    await filters.removeInvalid();
+
+    expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual(['some-dataset']);
+  });
+
   it('does not mark gene or SNP filters invalid, since they belong to no study', () => {
-    mockSession.user = { consents: { '\\_consents\\': ['authorized-dataset'] } };
+    mockSession.user = { consents: ['authorized-dataset'] };
     filters.add(createGenomicFilter({ Gene_with_variant: ['BRCA1'] }));
     filters.add(createSnpsFilter([{ search: 'chr1,12345,A,G', constraint: '0/1' }]));
 
@@ -247,16 +266,14 @@ describe('consent-based filter access', () => {
   });
 
   it('keeps gene and SNP filters when removing invalid filters', async () => {
-    mockSession.user = { consents: { '\\_consents\\': ['authorized-dataset'] } };
+    mockSession.user = { consents: ['authorized-dataset'] };
     filters.add(createGenomicFilter({ Gene_with_variant: ['BRCA1'] }));
     filters.add(createSnpsFilter([{ search: 'chr1,12345,A,G', constraint: '0/1' }]));
     filters.add(
       createCategoricalFilter(mockSearchResult('\\demo\\denied\\', 'denied-dataset'), ['value']),
     );
 
-    mockSession.ensureConsentsLoaded.mockResolvedValue({
-      '\\_consents\\': ['authorized-dataset'],
-    });
+    mockSession.ensureConsentsLoaded.mockResolvedValue(['authorized-dataset']);
     await filters.removeInvalid();
 
     expect(filters.phenotypic).toHaveLength(0);
@@ -273,35 +290,20 @@ describe('consent-based filter access', () => {
         ['Black or African American'],
       );
 
-    it('are valid when the user has any harmonized consent', () => {
-      mockSession.user = {
-        consents: {
-          '\\_consents\\': ['phs000007.c1'],
-          '\\_harmonized_consent\\': ['phs000007.c1'],
-        },
-      };
+    it('are valid whatever consents the user has', () => {
+      mockSession.user = { consents: [] };
       filters.add(harmonizedFilter());
 
       expect(filters.hasInvalidFilter).toBe(false);
     });
 
-    it('are invalid without harmonized consent', () => {
-      mockSession.user = { consents: { '\\_consents\\': ['phs000007.c1'] } };
-      filters.add(harmonizedFilter());
-
-      expect(filters.hasInvalidFilter).toBe(true);
-    });
-
-    it('are kept when removing invalid filters with harmonized consent', async () => {
+    it('are kept when removing invalid filters', async () => {
       filters.add(harmonizedFilter());
       filters.add(
         createCategoricalFilter(mockSearchResult('\\demo\\denied\\', 'denied-dataset'), ['value']),
       );
 
-      mockSession.ensureConsentsLoaded.mockResolvedValue({
-        '\\_consents\\': ['phs000007.c1'],
-        '\\_harmonized_consent\\': ['phs000007.c1'],
-      });
+      mockSession.ensureConsentsLoaded.mockResolvedValue(['phs000007.c1']);
       await filters.removeInvalid();
 
       expect(filters.phenotypic.map((filter) => filter.dataset)).toEqual([
@@ -311,9 +313,7 @@ describe('consent-based filter access', () => {
   });
 
   it('loads missing consents before removing invalid filters', async () => {
-    mockSession.ensureConsentsLoaded.mockResolvedValue({
-      '\\_consents\\': ['authorized-dataset'],
-    });
+    mockSession.ensureConsentsLoaded.mockResolvedValue(['authorized-dataset']);
     filters.add(createCategoricalFilter(mockSearchResult('\\demo\\denied\\'), ['value']));
 
     expect(filters.hasInvalidFilter).toBe(false);

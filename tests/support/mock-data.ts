@@ -1,4 +1,4 @@
-import type { ConsentsMap, User } from '../../src/lib/auth/model/user';
+import type { User } from '../../src/lib/auth/model/user';
 import { PicsurePrivileges, BDCPrivileges } from '../../src/lib/auth/model/privilege';
 import type { DashboardResponse } from '../../src/lib/api/picsure/dictionary.types';
 import type { Indexable } from '#lib/utils/objects.ts';
@@ -304,11 +304,7 @@ export const mockDashboard: DashboardResponse = {
   ],
 };
 
-export const mockConsents: ConsentsMap = {
-  '\\_consents\\': ['test_data_set', 'STUDY123', 'phs001', 'phs123'],
-  '\\_harmonized_consent\\': ['test_data_set', 'STUDY123', 'phs001', 'phs123'],
-  '\\_topmed_consents\\': ['test_data_set', 'STUDY123', 'phs001', 'phs123'],
-};
+export const mockConsents: string[] = ['test_data_set', 'STUDY123', 'phs001', 'phs123'];
 
 export const picsureUser: User = {
   uuid: '1234',
