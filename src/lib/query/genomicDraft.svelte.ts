@@ -1,4 +1,5 @@
 import { runCount } from '#lib/api/picsure/query.ts';
+import { session } from '#lib/auth/session.svelte.ts';
 import { Genotype, type SNP } from '#lib/query/genomic.ts';
 import {
   createGenomicFilter,
@@ -112,6 +113,10 @@ export class GenomicDraft {
 }
 
 export const genomicDraft = new GenomicDraft();
+session.onQueryDiscard(() => () => {
+  genomicDraft.clearGenes();
+  genomicDraft.clearSnps();
+});
 
 /** How many participants carry the variant, for checking a SNP before it's added. */
 export async function getSNPCounts(check: SNP): Promise<{ count: number; errors: number }> {

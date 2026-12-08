@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import Genes from '#lib/explorer/genomic/gene/Genes.svelte';
 import * as api from '#lib/api/client.ts';
 import { genomicDraft } from '#lib/query/genomicDraft.svelte.ts';
+import { toaster } from '#lib/ui/toaster.ts';
 import { optionsIn } from '../../../../../tests/support/helpers';
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -18,6 +19,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   log: vi.fn(),
   createLog: vi.fn(),
   getPageContext: vi.fn(),
+  registerSignedInUser: vi.fn(),
 }));
 
 vi.mock('#lib/ui/toaster.ts', () => ({
@@ -44,6 +46,7 @@ function uncheck(gene: string) {
 describe('Genes', () => {
   beforeEach(() => {
     mockGet.mockReset();
+    vi.mocked(toaster.error).mockClear();
     genomicDraft.genes = [];
     mockGet.mockResolvedValue({ results: GENES, total: GENES.length, page: 1 });
   });
@@ -106,5 +109,77 @@ describe('Genes', () => {
 
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2), { timeout: 2000 });
     expect(mockGet.mock.calls[1][1]?.query).toMatchObject({ query: 'BRC' });
+  });
+
+  it('shows the latest search when an earlier one answers last', async () => {
+    render(Genes);
+    await genesHaveLoaded();
+
+    const answers: ((genes: string[]) => void)[] = [];
+    mockGet.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          answers.push((genes) => resolve({ results: genes, total: genes.length, page: 1 })),
+        ),
+    );
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await fireEvent.input(search, { target: { value: 'BR' } });
+    await waitFor(() => expect(answers).toHaveLength(1), { timeout: 2000 });
+    await fireEvent.input(search, { target: { value: 'CF' } });
+    await waitFor(() => expect(answers).toHaveLength(2), { timeout: 2000 });
+
+    answers[1](['CFTR']);
+    await screen.findByRole('checkbox', { name: 'CFTR' });
+    answers[0](['BRCA1', 'BRCA2']);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(optionsIn('available')).toEqual(['CFTR']);
+  });
+
+  it('shows the earlier term again when the search returns to it mid-request', async () => {
+    render(Genes);
+    await genesHaveLoaded();
+
+    let answer: (genes: string[]) => void = () => {};
+    mockGet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = (genes) => resolve({ results: genes, total: genes.length, page: 1 });
+        }),
+    );
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await fireEvent.input(search, { target: { value: 'CF' } });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    const answerCF = answer;
+
+    await fireEvent.input(search, { target: { value: '' } });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(3), { timeout: 2000 });
+    answer(GENES);
+    answerCF(['CFTR']);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(optionsIn('available')).toEqual(GENES);
+  });
+
+  it('does not report an error from a search that was superseded', async () => {
+    render(Genes);
+    await genesHaveLoaded();
+
+    const failures: (() => void)[] = [];
+    mockGet.mockImplementationOnce(
+      () => new Promise((_, reject) => failures.push(() => reject(new Error('stale')))),
+    );
+    mockGet.mockResolvedValueOnce({ results: ['CFTR'], total: 1, page: 1 });
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await fireEvent.input(search, { target: { value: 'BR' } });
+    await waitFor(() => expect(failures).toHaveLength(1), { timeout: 2000 });
+    await fireEvent.input(search, { target: { value: 'CF' } });
+    await waitFor(() => expect(optionsIn('available')).toEqual(['CFTR']), { timeout: 2000 });
+
+    failures[0]();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(toaster.error).not.toHaveBeenCalled();
+    expect(optionsIn('available')).toEqual(['CFTR']);
   });
 });
