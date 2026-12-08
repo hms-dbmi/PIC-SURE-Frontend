@@ -7,7 +7,7 @@ import { toaster } from '#lib/ui/toaster.ts';
 
 import QuerySummary from '#lib/datasets/components/QuerySummary.svelte';
 import { loadQuerySummaryData } from '#lib/query/restore.ts';
-import { QueryVersion } from '#lib/api/picsure/datasets.ts';
+import { QueryVersion, mapDataset } from '#lib/api/picsure/datasets.ts';
 import { LogicTree } from '#lib/query/logicTree.svelte.ts';
 import { createQuery } from '#lib/query/query.ts';
 import {
@@ -58,11 +58,9 @@ vi.mock('#lib/query/restore.ts', () => ({
 
 const mockLoadQuerySummaryData = vi.mocked(loadQuerySummaryData);
 
-// Minimal filterTree shape that satisfies FiltersSummary's property accesses
+// Minimal filterTree shape that satisfies CohortTree's property accesses
 function makeFilterTree() {
   return {
-    length: 0,
-    leafNodes: [],
     root: {
       filterType: 'FilterGroup',
       displayType: 'group',
@@ -107,10 +105,86 @@ describe('QuerySummary', () => {
     render(QuerySummary, baseProps);
 
     // Wait for the {#await} block to resolve
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(screen.getByTestId('dataset-restore-filters-trigger')).toBeEnabled();
     expect(screen.queryByTestId('ui-error-alert')).not.toBeInTheDocument();
+  });
+
+  it('shows one Cohort and Variables tree in place of the Filters Applied cards', async () => {
+    mockLoadQuerySummaryData.mockReturnValue(baseData);
+    render(QuerySummary, baseProps);
+
+    await screen.findByTestId('dataset-tree-container');
+
+    expect(screen.getByRole('heading', { name: 'Cohort and Variables' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Variables in blue are filters. Their condition is shown beside the name.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Filters Applied')).not.toBeInTheDocument();
+    expect(screen.queryByText('Variables Included in Dataset')).not.toBeInTheDocument();
+  });
+
+  it('shows the filters and variables of a dataset saved as a V2 query', async () => {
+    const dataset = mapDataset({
+      uuid: 'dataset-uuid',
+      query: {
+        uuid: 'query-uuid',
+        query: JSON.stringify({
+          query: {
+            categoryFilters: { '\\phs1\\demo\\SEX\\': ['Female'] },
+            numericFilters: { '\\phs1\\demo\\AGE\\': { min: '40', max: '65' } },
+            requiredFields: [],
+            anyRecordOf: [],
+            anyRecordOfMulti: [],
+            fields: ['\\phs1\\demo\\HEIGHT\\'],
+            crossCountFields: [],
+            variantInfoFilters: [],
+            expectedResultType: 'DATAFRAME',
+          },
+        }),
+      },
+    });
+    expect(dataset.sourceVersion).toBe(QueryVersion.V2);
+    if (!dataset.query) throw new Error('the V2 query did not convert');
+    mockConceptPath.mockRejectedValue(new Error('not in the dictionary'));
+    const actual =
+      await vi.importActual<typeof import('#lib/query/restore.ts')>('#lib/query/restore.ts');
+    mockLoadQuerySummaryData.mockImplementation(actual.loadQuerySummaryData);
+
+    render(QuerySummary, { query: dataset.query, sourceVersion: dataset.sourceVersion });
+
+    await waitFor(() => expect(screen.getAllByTestId('dataset-filter-chip')).toHaveLength(2));
+    expect(screen.getByTitle('SEX from phs1, filter: Female')).toBeInTheDocument();
+    expect(screen.getByTitle('AGE from phs1, filter: 40 to 65')).toBeInTheDocument();
+    expect(screen.getByTestId('dataset-variable-chip')).toHaveTextContent('HEIGHT');
+  });
+
+  it('still lists the variables, with a warning, when the filters fail to load', async () => {
+    const filterTree = Promise.reject(new Error('No concept paths found'));
+    filterTree.catch(() => undefined);
+    mockLoadQuerySummaryData.mockReturnValue({
+      ...baseData,
+      filterTree,
+      exports: Promise.resolve([
+        {
+          conceptPath: '\\phs1\\demo\\SEX\\',
+          dataset: 'phs1',
+          name: 'SEX',
+          display: 'SEX',
+          studyAcronym: '',
+          description: '',
+          allowFiltering: true,
+          type: 'Categorical',
+        },
+      ]),
+    });
+    render(QuerySummary, baseProps);
+
+    expect(await screen.findByTestId('dataset-variable-chip')).toHaveTextContent('SEX');
+    expect(
+      within(screen.getByTestId('dataset-tree-container')).getByTestId('ui-error-alert'),
+    ).toHaveTextContent('The filters of this dataset could not be loaded.');
   });
 
   it('shows the restored toast only once the explorer is reached', async () => {
@@ -273,7 +347,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
 
     render(QuerySummary, { query, sourceVersion: QueryVersion.V3 });
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(mockLoadQuerySummaryData).toHaveBeenCalledWith(
       expect.objectContaining({ select: ['\\dataset\\age\\', '\\_consents\\'] }),
@@ -298,7 +372,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockImplementation(actual.loadQuerySummaryData);
 
     render(QuerySummary, { query, sourceVersion: QueryVersion.V3 });
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(mockConceptPath).toHaveBeenCalledWith(select[0], 'dataset');
     expect(mockConceptPath).toHaveBeenCalledWith(select[1], '_consents');
@@ -322,7 +396,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockImplementation(actual.loadQuerySummaryData);
 
     render(QuerySummary, { query, sourceVersion: QueryVersion.V3 });
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(mockConceptTree).toHaveBeenCalledWith('dataset', 100, conceptPath);
   });
@@ -334,7 +408,7 @@ describe('QuerySummary', () => {
     });
     render(QuerySummary, baseProps);
 
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     // Dialog trigger is replaced by the disabled Popover button
     expect(screen.queryByTestId('dataset-restore-filters-trigger')).not.toBeInTheDocument();
@@ -350,7 +424,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
     render(QuerySummary, { query: createQuery(), sourceVersion: QueryVersion.V2 });
 
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(screen.queryByTestId('dataset-restore-filters-trigger')).not.toBeInTheDocument();
     expect(screen.getByTestId('dataset-restore-popover-trigger')).toHaveAttribute(
@@ -364,7 +438,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
     render(QuerySummary, { query: createQuery(), sourceVersion: QueryVersion.V2 });
 
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(screen.getByTestId('dataset-restore-filters-trigger')).toBeEnabled();
   });
@@ -374,7 +448,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
     render(QuerySummary, { query: createQuery(), sourceVersion: QueryVersion.V2 });
 
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(screen.queryByTestId('dataset-restore-filters-trigger')).not.toBeInTheDocument();
     const popover = screen.getByTestId('dataset-restore-popover-trigger');
@@ -387,7 +461,7 @@ describe('QuerySummary', () => {
     mockLoadQuerySummaryData.mockReturnValue(baseData);
     render(QuerySummary, { query: createQuery(), sourceVersion: QueryVersion.V2 });
 
-    await screen.findByTestId('dataset-filters-container');
+    await screen.findByTestId('dataset-tree-container');
 
     expect(screen.getByTestId('dataset-restore-filters-trigger')).toBeEnabled();
     expect(screen.queryByTestId('dataset-restore-popover-trigger')).not.toBeInTheDocument();

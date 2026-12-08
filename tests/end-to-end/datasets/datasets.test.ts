@@ -287,6 +287,117 @@ test.describe('dataset in a fresh tab', () => {
     await expect(page).toHaveURL('/dataset');
   });
 });
+
+const busyPaths = {
+  consents: '\\_consents\\',
+  topmed: '\\_topmed_consents\\',
+  bmi: '\\phs000001\\examination\\body measures\\Body Mass Index (kg per m**2)\\',
+  waist: '\\phs000001\\examination\\body measures\\Waist Circumference (cm)\\',
+  age: '\\phs000001\\demographics\\AGE\\',
+  race: '\\phs000001\\demographics\\Race/Hispanic origin\\',
+  gender: '\\phs000001\\demographics\\Gender\\',
+  diabetes: '\\phs000001\\laboratory and questionnaire\\Doctor told you have diabetes\\',
+  glucose: '\\phs000001\\laboratory and questionnaire\\Fasting Glucose (mg/dL)\\',
+  smoker: '\\phs000003\\questionnaire\\smoking\\Smoked at least 100 cigarettes in life\\',
+};
+
+/** A V3 dataset with a range, a value list, an OR group, a genomic filter and an unexported filter. */
+const busyDataset = {
+  ...mockData[0],
+  query: {
+    ...mockData[0].query,
+    query: JSON.stringify({
+      query: {
+        select: [
+          busyPaths.consents,
+          busyPaths.topmed,
+          busyPaths.bmi,
+          busyPaths.waist,
+          busyPaths.age,
+          busyPaths.race,
+          busyPaths.gender,
+        ],
+        authorizationFilters: [],
+        phenotypicClause: {
+          operator: 'AND',
+          not: false,
+          phenotypicClauses: [
+            { phenotypicFilterType: 'FILTER', conceptPath: busyPaths.bmi, min: 30, not: false },
+            {
+              phenotypicFilterType: 'FILTER',
+              conceptPath: busyPaths.age,
+              min: 40,
+              max: 65,
+              not: false,
+            },
+            {
+              phenotypicFilterType: 'FILTER',
+              conceptPath: busyPaths.race,
+              values: ['Mexican American', 'Other Hispanic', 'Non-Hispanic White'],
+              not: false,
+            },
+            {
+              operator: 'OR',
+              not: false,
+              phenotypicClauses: [
+                {
+                  phenotypicFilterType: 'FILTER',
+                  conceptPath: busyPaths.diabetes,
+                  values: ['Yes'],
+                  not: false,
+                },
+                {
+                  phenotypicFilterType: 'FILTER',
+                  conceptPath: busyPaths.glucose,
+                  min: 126,
+                  not: false,
+                },
+              ],
+            },
+            { phenotypicFilterType: 'REQUIRED', conceptPath: busyPaths.smoker, not: false },
+          ],
+        },
+        genomicFilters: [
+          { key: 'Gene_with_variant', values: ['BRCA1'] },
+          { key: 'Variant_consequence_calculated', values: ['missense_variant'] },
+          { key: 'Variant_frequency_as_text', values: ['Rare'] },
+        ],
+        expectedResultType: 'DATAFRAME',
+        picsureId: null,
+        id: null,
+      },
+      resourceUUID: mockData[0].query.resource.uuid,
+    }),
+  },
+};
+
+/** Answers every concept detail request with a concept named after its path's last part, except AGE. */
+function mockAnyConceptDetail(page: Page) {
+  return page.route(`${conceptsDetailPath}/**`, (route: Route) => {
+    const conceptPath = route.request().postData() ?? '';
+    const parts = conceptPath.split('\\').filter(Boolean);
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        conceptPath,
+        dataset: parts[0],
+        name: parts.at(-1),
+        display: conceptPath === busyPaths.age ? 'Age at screening' : parts.at(-1),
+        type: 'Categorical',
+        values: [],
+        description: null,
+        allowFiltering: true,
+        studyAcronym: 'NHANES',
+        children: null,
+        meta: {},
+        table: null,
+        study: null,
+      }),
+    });
+  });
+}
+
 test.describe('dataset/[uuid]', () => {
   test('Dataset values present on page', async ({ page }) => {
     // Given
@@ -299,8 +410,7 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('dataset-summary-container')).toBeVisible();
     await expect(page.getByTestId('dataset-summary-name')).toBeVisible();
     await expect(page.getByTestId('dataset-summary-uuid')).toBeVisible();
-    await expect(page.getByTestId('dataset-filters-container')).toBeVisible();
-    await expect(page.getByTestId('dataset-variables-container')).toBeVisible();
+    await expect(page.getByTestId('dataset-tree-container')).toBeVisible();
   });
   test('Error message on api error', async ({ page }) => {
     // Given
@@ -345,7 +455,7 @@ test.describe('dataset/[uuid]', () => {
     // Then
     await expect(page.getByTestId('dataset-summary-uuid')).toContainText(mockData[0].query.uuid);
   });
-  test('Filter cards are visible even on detail request failure', async ({ page }) => {
+  test('Filter chips are visible even on detail request failure', async ({ page }) => {
     // Given
     await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
     await mockApiFail(page, '*/**/picsure/dictionary/concepts/detail/**', 'failed');
@@ -354,9 +464,9 @@ test.describe('dataset/[uuid]', () => {
     await page.waitForSelector('[data-testid="dataset-summary-container"]');
 
     // Then
-    await expect(page.getByTestId('dataset-filter-card').first()).toBeVisible();
+    await expect(page.getByTestId('dataset-filter-chip').first()).toBeVisible();
   });
-  test('Variables section is visible', async ({ page }) => {
+  test('Cohort and Variables section is visible', async ({ page }) => {
     // Given
     await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
     await page.goto(`/dataset/${mockData[0].uuid}`);
@@ -364,7 +474,34 @@ test.describe('dataset/[uuid]', () => {
     await page.waitForSelector('[data-testid="dataset-summary-container"]');
 
     // Then
-    await expect(page.getByTestId('dataset-variables-container')).toBeVisible();
+    await expect(page.getByTestId('dataset-tree-container')).toBeVisible();
+  });
+  test('Busy dataset shows its filters in the tree without sideways scroll at 400px', async ({
+    page,
+  }) => {
+    // Given
+    await page.setViewportSize({ width: 400, height: 900 });
+    await mockAnyConceptDetail(page);
+    await mockApiSuccess(page, `${datasetPath}/${busyDataset.uuid}`, busyDataset);
+
+    // When
+    await page.goto(`/dataset/${busyDataset.uuid}`);
+    await userIsLoggedIn(page);
+    const tree = page.getByTestId('dataset-tree-container');
+
+    // Then
+    await expect(tree.getByRole('group', { name: 'Any of' })).toBeVisible();
+    await expect(tree.getByTestId('dataset-filter-chip')).toHaveCount(7);
+    await expect(
+      tree.getByTitle('Age at screening from NHANES · phs000001, filter: 40 to 65'),
+    ).toBeVisible();
+    await expect(tree.getByTitle('BRCA1, filter: missense_variant, Rare')).toBeVisible();
+    await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
+    const overflow = await tree.evaluate((element) => ({
+      inside: element.scrollWidth - element.clientWidth,
+      pastViewport: element.getBoundingClientRect().right > window.innerWidth,
+    }));
+    expect(overflow).toEqual({ inside: 0, pastViewport: false });
   });
   test('Shows error when dataset query version is unknown', async ({ page }) => {
     // Given — query with no phenotypicClause or categoryFilters maps to version UNKNOWN (query = null)
@@ -420,7 +557,7 @@ test.describe('dataset/[uuid]', () => {
     await userIsLoggedIn(page);
 
     // Then
-    await expect(page.getByTestId('dataset-filters-container')).toBeVisible();
+    await expect(page.getByTestId('dataset-tree-container')).toBeVisible();
     await expect(page.getByTestId('dataset-restore-filters-trigger')).not.toBeVisible();
     await expect(page.getByTestId('dataset-restore-popover-trigger')).toBeDisabled();
   });

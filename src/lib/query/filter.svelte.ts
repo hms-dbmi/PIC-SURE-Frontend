@@ -327,33 +327,6 @@ export function describeFilter(filter: Filter): string {
   return 'N/A';
 }
 
-/** The dataset summary's short form of `describeFilter`; empty when there's nothing to add. */
-export function summarizeFilter(filter: Filter): string {
-  if (filter.filterType === 'Categorical') {
-    if (filter.displayType === 'restrict') {
-      const n = filter.categoryValues.length;
-      return `${n > 1 ? n + ' ' : ''}value${n !== 1 ? 's' : ''}: ${filter.categoryValues.join(', ')}`;
-    }
-    return 'Any value';
-  }
-  if (filter.filterType === 'AnyRecordOf') {
-    return `${filter.concepts.length} variable(s)`;
-  }
-  if (filter.filterType === 'numeric') {
-    switch (filter.displayType) {
-      case 'between':
-        return `Between ${filter.min} and ${filter.max}`;
-      case 'greaterThan':
-        return `> ${filter.min}`;
-      case 'lessThan':
-        return `< ${filter.max}`;
-      default:
-        return 'Any value';
-    }
-  }
-  return filter.description || '';
-}
-
 /** "ACRONYM (dataset)" (`compact`: "ACRONYM · dataset"), or whichever of the two is set. */
 export function studyLabel(
   study: { studyAcronym?: string; dataset?: string } | undefined,
