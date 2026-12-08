@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
+  import { session } from '#lib/auth/session.svelte.ts';
   import { config } from '#lib/config/config.svelte.ts';
   import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
   import type { ExportInterface } from '#lib/explorer/export/types.ts';
@@ -22,9 +23,11 @@
   interface Props {
     query: QueryRequest;
     rows: ExportRowInterface[];
+    /** True while sample identifiers the user asked for are looked up. */
+    loadingSampleIds?: boolean;
   }
 
-  let { query, rows }: Props = $props();
+  let { query, rows, loadingSampleIds = $bindable(false) }: Props = $props();
 
   const columns: Column<ExportRowInterface>[] = [
     { dataElement: 'name', label: 'Variable Name', sort: true },
@@ -32,11 +35,22 @@
     { dataElement: 'type', label: 'Type', sort: true, class: 'text-center' },
   ];
 
-  let loadingSampleIds = $state(false);
   let sampleIds = $state(false);
   // The sample identifiers the box added, so unticking it removes them.
   let lastExports: ExportInterface[] = $state.raw([]);
   let checkingSampleIds = $state(false);
+  // A lookup that finishes after the step closed or a logout discarded the query changes nothing.
+  let gone = false;
+
+  onMount(() => {
+    const stopListening = session.onQueryDiscard(() => {
+      gone = true;
+    });
+    return () => {
+      gone = true;
+      stopListening();
+    };
+  });
 
   onMount(async () => {
     if (exportState.savedDataset) return;
@@ -106,11 +120,13 @@
       }
 
       const genomicConcepts = await getGenomicConcepts();
+      if (gone) return;
 
       const newExports = genomicConcepts.map(mapSearchResultAsExport);
       exportState.addAll(newExports);
       lastExports = newExports;
     } catch (error) {
+      if (gone) return;
       console.error('Error in toggleSampleIds', error);
       toaster.error({
         description:
