@@ -123,7 +123,7 @@ export class FilterState {
    */
   get hasInvalidFilter(): boolean {
     const consents = session.user?.consents;
-    if (this.#phenotypic.length === 0 || !consents) return false;
+    if (this.#phenotypic.length === 0 || !consents?.length) return false;
 
     return this.#phenotypic.some((filter) => !hasConsentForFilter(filter, consents));
   }
