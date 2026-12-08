@@ -36,6 +36,7 @@ vi.mock('#lib/explorer/export/ExportStepper.svelte', () => ({
 import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
 import { session } from '#lib/auth/session.svelte.ts';
+import { config } from '#lib/config/config.svelte.ts';
 import { createQuery } from '#lib/query/query.ts';
 
 session.setToken('a-token');
@@ -62,12 +63,14 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.url = new URL('http://localhost/explorer/export?dataset=ds-uuid');
+  config.settings.exportSystemFields = [];
 });
 
 it("loads the URL's dataset into the stepper, with a way back to it", async () => {
   mocks.url = new URL('http://localhost/explorer/export?dataset=a%2Fb');
   const saved = dataset({ uuid: 'a/b' });
   mocks.getDataset.mockResolvedValue(saved);
+  config.settings.exportSystemFields = ['\\_Topmed Study Accession with Subject ID\\'];
   const savedExport = { uuid: 'a/b', name: 'saved cohort', query: saved.query, participants: 10 };
   mocks.loadSavedExport.mockResolvedValue({
     saved: savedExport,
@@ -78,7 +81,7 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
   await vi.waitFor(() =>
     expect(mocks.stepper).toHaveBeenCalledExactlyOnceWith({
       saved: savedExport,
-      rows: ['\\_Patient ID\\', '\\height\\'],
+      rows: ['\\_Patient ID\\', '\\_Topmed Study Accession with Subject ID\\', '\\height\\'],
     }),
   );
   expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('a%2Fb');
