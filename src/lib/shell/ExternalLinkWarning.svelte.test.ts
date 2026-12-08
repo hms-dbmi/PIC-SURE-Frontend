@@ -233,4 +233,19 @@ describe('ExternalLinkWarning', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(assignSpy).toHaveBeenCalledWith(EXTERNAL_URL);
   });
+
+  it('shows a configured new-tab message in place of the configured message', async () => {
+    config.branding.externalLinkWarning = {
+      ...emptyWarningConfig(),
+      message: 'Custom message',
+      newTabMessage: 'Custom new-tab message',
+    };
+    render(ExternalLinkWarning);
+    const anchor = insertAnchor({ href: EXTERNAL_URL, target: '_blank' });
+
+    await fireEvent.click(anchor);
+
+    expect(screen.getByText('Custom new-tab message')).toBeInTheDocument();
+    expect(screen.queryByText(/Custom message/)).not.toBeInTheDocument();
+  });
 });
