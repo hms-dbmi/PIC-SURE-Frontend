@@ -44,7 +44,7 @@ it('blocks a second download and enables retry after failure', async () => {
   await waitFor(() => expect(button).toBeEnabled());
 });
 
-it('shows why when the export is still not ready after the wait', async () => {
+it('toasts the not-ready error a capped wait for the export ends with', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.getQueryResult.mockRejectedValue(new ExportStatusError('RUNNING'));
   const query = buildRequest(null);

@@ -188,7 +188,24 @@ describe('retries', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     await expect(read).rejects.toThrow(new ExportStatusError('RUNNING'));
-    expect(respond).toHaveBeenCalledTimes(8);
+  });
+
+  it('gives up at the interactive wait even while a status request hangs', async () => {
+    respond
+      .mockRejectedValueOnce(notReady)
+      .mockImplementation(
+        (_path, options) =>
+          new Promise((_resolve, reject) =>
+            options?.signal?.addEventListener('abort', () => reject(options.signal?.reason)),
+          ),
+      );
+    const read = getQueryResult('r1');
+    read.catch(() => {});
+
+    await vi.advanceTimersByTimeAsync(INTERACTIVE_WAIT_MS);
+
+    await expect(read).rejects.toThrow(new ExportStatusError(undefined));
+    expect(respond.mock.calls[1][1]?.signal?.aborted).toBe(true);
   });
 
   it('retries a submit the backend could not serve', async () => {

@@ -149,6 +149,7 @@ export class ExportStatusError extends Error {
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
     const abort = () => {
       clearTimeout(timer);
       reject(signal.reason);
@@ -164,31 +165,41 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * Polls a query's status until its result is ready, and resolves with that status. A status that
  * is not ready yet, or a 503 `service_unavailable`, polls again with backoff, up to 15 times or
- * until `maxWaitMs` has passed, then rejects with the last status. An `ERROR` status, or any other
- * failure, rejects at once. Rejects with an abort when `signal` aborts, even mid-wait.
+ * until `maxWaitMs` has passed (aborting a status request still in flight), then rejects with the
+ * last status. An `ERROR` status, or any other failure, rejects at once. Rejects with an abort
+ * when `signal` aborts, even mid-wait.
  */
 export async function waitUntilReady(
   queryId: string,
   signal: AbortSignal,
   maxWaitMs = Infinity,
 ): Promise<QueryStatus> {
-  const deadline = Date.now() + maxWaitMs;
+  signal.throwIfAborted();
+  const wait = new AbortController();
+  const stop = () => wait.abort(signal.reason);
+  signal.addEventListener('abort', stop, { once: true });
+  const timer = Number.isFinite(maxWaitMs) ? setTimeout(() => wait.abort(), maxWaitMs) : undefined;
   let lastStatus: string | undefined;
-  for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
-    if (attempt > 0) {
-      const left = deadline - Date.now();
-      if (left <= 0) break;
-      await sleep(Math.min(READY_BASE_MS * 2 ** (attempt - 1), READY_MAX_MS, left), signal);
+  try {
+    for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        await sleep(Math.min(READY_BASE_MS * 2 ** (attempt - 1), READY_MAX_MS), wait.signal);
+      }
+      try {
+        const status = await getQueryStatus(queryId, wait.signal);
+        if (status.status === 'SUCCESS' || status.status === 'AVAILABLE') return status;
+        if (status.status === 'ERROR') throw new ExportStatusError(status.status);
+        lastStatus = status.status;
+      } catch (e) {
+        if (!isUnavailable(e)) throw e;
+      }
     }
-    signal.throwIfAborted();
-    try {
-      const status = await getQueryStatus(queryId, signal);
-      if (status.status === 'SUCCESS' || status.status === 'AVAILABLE') return status;
-      if (status.status === 'ERROR') throw new ExportStatusError(status.status);
-      lastStatus = status.status;
-    } catch (e) {
-      if (!isUnavailable(e)) throw e;
-    }
+  } catch (e) {
+    if (wait.signal.aborted && !signal.aborted) throw new ExportStatusError(lastStatus);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
   }
   throw new ExportStatusError(lastStatus);
 }
