@@ -6,11 +6,20 @@ const mocks = vi.hoisted(() => ({
   getQueryStatus: vi.fn(),
   createDatasetName: vi.fn(),
   log: vi.fn(),
+  canSample: false,
+  features: {
+    analyzeApi: true,
+    explorer: { enablePfbExport: false, showTreeStep: false, allowDownload: true },
+  },
+  explorePage: {
+    analysisSteps: { workspace: 'Create a workspace.' },
+    goTo: { links: [] },
+    codeBlocks: { PythonExport: 'queryID = "{{queryId}}"', RExport: '' },
+  },
 }));
 vi.mock('$app/env', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('#lib/explorer/export/ReviewStep.svelte', () => ({ default: () => {} }));
-vi.mock('#lib/explorer/export/TabbedAnalysisStep.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/explorer/export/AnalysisPlatformLinks.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/auth/components/UserToken.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/api/picsure/query.ts', () => ({
@@ -21,7 +30,7 @@ vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
   createDatasetName: mocks.createDatasetName,
 }));
-vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => false }));
+vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => mocks.canSample }));
 vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
   log: mocks.log,
@@ -36,8 +45,9 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
 }));
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
-    features: { explorer: { enablePfbExport: false, showTreeStep: false } },
-    settings: { exportSystemFields: [], maxDataPointsForExport: 1000, sampleSize: 100 },
+    features: mocks.features,
+    branding: { explorePage: mocks.explorePage },
+    settings: { exportSystemFields: [], maxDataPointsForExport: 1000, sampleSize: 4 },
   },
 }));
 import ExportStepper from './ExportStepper.svelte';
@@ -48,10 +58,15 @@ beforeEach(() => {
   exportState.add(mapSearchResultAsExport({ conceptPath: 'age', name: 'Age' } as SearchResult));
   mocks.submitQuery.mockResolvedValue({ picsureResultId: 'id' });
   mocks.getQueryStatus.mockResolvedValue({ status: 'AVAILABLE' });
+  mocks.createDatasetName.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   cleanup();
+  mocks.canSample = false;
+  mocks.features.analyzeApi = true;
+  mocks.features.explorer.allowDownload = true;
+  mocks.explorePage.analysisSteps.workspace = 'Create a workspace.';
   exportState.clear();
   exportState.resetStepper();
   vi.clearAllMocks();
@@ -111,7 +126,7 @@ it('saves the named dataset once and opens Start Analysis', async () => {
   await fireEvent.click(next());
   await fireEvent.click(next());
 
-  await screen.findByText('Start Analysis:');
+  await screen.findByText('Start Analysis: Follow these three steps to start your analysis.');
   expect(mocks.submitQuery).toHaveBeenCalledTimes(1);
   expect(mocks.createDatasetName).toHaveBeenCalledTimes(1);
   expect(mocks.createDatasetName).toHaveBeenCalledWith('id', 'mine');
@@ -150,7 +165,75 @@ it('stays on Data Format with the error when the save fails', async () => {
 
   expect(await screen.findByText('Name can only contain letters')).toBeTruthy();
   expect(screen.getByText('Choose a Data Format:')).toBeTruthy();
-  expect(screen.queryByText('Start Analysis:')).toBeNull();
+  expect(screen.queryByText(/^Start Analysis:/)).toBeNull();
   expect(next()).toBeEnabled();
   expect(mocks.getQueryStatus).not.toHaveBeenCalled();
+});
+
+async function openStartAnalysis({ sample = false } = {}) {
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  if (sample) exportState.setSample(true);
+  await fireEvent.click(next());
+  await screen.findByText(/^Start Analysis:/);
+  await screen.findByRole('button', { name: 'Download as CSV' });
+}
+
+const heading = () => document.querySelector('header.step-header')?.textContent;
+const stats = () =>
+  document.getElementById('export-summary-stats')?.textContent?.replace(/\s+/g, ' ').trim();
+const cell = (testId: string) =>
+  screen.getByTestId(testId).textContent?.replace(/\s+/g, ' ').trim();
+
+it('heads Start Analysis with the step count, then the summary and dataset table', async () => {
+  await openStartAnalysis();
+
+  expect(heading()).toBe('Start Analysis: Follow these three steps to start your analysis.');
+  expect(screen.getByTestId('export-dataset-summary')).toBeTruthy();
+  expect(cell('export-dataset-name')).toBe('mine');
+  expect(cell('export-dataset-id')).toBe('id');
+  expect(screen.getByRole('button', { name: 'Copy Dataset ID' })).toBeTruthy();
+  expect(cell('export-dataset-data')).toBe('Data Frame or CSV · Full Dataset (10 participants)');
+  expect(stats()).toBe('10 participants · 1 variable selected · 10 data points');
+});
+
+it('counts only the steps that show', async () => {
+  mocks.explorePage.analysisSteps.workspace = '';
+  await openStartAnalysis();
+  expect(heading()).toBe('Start Analysis: Follow these two steps to start your analysis.');
+});
+
+it('counts the one remaining step without the analysis API', async () => {
+  mocks.features.analyzeApi = false;
+  await openStartAnalysis();
+  expect(heading()).toBe('Start Analysis: Follow this step to start your analysis.');
+});
+
+it('quotes the sample size for a sample export', async () => {
+  mocks.canSample = true;
+  await openStartAnalysis({ sample: true });
+
+  expect(cell('export-dataset-data')).toBe('Data Frame or CSV · Sample Dataset (4 participants)');
+  expect(stats()).toBe('4 participants · 1 variable selected · 4 data points');
+});
+
+it('puts Download at the bottom, once, after the steps', async () => {
+  await openStartAnalysis();
+
+  const downloads = screen.getAllByRole('button', { name: 'Download as CSV' });
+  expect(downloads).toHaveLength(1);
+  const steps = screen.getAllByTestId('analysis-step');
+  expect(
+    steps.at(-1)!.compareDocumentPosition(downloads[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('shows no Download when downloads are off', async () => {
+  mocks.features.explorer.allowDownload = false;
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.click(next());
+  await screen.findAllByTestId('analysis-step');
+
+  expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
 });

@@ -72,12 +72,14 @@ export type Branding = {
     totalPatientsText: string;
     queryErrorText: string;
     filterErrorText: string;
-    analysisExportText: string;
     confirmDownloadTitle: string;
     confirmDownloadMessage: string;
     codeBlocks: CodeBlockConfig;
+    /** Start Analysis step text; `workspace` may hold links and is rendered as sanitized HTML. */
+    analysisSteps: {
+      workspace: string;
+    };
     goTo: {
-      instructions: string;
       links: Array<Link>;
     };
     pfbExportUrls?: Link[];
@@ -172,7 +174,6 @@ export function mapBranding(hostname: string, apiBranding: ConfigObject[] = []):
         totalPatientsText: '',
         queryErrorText: '',
         filterErrorText: '',
-        analysisExportText: '',
         confirmDownloadTitle: '',
         confirmDownloadMessage: '',
         codeBlocks: {
@@ -184,8 +185,10 @@ export function mapBranding(hostname: string, apiBranding: ConfigObject[] = []):
           RAPIOpen: '',
           CurlAPI: '',
         },
+        analysisSteps: {
+          workspace: '',
+        },
         goTo: {
-          instructions: '',
           links: [],
         },
         resultInfo: {
