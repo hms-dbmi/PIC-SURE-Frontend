@@ -7,11 +7,12 @@ import {
   facetResultPath,
   conceptTreePath,
   conceptsDetailPath,
+  mockConsents,
   mockToken,
   picsureUser,
   userTypes,
 } from '../../support/mock-data';
-import { expectUniqueIds, userIsLoggedIn } from '../utils';
+import { expectUniqueIds, reloadStateWithoutAccess, userIsLoggedIn } from '../utils';
 
 const datasetPath = '*/**/picsure/operations/dataset/named';
 
@@ -490,6 +491,100 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('toast-root')).toBeVisible();
     await expect(page.getByTestId('toast-root')).toHaveAttribute('data-type', 'success');
     await expect(page).toHaveURL(new RegExp('/explorer'));
+  });
+  test.describe('restoring a filter the user lacks consent for', () => {
+    const { GENDER, HEIGHT, SEX } = datasetDetails.paths;
+    const datasetUrl = new RegExp(`/dataset/${mockData[0].uuid}$`);
+    const activeFilter = {
+      uuid: 'active-filter',
+      id: SEX,
+      filterType: 'Categorical',
+      displayType: 'restrict',
+      variableName: 'SEX',
+      allowFiltering: true,
+      dataset: 'phs001',
+      categoryValues: ['MALE'],
+    };
+
+    async function confirmRestore(page: Page) {
+      await page.getByTestId('dataset-restore-filters-trigger').click();
+      await page
+        .getByTestId('dataset-restore-filters')
+        .getByRole('button', { name: 'Restore Filters' })
+        .click();
+    }
+
+    test.beforeEach(async ({ page }) => {
+      // The saved query's filter now belongs to a study the user has no consent for
+      await mockDictionaryAPI(page, `${conceptsDetailPath}/*`, {
+        ...datasetDetails.concepts,
+        [GENDER]: { ...datasetDetails.concepts[GENDER], dataset: 'denied-study' },
+      });
+      await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+      await page.addInitScript((filter) => {
+        sessionStorage.setItem(
+          'filterTree',
+          JSON.stringify({ uuid: 'root', operator: 'AND', children: [filter] }),
+        );
+      }, activeFilter);
+    });
+
+    test('asks first, and cancelling keeps the active query', async ({ page }) => {
+      await page.goto(`/dataset/${mockData[0].uuid}`);
+      await userIsLoggedIn(page);
+
+      await confirmRestore(page);
+
+      const prompt = page.getByTestId('dataset-restore-unconsented');
+      await expect(prompt).toContainText('You are not authorized to access the data');
+      await expect(prompt.getByRole('listitem')).toHaveCount(1);
+      await prompt.getByRole('button', { name: 'Cancel' }).click();
+
+      await expect(prompt).toBeHidden();
+      await expect(page).toHaveURL(datasetUrl);
+      await expect(page.getByTestId('toast-root')).toHaveCount(0);
+      const stored = await page.evaluate(() => sessionStorage.getItem('filterTree'));
+      expect(JSON.parse(stored!).children).toEqual([expect.objectContaining(activeFilter)]);
+    });
+
+    test('restores the rest when the user goes on without it', async ({ page }) => {
+      await page.goto(`/dataset/${mockData[0].uuid}`);
+      await userIsLoggedIn(page);
+
+      await confirmRestore(page);
+      await page
+        .getByTestId('dataset-restore-unconsented')
+        .getByRole('button', { name: 'Restore Without Them' })
+        .click();
+
+      await expect(page).toHaveURL(/\/explorer$/);
+      await expect(page.getByTestId('toast-root')).toHaveAttribute('data-type', 'success');
+      await expect(page.getByTestId(`results-export-item-${HEIGHT}`)).toBeVisible();
+      await expect(page.getByTestId(`results-filter-item-${GENDER}`)).toHaveCount(0);
+      await expect(page.getByTestId(`results-filter-item-${SEX}`)).toHaveCount(0);
+      await expect(page.getByTestId('explorer-filter-warning')).toBeHidden();
+    });
+
+    test('waits for consents that are still loading', async ({ page }) => {
+      await reloadStateWithoutAccess(page);
+      let sendConsents!: () => void;
+      const consentsHeld = new Promise<void>((resolve) => (sendConsents = resolve));
+      await page.route('*/**/psama/user/me/consents', async (route) => {
+        await consentsHeld;
+        await route.fulfill({ json: { consents: mockConsents } });
+      });
+      await page.goto(`/dataset/${mockData[0].uuid}`);
+      await userIsLoggedIn(page);
+
+      await confirmRestore(page);
+      await expect(page.getByTestId('dataset-restore-filters-trigger')).toBeDisabled();
+      await expect(page).toHaveURL(datasetUrl);
+
+      sendConsents();
+
+      await expect(page.getByTestId('dataset-restore-unconsented')).toBeVisible();
+      await expect(page).toHaveURL(datasetUrl);
+    });
   });
   test('Restore Filters adds filters to Result Panel', async ({ page }) => {
     // Given
