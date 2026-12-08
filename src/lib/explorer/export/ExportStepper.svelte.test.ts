@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 const mocks = vi.hoisted(() => ({
   submitQuery: vi.fn(),
+  goto: vi.fn(),
   getQueryStatus: vi.fn(),
   createDatasetName: vi.fn(),
   log: vi.fn(),
@@ -18,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('#lib/explorer/export/ReviewStep.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/explorer/export/AnalysisPlatformLinks.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/auth/components/UserToken.svelte', () => ({ default: () => {} }));
@@ -53,6 +54,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 import ExportStepper from './ExportStepper.svelte';
 import { exportState, mapSearchResultAsExport } from './export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
+import { createQuery } from '#lib/query/query.ts';
 
 beforeEach(() => {
   exportState.add(mapSearchResultAsExport({ conceptPath: 'age', name: 'Age' } as SearchResult));
@@ -67,6 +69,7 @@ afterEach(() => {
   mocks.features.analyzeApi = true;
   mocks.features.explorer.allowDownload = true;
   mocks.features.explorer.enablePfbExport = false;
+  mocks.features.explorer.showTreeStep = false;
   mocks.explorePage.analysisSteps.workspace = 'Create a workspace.';
   exportState.clear();
   exportState.resetStepper();
@@ -266,4 +269,57 @@ it('counts only the PFB steps that show', async () => {
   mocks.explorePage.analysisSteps.workspace = '';
   await openPfbStartAnalysis();
   expect(heading()).toBe('Start Analysis: Follow this step to start your analysis.');
+});
+
+describe('exporting a saved dataset again', () => {
+  const saved = (fields: { participants?: number } = { participants: 10 }) => ({
+    uuid: 'ds-uuid',
+    name: 'saved cohort',
+    query: createQuery({ select: ['\\height\\'] }),
+    participants: fields.participants,
+  });
+
+  it('opens at Data Format with the saved name, without Select Variables', async () => {
+    mocks.features.explorer.showTreeStep = true;
+    render(ExportStepper, { saved: saved() });
+
+    expect(await screen.findByText('Choose a Data Format:')).toBeTruthy();
+    const steps = within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+    expect(steps.map((step) => step.textContent?.trim())).toEqual([
+      'Cohort Details',
+      'Data Format',
+      'Start Analysis',
+    ]);
+    expect(exportState.datasetName).toBe('saved cohort');
+    expect(next()).toBeEnabled();
+  });
+
+  it('submits the stored query without naming a dataset, then returns to it on Done', async () => {
+    render(ExportStepper, { saved: saved() });
+    await screen.findByText('Choose a Data Format:');
+
+    await fireEvent.click(next());
+    await screen.findByRole('button', { name: 'Download as CSV' });
+
+    expect(mocks.submitQuery).toHaveBeenCalledExactlyOnceWith({
+      query: expect.objectContaining({ select: ['\\height\\'], expectedResultType: 'DATAFRAME' }),
+    });
+    expect(mocks.createDatasetName).not.toHaveBeenCalled();
+    expect(cell('export-dataset-name')).toBe('saved cohort');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/dataset/ds-uuid');
+    expect(exportState.savedDataset).toBeUndefined();
+  });
+
+  it("goes Back to the dataset when its participants can't be counted", async () => {
+    render(ExportStepper, { saved: saved({}) });
+
+    const warning = await screen.findByTestId('export-format-error');
+    expect(warning.textContent).toContain("We couldn't count the participants in your cohort");
+    expect(next()).toBeDisabled();
+
+    await fireEvent.click(within(warning).getByRole('button', { name: 'Back' }));
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/dataset/ds-uuid');
+  });
 });

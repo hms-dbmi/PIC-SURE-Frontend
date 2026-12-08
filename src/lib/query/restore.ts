@@ -201,10 +201,11 @@ export function genomicClausesToFilter(gfs: GenomicClause[]): Filter {
 
 // ----------------------------- Unified loader ----------------------------- //
 
-function getExports(
+/** The query's selected variables, each a default entry when its lookup fails. */
+export function getExports(
   lookup: ConceptLookup,
-  query: Query,
-  errors: string[],
+  query: Pick<Query, 'select'>,
+  errors: string[] = [],
 ): Promise<SearchResult[]> {
   return Promise.all(
     query.select.map(async (conceptPath) => {

@@ -10,7 +10,9 @@ import type {
 import type { Pageable } from '#lib/api/picsure/pageable.types.ts';
 import { ACCESS_UNAVAILABLE_MESSAGE, showAccessUnavailable } from '#lib/auth/accessUnavailable.ts';
 import { session } from '#lib/auth/session.svelte.ts';
+import { config } from '#lib/config/config.svelte.ts';
 import { exploreMode } from '#lib/explorer/mode.ts';
+import type { ConceptLookup } from '#lib/query/restore.ts';
 import { log, createLog } from '#lib/telemetry/logger.ts';
 
 const dictonaryCacheMap = new Map<string, SearchResult>();
@@ -144,3 +146,12 @@ export async function getInitialTree(depth: number = 1): Promise<SearchResult[]>
   }
   return dictionary.getRootConceptTrees(depth);
 }
+
+/** The dictionary lookups that read a saved dataset's query back into filters and variables. */
+export const conceptLookup: ConceptLookup = {
+  getConceptDetails,
+  getConceptTree: (dataset, conceptPath) => getConceptTree(dataset, ENSURE_MAX_DEPTH, conceptPath),
+  get bypassConceptLookup() {
+    return config.settings.dataset.bypassConceptLookup;
+  },
+};

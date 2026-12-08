@@ -41,6 +41,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 
 import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
+import { createQuery } from '#lib/query/query.ts';
 
 const smallCohort =
   /^Your cohort has 64 participants, so a sample would be your whole cohort\. You will receive the same data either way\.$/;
@@ -171,5 +172,68 @@ describe('DataFormatStep', () => {
         'An error occurred while getting the dataset ID. Please try again later.',
       ),
     ).toBeTruthy();
+  });
+
+  it('locks the name of a saved dataset and says the export joins it', () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Obese adults, diabetic markers',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: 64,
+    });
+    render(DataFormatStep);
+
+    const name = screen.getByLabelText('Name your dataset');
+    expect(name).toHaveValue('Obese adults, diabetic markers');
+    expect(name).toHaveAttribute('readonly');
+    expect(name).toHaveAccessibleDescription('This export is added to your saved dataset.');
+    expect(
+      screen.queryByText('You will find it under this name on the Manage Datasets page.'),
+    ).toBeNull();
+  });
+
+  it('warns when a saved dataset could not be counted', () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: undefined,
+    });
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('export-format-error')).toHaveTextContent(
+      "We couldn't count the participants in your cohort",
+    );
+  });
+
+  it("doesn't call a cohort it couldn't count small when sampling it", async () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: undefined,
+    });
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    await waitFor(() => expect(exportState.sample).toBe(true));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says a sample of a small saved dataset is the whole dataset', async () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: 64,
+    });
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      smallCohort,
+    );
   });
 });
