@@ -22,9 +22,16 @@
   const datasetUuid = page.url.searchParams.get('dataset');
   let savedExport: ReturnType<typeof loadSaved> | undefined = $state();
 
+  class NotExportable extends Error {}
+
   async function loadSaved(uuid: string) {
     const dataset = await getDataset(encodeURIComponent(uuid));
-    if (!canExportAgain(dataset)) throw new Error('This dataset cannot be exported again.');
+    if (dataset.archived) {
+      throw new NotExportable(
+        'This dataset is deleted. Restore it from Manage Datasets to export it again.',
+      );
+    }
+    if (!canExportAgain(dataset)) throw new NotExportable('This dataset cannot be exported again.');
     return loadSavedExport(dataset);
   }
 
@@ -104,9 +111,13 @@
         <Loading />
       {/if}
     {:catch error}
-      <ErrorAlert title="API Error">
-        {userMessage(error, `An error occurred while retrieving dataset ${datasetUuid}.`)}
-      </ErrorAlert>
+      {#if error instanceof NotExportable}
+        <ErrorAlert color="warning" title="Export unavailable">{error.message}</ErrorAlert>
+      {:else}
+        <ErrorAlert title="API Error">
+          {userMessage(error, `An error occurred while retrieving dataset ${datasetUuid}.`)}
+        </ErrorAlert>
+      {/if}
     {/await}
   {:else if exportState.variables.length > 0 || filterState.all.length > 0}
     <section class="flex justify-center items-center w-full h-full mt-8">

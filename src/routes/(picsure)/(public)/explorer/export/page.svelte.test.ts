@@ -152,13 +152,18 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
 });
 
 it.each([
-  ['a V2 dataset', { sourceVersion: QueryVersion.V2 }],
-  ['a deleted dataset', { archived: true }],
-])('shows an error, not the stepper, for %s, which cannot be exported again', async (_, fields) => {
+  ['a V2 dataset', { sourceVersion: QueryVersion.V2 }, 'This dataset cannot be exported again.'],
+  [
+    'a deleted dataset',
+    { archived: true },
+    'This dataset is deleted. Restore it from Manage Datasets to export it again.',
+  ],
+])('says why %s cannot be exported again, instead of the stepper', async (_, fields, reason) => {
   mocks.getDataset.mockResolvedValue(dataset(fields));
   render(Page);
 
-  expect(await screen.findByText('API Error')).toBeInTheDocument();
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+  expect(screen.getByText('Export unavailable')).toBeInTheDocument();
   expect(mocks.loadSavedExport).not.toHaveBeenCalled();
   expect(mocks.stepper).not.toHaveBeenCalled();
 });
