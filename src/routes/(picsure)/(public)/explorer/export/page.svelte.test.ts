@@ -91,6 +91,24 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
   expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/dataset/a%2Fb');
 });
 
+it('loads the dataset once the session signs in, as after a sign-in in another tab', async () => {
+  session.setToken('');
+  try {
+    mocks.getDataset.mockResolvedValue(dataset());
+    mocks.loadSavedExport.mockResolvedValue({ saved: {}, rows: [] });
+    render(Page);
+    expect(screen.getByText(/You are not logged in/)).toBeInTheDocument();
+    expect(mocks.getDataset).not.toHaveBeenCalled();
+
+    session.setToken('a-token');
+
+    await vi.waitFor(() => expect(mocks.stepper).toHaveBeenCalledOnce());
+    expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('ds-uuid');
+  } finally {
+    session.setToken('a-token');
+  }
+});
+
 it('shows an error, not the stepper, for a dataset that cannot be exported again', async () => {
   mocks.getDataset.mockResolvedValue(dataset({ sourceVersion: QueryVersion.V2 }));
   render(Page);

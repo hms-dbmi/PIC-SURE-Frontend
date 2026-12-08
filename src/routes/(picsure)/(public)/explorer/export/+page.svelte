@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import Button from '#lib/ui/Button.svelte';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -26,8 +26,11 @@
     return loadSavedExport(dataset);
   }
 
-  onMount(() => {
-    if (datasetUuid && session.isLoggedIn) savedExport = loadSaved(datasetUuid);
+  // Waits for a sign-in, which can happen in another tab while this page shows the sign-in prompt.
+  $effect(() => {
+    if (datasetUuid && session.isLoggedIn && !savedExport) {
+      savedExport = untrack(() => loadSaved(datasetUuid));
+    }
   });
 
   const exportRows: ExportRowInterface[] = $derived(
