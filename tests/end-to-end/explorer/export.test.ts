@@ -1066,6 +1066,7 @@ test.describe('Export journeys', () => {
     // Given
     await goToDataFormat(page);
     await page.getByTestId('export-type-pfb').locator('..').click();
+    await expect(page.getByTestId('export-type-pfb')).toBeChecked();
     const submitted = await submitDataset(page);
     await expect(page.locator('header.step-header')).toHaveText(
       'Start Analysis: Follow these two steps to start your analysis.',
@@ -1085,15 +1086,15 @@ test.describe('Export journeys', () => {
     await expect(page).toHaveURL('/explorer');
   });
 
-  test('a submit answered 503, and a status not ready then 503, still reaches a ready export', async ({
+  test('a submit answered 503 twice, and a status not ready then 503, still reaches a ready export', async ({
     page,
   }) => {
-    // Given
+    // Given: two 503s, more than the stepper's one generic retry could get past
     await goToDataFormat(page);
     await mockDatasetSave(page);
     let submits = 0;
     await page.route(queryPath, (route: Route) =>
-      route.fulfill(submits++ === 0 ? unavailable : { json: newDatasetResponse }),
+      route.fulfill(submits++ < 2 ? unavailable : { json: newDatasetResponse }),
     );
     const statuses = [
       { json: newDatasetResponse },
@@ -1109,11 +1110,13 @@ test.describe('Export journeys', () => {
     await page.getByLabel('Name your dataset').fill('test-dataset');
     await page.getByTestId('ui-stepper-next').click();
 
-    // Then
-    await expect(page.getByRole('button', { name: 'Download as CSV' })).toBeEnabled();
+    // Then: the backoff waits about 1s and 2s between submits, and 0.5s and 1s between polls
+    await expect(page.getByRole('button', { name: 'Download as CSV' })).toBeEnabled({
+      timeout: 15_000,
+    });
     await expect(page.getByTestId('ui-stepper-complete')).toBeEnabled();
     await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
-    expect(submits).toBe(2);
+    expect(submits).toBe(3);
     expect(statusCalls).toBe(3);
   });
 
@@ -1128,9 +1131,17 @@ test.describe('Export journeys', () => {
       await goToDataFormat(page);
       await submitDataset(page);
       await expect(page.getByRole('button', { name: 'Download as CSV' })).toBeEnabled();
+      // The file is there only once the status has been asked again after the refusal
       let reads = 0;
+      let pollsAfterRefusal = 0;
+      await page.route(statusPath, (route: Route) => {
+        if (reads > 0) pollsAfterRefusal++;
+        return route.fulfill({ json: availableDatasetResponse });
+      });
       await page.route(resultPath, (route: Route) =>
-        route.fulfill(reads++ === 0 ? response : { body: 'csv,data' }),
+        route.fulfill(
+          reads++ === 0 ? response : pollsAfterRefusal > 0 ? { body: 'csv,data' } : notReady,
+        ),
       );
 
       // When
@@ -1142,6 +1153,7 @@ test.describe('Export journeys', () => {
       // Then
       expect(download.suggestedFilename()).toBe('pic-sure-data.csv');
       expect(reads).toBe(2);
+      expect(pollsAfterRefusal).toBe(1);
       await expect(page.getByTestId('toast-root')).toHaveCount(0);
     });
   }
@@ -1151,9 +1163,8 @@ test.describe('Export journeys', () => {
   }) => {
     // Given: the status reports a re-run for a consent change, after one on 15 January 2026
     await goToDataFormat(page);
-    await mockApiSuccess(page, `*/**/picsure/operations/dataset/named`, newDatasetResponse);
-    await mockApiSuccess(page, '*/**/psama/user/me?hasToken', picsureUser);
     await mockApiSuccess(page, queryPath, newDatasetResponse);
+    await mockDatasetSave(page);
     await mockApiSuccessByMethod(page, statusPath, 'GET', {
       ...availableDatasetResponse,
       lastRunTrigger: 'CONSENT_CHANGE',

@@ -353,7 +353,7 @@ test.describe('dataset', () => {
     await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`));
   });
 });
-test.describe('Manage Datasets search, sort and access warnings', () => {
+test.describe('Manage Datasets search and sort', () => {
   /** Active datasets saved on different days, which the page lists newest first. */
   const saved = (uuid: string, name: string, queryId: string, day: number) => ({
     ...mockData[0],
