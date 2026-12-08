@@ -1,4 +1,3 @@
-import { isAbortError } from '#lib/api/errors.ts';
 import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
 import type { LastRun } from '#lib/api/picsure/lastRun.ts';
 import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
@@ -288,7 +287,7 @@ class ExportState {
 
   /**
    * Checks the dataset name, submits the export with the chosen result type and amount, retrying
-   * once unless the session it started under ended, then saves it under that name. A saved dataset keeps its name and stored columns: its
+   * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
    * stored query is submitted and nothing is saved.
    * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
    * meanwhile.
@@ -331,9 +330,8 @@ class ExportState {
       let id: string;
       try {
         id = await submit();
-      } catch (error) {
+      } catch {
         if (!current()) return false;
-        if (isAbortError(error)) throw error;
         this.#saving = 'retrying';
         id = await submit();
       }
@@ -401,6 +399,4 @@ class ExportState {
 
 export const exportState = new ExportState();
 session.onQueryDiscard(() => () => exportState.clear());
-session.onEnd(() => {
-  if (exportState.savedDataset) exportState.resetStepper();
-});
+session.onEnd(() => exportState.resetStepper());

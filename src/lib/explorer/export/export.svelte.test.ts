@@ -104,6 +104,8 @@ import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { createQuery, toQueryJson } from '#lib/query/query.ts';
 
+const endSession = () => mocks.endListeners.forEach((listener) => listener());
+
 const variable = (conceptPath: string, studyId?: string) => ({
   ...mapSearchResultAsExport({ conceptPath, name: conceptPath } as SearchResult),
   studyId,
@@ -319,14 +321,17 @@ describe('saving the dataset', () => {
     });
   });
 
-  it('does not submit again when the end of the session aborted the submit', async () => {
-    const aborted = new DOMException('The operation was aborted.', 'AbortError');
-    mocks.submitQuery.mockRejectedValueOnce(aborted);
+  it('drops a save the end of the session cut short, without submitting again', async () => {
+    let abort: (error: unknown) => void = () => {};
+    mocks.submitQuery.mockReturnValueOnce(new Promise((_, reject) => (abort = reject)));
+    const save = exportState.saveDataset();
 
-    expect(await exportState.saveDataset()).toBe(false);
+    endSession();
+    abort(new DOMException('The operation was aborted.', 'AbortError'));
 
+    expect(await save).toBe(false);
     expect(mocks.submitQuery).toHaveBeenCalledOnce();
-    expect(exportState.saveFailure).toEqual({ stage: 'submit', error: aborted });
+    expect(exportState.saveFailure).toBeUndefined();
     expect(exportState.saving).toBeUndefined();
   });
 
@@ -422,7 +427,7 @@ describe('exporting a saved dataset', () => {
   it('is dropped, with its stored query, when the session ends', () => {
     exportState.openSavedDataset(savedDataset());
 
-    mocks.endListeners.forEach((listener) => listener());
+    endSession();
 
     expect(exportState.savedDataset).toBeUndefined();
     expect(exportState.datasetName).toBeUndefined();
@@ -486,6 +491,19 @@ describe('waiting for the export', () => {
 
     exportState.setDatasetId('next');
     expect(exportState.lastRun).toBeUndefined();
+  });
+
+  it('stops polling once the session ends', async () => {
+    mocks.getQueryStatus.mockImplementation(async () => {
+      endSession();
+      return { status: 'RUNNING' };
+    });
+
+    await exportState.waitForExport();
+
+    expect(mocks.getQueryStatus).toHaveBeenCalledOnce();
+    expect(exportState.datasetId).toBeUndefined();
+    expect(exportState.downloadLocked).toBe(true);
   });
 
   it('stops at a failed export and keeps the download locked', async () => {

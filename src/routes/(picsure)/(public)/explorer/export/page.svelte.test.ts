@@ -35,11 +35,15 @@ vi.mock('#lib/explorer/export/ExportStepper.svelte', () => ({
 
 import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
+import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
+import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
 import { createQuery } from '#lib/query/query.ts';
 
 session.setToken('a-token');
+
+const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
 
 function dataset(fields: Partial<DataSet> = {}): DataSet {
   return {
@@ -152,7 +156,6 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
 });
 
 it('loads the dataset again for another user who signs in over the first', async () => {
-  const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
   session.setToken(jwt('first'));
   mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
   mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
@@ -175,6 +178,24 @@ it('loads the dataset again for another user who signs in over the first', async
     expect(mocks.getDataset).toHaveBeenCalledTimes(2);
   } finally {
     cleanup();
+    session.setToken('a-token');
+  }
+});
+
+it('restarts an Explore export for another user who signs in over the first', async () => {
+  mocks.url = new URL('http://localhost/explorer/export');
+  exportState.add(mapSearchResultAsExport({ conceptPath: '\\age\\' } as SearchResult));
+  session.setToken(jwt('first'));
+  try {
+    render(Page);
+    expect(mocks.stepper).toHaveBeenCalledOnce();
+
+    session.setToken(jwt('second'));
+
+    await vi.waitFor(() => expect(mocks.stepper).toHaveBeenCalledTimes(2));
+  } finally {
+    cleanup();
+    exportState.clear();
     session.setToken('a-token');
   }
 });

@@ -115,10 +115,7 @@ function isErrorType(e: unknown, status: number, errorType: string): boolean {
 const isUnavailable = (e: unknown) => isErrorType(e, 503, 'service_unavailable');
 const isNotReady = (e: unknown) => isErrorType(e, 409, 'result_not_ready');
 
-/**
- * Retries a call the backend answered 503 `service_unavailable`, a few times with backoff, until
- * `signal` aborts.
- */
+/** Retries a call the backend answered 503 `service_unavailable`, a few times with backoff. */
 function retryUnavailable<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
   return withBackoff(
     () => {
@@ -134,7 +131,7 @@ function retryUnavailable<T>(signal: AbortSignal, call: () => Promise<T>): Promi
 
 class ResultNotReadyError extends Error {}
 
-/** Polls the status, as the export wizard does, until the query's result is ready or `signal` aborts. */
+/** Polls the status, as the export wizard does, until the query's result is ready. */
 function waitUntilReady(queryId: string, signal: AbortSignal): Promise<void> {
   return withBackoff(
     async () => {
