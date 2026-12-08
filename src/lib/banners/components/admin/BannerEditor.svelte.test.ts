@@ -275,7 +275,7 @@ describe('BannerEditor', () => {
         timeZone: 'America/New_York',
       });
       const oncancel = vi.fn();
-      render(BannerEditor, { props: { banner: saved, oncancel } });
+      render(BannerEditor, { props: { view: { kind: 'edit', banner: saved }, oncancel } });
 
       const start = screen.getByLabelText('Start');
       await fireEvent.input(start, { target: { value: localStart } });
@@ -304,7 +304,7 @@ describe('BannerEditor', () => {
     };
     vi.mocked(updatePublishedBanner).mockResolvedValue(corrected);
     const onsuccess = vi.fn();
-    render(BannerEditor, { props: { banner: published, onsuccess } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: published }, onsuccess } });
     expect(
       screen.getByText(
         'Correct the published announcement. Saved changes take effect immediately.',
@@ -356,7 +356,7 @@ describe('BannerEditor', () => {
     };
     vi.mocked(updatePublishedBanner).mockResolvedValue(scheduled);
     const onsuccess = vi.fn();
-    render(BannerEditor, { props: { banner: published, onsuccess } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: published }, onsuccess } });
 
     await fireEvent.input(screen.getByLabelText('Start'), {
       target: { value: '2026-08-28T09:15' },
@@ -384,7 +384,7 @@ describe('BannerEditor', () => {
       ...exactPublished,
       htmlContent: '<p>Corrected content</p>',
     });
-    render(BannerEditor, { props: { banner: exactPublished } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: exactPublished } } });
     const editor = await screen.findByRole('textbox', { name: 'Banner content' });
     editor.innerHTML = '<p>Corrected content</p>';
     await fireEvent.input(editor);
@@ -413,7 +413,7 @@ describe('BannerEditor', () => {
     };
     vi.mocked(updatePublishedBanner).mockResolvedValue(permanent);
     const oncancel = vi.fn();
-    render(BannerEditor, { props: { banner: ending, oncancel } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: ending }, oncancel } });
 
     expect(screen.getByLabelText('End')).toHaveValue('2026-08-27T10:00');
     await fireEvent.input(screen.getByLabelText('End'), { target: { value: '' } });
@@ -448,7 +448,7 @@ describe('BannerEditor', () => {
       ...expired,
       htmlContent: '<p>Corrected expired content</p>',
     });
-    render(BannerEditor, { props: { banner: expired } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: expired } } });
 
     expect(screen.getByText('Expired banner schedules cannot be changed.')).toBeInTheDocument();
     expect(screen.getByLabelText('Start')).toBeDisabled();
@@ -491,7 +491,7 @@ describe('BannerEditor', () => {
     vi.mocked(restoreBanner).mockResolvedValue(restored);
     const onsuccess = vi.fn();
 
-    render(BannerEditor, { props: { banner: expired, mode: 'restore', onsuccess } });
+    render(BannerEditor, { props: { view: { kind: 'restore', banner: expired }, onsuccess } });
 
     expect(screen.getByRole('heading', { name: 'Restore banner' })).toBeInTheDocument();
     expect(screen.getByText(/new occurrence/i)).toBeInTheDocument();
@@ -542,7 +542,7 @@ describe('BannerEditor', () => {
     };
     vi.mocked(restoreBanner).mockResolvedValue(scheduled);
     const onsuccess = vi.fn();
-    render(BannerEditor, { props: { banner: disabled, mode: 'restore', onsuccess } });
+    render(BannerEditor, { props: { view: { kind: 'restore', banner: disabled }, onsuccess } });
 
     await fireEvent.input(screen.getByLabelText('Start'), {
       target: { value: '2026-08-28T09:15' },
@@ -569,7 +569,7 @@ describe('BannerEditor', () => {
     });
     vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-08-28T12:00:00Z').getTime());
     vi.mocked(restoreBanner).mockRejectedValue(new Error('offline'));
-    render(BannerEditor, { props: { banner: disabled, mode: 'restore' } });
+    render(BannerEditor, { props: { view: { kind: 'restore', banner: disabled } } });
     await fireEvent.input(screen.getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Scheduled copied changes' },
     });
@@ -597,7 +597,7 @@ describe('BannerEditor', () => {
       timeZone: 'America/New_York',
     });
     vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-08-28T12:00:00Z').getTime());
-    render(BannerEditor, { props: { banner: disabled, mode: 'restore' } });
+    render(BannerEditor, { props: { view: { kind: 'restore', banner: disabled } } });
 
     await fireEvent.input(screen.getByLabelText('Start'), {
       target: { value: '2026-08-28T08:00' },
@@ -619,7 +619,7 @@ describe('BannerEditor', () => {
       numberingSystem: 'latn',
       timeZone: 'America/New_York',
     });
-    render(BannerEditor, { props: { banner: disabled, mode: 'restore' } });
+    render(BannerEditor, { props: { view: { kind: 'restore', banner: disabled } } });
     await fireEvent.input(screen.getByLabelText('Start'), {
       target: { value: '2026-08-28T12:01' },
     });
@@ -704,7 +704,9 @@ describe('BannerEditor', () => {
   it('lets a saved draft with an unchanged past end save content but not publish', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-09-01T12:00:00Z').getTime());
     vi.mocked(updateSavedBanner).mockResolvedValue({ ...saved, title: 'Corrected title' });
-    render(BannerEditor, { props: { banner: { ...saved, endAt: '2026-08-30T12:00:00Z' } } });
+    render(BannerEditor, {
+      props: { view: { kind: 'edit', banner: { ...saved, endAt: '2026-08-30T12:00:00Z' } } },
+    });
 
     expect(
       screen.getByText('End must be in the future — this banner would expire immediately.'),
@@ -728,7 +730,9 @@ describe('BannerEditor', () => {
     const now = vi.spyOn(Date, 'now');
     now.mockReturnValue(new Date('2026-09-10T11:55:00Z').getTime());
     vi.mocked(updatePublishedBanner).mockResolvedValue(published);
-    render(BannerEditor, { props: { banner: { ...published, endAt: '2026-09-10T12:00:00Z' } } });
+    render(BannerEditor, {
+      props: { view: { kind: 'edit', banner: { ...published, endAt: '2026-09-10T12:00:00Z' } } },
+    });
     await fireEvent.input(screen.getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Corrected title' },
     });
@@ -764,7 +768,9 @@ describe('BannerEditor', () => {
   it.each(audienceCases)(
     'reopens a saved %s banner on its stored audience',
     async (label, audience) => {
-      render(BannerEditor, { props: { banner: { ...published, audience } } });
+      render(BannerEditor, {
+        props: { view: { kind: 'edit', banner: { ...published, audience } } },
+      });
 
       expect(screen.getByRole('radio', { name: label })).toBeChecked();
     },
@@ -774,7 +780,7 @@ describe('BannerEditor', () => {
     const retargeted = { ...published, audience: 'SIGNED_IN' as const };
     vi.mocked(updatePublishedBanner).mockResolvedValue(retargeted);
     const onsuccess = vi.fn();
-    render(BannerEditor, { props: { banner: published, onsuccess } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: published }, onsuccess } });
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
     await fireEvent.click(screen.getByRole('radio', { name: 'Signed-in users' }));
@@ -838,7 +844,7 @@ describe('BannerEditor', () => {
   it('validates unsupported parameter syntax and keeps the edit dirty', async () => {
     const unsaved = new UnsavedChanges();
     render(UnsavedChangesHost, {
-      props: { child: BannerEditor, props: { banner: published }, unsaved },
+      props: { child: BannerEditor, props: { view: { kind: 'edit', banner: published } }, unsaved },
     });
     await fireEvent.click(screen.getByRole('radio', { name: 'Specific pages' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Add page target' }));
@@ -901,7 +907,7 @@ describe('BannerEditor', () => {
     vi.mocked(updatePublishedBanner).mockResolvedValue(normalized);
     const unsaved = new UnsavedChanges();
     render(UnsavedChangesHost, {
-      props: { child: BannerEditor, props: { banner: targeted }, unsaved },
+      props: { child: BannerEditor, props: { view: { kind: 'edit', banner: targeted } }, unsaved },
     });
 
     await fireEvent.input(screen.getByRole('textbox', { name: 'Target 1 path' }), {
@@ -925,7 +931,7 @@ describe('BannerEditor', () => {
         { kind: 'SUBTREE' as const, path: '/admin' },
       ],
     };
-    render(BannerEditor, { props: { banner: targeted } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: targeted } } });
 
     expect(screen.getByRole('radio', { name: 'Specific pages' })).toBeChecked();
     expect(screen.getByRole('textbox', { name: 'Target 1 path' })).toHaveValue('/help');
@@ -945,12 +951,15 @@ describe('BannerEditor', () => {
   ])('keeps focus on a remaining path after removing target %i', async (number, path) => {
     render(BannerEditor, {
       props: {
-        banner: {
-          ...published,
-          pageTargets: ['/first', '/second', '/third'].map((path) => ({
-            kind: 'EXACT' as const,
-            path,
-          })),
+        view: {
+          kind: 'edit',
+          banner: {
+            ...published,
+            pageTargets: ['/first', '/second', '/third'].map((path) => ({
+              kind: 'EXACT' as const,
+              path,
+            })),
+          },
         },
       },
     });
@@ -966,7 +975,12 @@ describe('BannerEditor', () => {
 
   it('focuses Add page target after removing the final target', async () => {
     render(BannerEditor, {
-      props: { banner: { ...published, pageTargets: [{ kind: 'EXACT', path: '/help' }] } },
+      props: {
+        view: {
+          kind: 'edit',
+          banner: { ...published, pageTargets: [{ kind: 'EXACT', path: '/help' }] },
+        },
+      },
     });
     const remove = screen.getByRole('button', { name: 'Remove target 1' });
     remove.focus();
@@ -1096,7 +1110,7 @@ describe('BannerEditor', () => {
 
   it('keeps a failed published correction in the editor', async () => {
     vi.mocked(updatePublishedBanner).mockRejectedValue(new Error('private server detail'));
-    render(BannerEditor, { props: { banner: published } });
+    render(BannerEditor, { props: { view: { kind: 'edit', banner: published } } });
     const editor = await screen.findByRole('textbox', { name: 'Banner content' });
     editor.innerHTML = '<p>Keep this correction</p>';
     await fireEvent.input(editor);
@@ -1233,10 +1247,13 @@ describe('BannerEditor', () => {
 it('blocks equal schedule instants when editing changes the timestamp serialization', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-09-10T11:00:00Z').getTime());
   render(BannerEditor, {
-    banner: {
-      ...published,
-      startAt: '2026-09-10T12:00:00Z',
-      endAt: '2026-09-10T13:00:00Z',
+    view: {
+      kind: 'edit',
+      banner: {
+        ...published,
+        startAt: '2026-09-10T12:00:00Z',
+        endAt: '2026-09-10T13:00:00Z',
+      },
     },
   });
   const end = screen.getByLabelText('End') as HTMLInputElement;
