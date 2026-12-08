@@ -61,8 +61,6 @@ const mockLoadQuerySummaryData = vi.mocked(loadQuerySummaryData);
 // Minimal filterTree shape that satisfies CohortTree's property accesses
 function makeFilterTree() {
   return {
-    length: 0,
-    leafNodes: [],
     root: {
       filterType: 'FilterGroup',
       displayType: 'group',
@@ -160,6 +158,33 @@ describe('QuerySummary', () => {
     expect(screen.getByTitle('SEX, filter: Female')).toBeInTheDocument();
     expect(screen.getByTitle('AGE, filter: 40 to 65')).toBeInTheDocument();
     expect(screen.getByTestId('dataset-variable-chip')).toHaveTextContent('HEIGHT');
+  });
+
+  it('still lists the variables, with a warning, when the filters fail to load', async () => {
+    const filterTree = Promise.reject(new Error('No concept paths found'));
+    filterTree.catch(() => undefined);
+    mockLoadQuerySummaryData.mockReturnValue({
+      ...baseData,
+      filterTree,
+      exports: Promise.resolve([
+        {
+          conceptPath: '\\phs1\\demo\\SEX\\',
+          dataset: 'phs1',
+          name: 'SEX',
+          display: 'SEX',
+          studyAcronym: '',
+          description: '',
+          allowFiltering: true,
+          type: 'Categorical',
+        },
+      ]),
+    });
+    render(QuerySummary, baseProps);
+
+    expect(await screen.findByTestId('dataset-variable-chip')).toHaveTextContent('SEX');
+    expect(
+      within(screen.getByTestId('dataset-tree-container')).getByTestId('ui-error-alert'),
+    ).toHaveTextContent('The filters of this dataset could not be loaded.');
   });
 
   it('shows the restored toast only once the explorer is reached', async () => {

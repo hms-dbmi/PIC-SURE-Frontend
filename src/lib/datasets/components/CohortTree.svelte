@@ -12,7 +12,7 @@
   } from '#lib/datasets/cohortTree.ts';
 
   interface Props {
-    filterTree: LogicTree<FilterInterface>;
+    filterTree: LogicTree<FilterInterface> | undefined;
     genomicFilters: Filter[];
     exports: SearchResult[];
   }

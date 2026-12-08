@@ -197,7 +197,7 @@ describe('buildCohortTree', () => {
         kind: 'group',
         operator: 'OR',
         items: [
-          expect.objectContaining({ label: 'DIABETES' }),
+          expect.objectContaining({ label: 'questionnaire › DIABETES' }),
           expect.objectContaining({ label: 'GLUCOSE' }),
         ],
       },
@@ -205,19 +205,30 @@ describe('buildCohortTree', () => {
     expect(branch(root, 'phs1', 'demographics')?.items).toHaveLength(1);
   });
 
-  it('puts an OR group spanning studies at the top, and a whole-query OR in one group', async () => {
+  it('puts an OR group spanning studies at the top, with each filter labelled by its full path', async () => {
     const root = await tree(
-      group('OR', filter('\\phs1\\a\\X\\', { min: 1 }), filter('\\phs2\\b\\Y\\', { min: 2 })),
+      group('OR', filter('\\phs1\\a\\AGE\\', { min: 1 }), filter('\\phs2\\b\\AGE\\', { min: 2 })),
     );
 
     expect(root.items).toEqual([
-      expect.objectContaining({
+      {
         kind: 'group',
         operator: 'OR',
-        items: [expect.anything(), expect.anything()],
-      }),
+        items: [
+          expect.objectContaining({ label: 'phs1 › a › AGE' }),
+          expect.objectContaining({ label: 'phs2 › b › AGE' }),
+        ],
+      },
     ]);
     expect(root.branches).toEqual([]);
+  });
+
+  it('still lists the exported variables when the filters could not be loaded', () => {
+    const root = buildCohortTree(undefined, [], [searchResult('\\phs1\\a\\X\\')]);
+
+    expect(branch(root, 'phs1', 'a')?.items).toEqual([
+      expect.objectContaining({ kind: 'variable', label: 'X' }),
+    ]);
   });
 
   it('nests an AND group inside an OR group and merges groups with the same operator', async () => {

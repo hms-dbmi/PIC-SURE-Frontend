@@ -41,8 +41,6 @@ type PhenotypicFilter = Exclude<
   FilterGroupInterface | GenomicFilterInterface | SnpFilterInterface
 >;
 
-export const GENOMIC_BRANCH = 'Genomic';
-
 const ANY_VALUE: Condition = { short: 'any value', full: 'any value' };
 
 const same = (text: string): Condition => ({ short: text, full: text });
@@ -116,6 +114,7 @@ export function genomicChips(filter: Filter): TreeChip[] {
 }
 
 const segments = (path: string) => path.split('\\').filter(Boolean);
+const parentOf = (path: string) => segments(path).slice(0, -1);
 
 type Simplified =
   | { kind: 'leaf'; filter: PhenotypicFilter }
@@ -140,7 +139,7 @@ function leafPaths(node: Simplified): string[] {
 
 /** The deepest branch holding every path. */
 function commonParent(paths: string[]): string[] {
-  const parents = paths.map((path) => segments(path).slice(0, -1));
+  const parents = paths.map(parentOf);
   const [first = [], ...rest] = parents;
   let depth = 0;
   while (depth < first.length && rest.every((parent) => parent[depth] === first[depth])) depth++;
@@ -160,25 +159,29 @@ function branchAt(root: TreeBranch, labels: string[]): TreeBranch {
   return branch;
 }
 
-const chipLabel = (path: string) => segments(path).at(-1) ?? path;
+/** The path below the branch the chip sits in, so a group's filters keep their category. */
+function chipLabel(path: string, branchDepth: number): string {
+  const parts = segments(path);
+  return parts.slice(Math.min(branchDepth, parts.length - 1)).join(' › ') || path;
+}
 
-function filterChip(filter: PhenotypicFilter): TreeChip {
+function filterChip(filter: PhenotypicFilter, branchDepth: number): TreeChip {
   return {
     kind: 'filter',
-    label: chipLabel(filter.id),
+    label: chipLabel(filter.id, branchDepth),
     path: filter.id,
     condition: formatCondition(filter),
   };
 }
 
-function toItem(node: Simplified): TreeItem {
+function toItem(node: Simplified, branchDepth: number): TreeItem {
   return node.kind === 'leaf'
-    ? filterChip(node.filter)
-    : { kind: 'group', operator: node.operator, items: node.children.map(toItem) };
-}
-
-function placeChip(root: TreeBranch, chip: TreeChip) {
-  branchAt(root, segments(chip.path).slice(0, -1)).items.push(chip);
+    ? filterChip(node.filter, branchDepth)
+    : {
+        kind: 'group',
+        operator: node.operator,
+        items: node.children.map((child) => toItem(child, branchDepth)),
+      };
 }
 
 /**
@@ -188,12 +191,12 @@ function placeChip(root: TreeBranch, chip: TreeChip) {
  * filters carry no study, so they go under a "Genomic" branch at the end.
  */
 export function buildCohortTree(
-  filterTree: LogicTree<FilterInterface>,
+  filterTree: LogicTree<FilterInterface> | undefined,
   genomicFilters: Filter[],
   exports: SearchResult[],
 ): TreeBranch {
   const root: TreeBranch = { label: '', items: [], branches: [] };
-  const top = simplify(filterTree.root);
+  const top = filterTree && simplify(filterTree.root);
   const topNodes = !top
     ? []
     : top.kind === 'group' && top.operator === Operator.AND
@@ -201,8 +204,8 @@ export function buildCohortTree(
       : [top];
 
   for (const node of topNodes) {
-    if (node.kind === 'leaf') placeChip(root, filterChip(node.filter));
-    else branchAt(root, commonParent(leafPaths(node))).items.push(toItem(node));
+    const branch = node.kind === 'leaf' ? parentOf(node.filter.id) : commonParent(leafPaths(node));
+    branchAt(root, branch).items.push(toItem(node, branch.length));
   }
 
   const pathKey = (path: string) => segments(path).join('\\');
@@ -210,12 +213,17 @@ export function buildCohortTree(
   for (const { conceptPath } of exports) {
     if (placed.has(pathKey(conceptPath))) continue;
     placed.add(pathKey(conceptPath));
-    placeChip(root, { kind: 'variable', label: chipLabel(conceptPath), path: conceptPath });
+    const branch = parentOf(conceptPath);
+    branchAt(root, branch).items.push({
+      kind: 'variable',
+      label: chipLabel(conceptPath, branch.length),
+      path: conceptPath,
+    });
   }
 
   const genomicItems = genomicFilters.flatMap(genomicChips);
   if (genomicItems.length > 0) {
-    root.branches.push({ label: GENOMIC_BRANCH, items: genomicItems, branches: [] });
+    root.branches.push({ label: 'Genomic', items: genomicItems, branches: [] });
   }
   return root;
 }

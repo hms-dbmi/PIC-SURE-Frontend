@@ -195,5 +195,12 @@
     </div>
   {:then [filterTree, genomicFilters, exports]}
     <CohortTree {filterTree} {genomicFilters} {exports} />
+  {:catch}
+    <ErrorAlert title="API Error" color="warning">
+      The filters of this dataset could not be loaded.
+    </ErrorAlert>
+    {#await Promise.all( [queryData.genomicFilters, queryData.exports], ) then [genomicFilters, exports]}
+      <CohortTree filterTree={undefined} {genomicFilters} {exports} />
+    {/await}
   {/await}
 </section>
