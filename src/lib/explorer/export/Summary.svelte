@@ -5,10 +5,27 @@
 
   let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
 
-  const participantCount = $derived(participants ?? exportState.cohortTotal ?? 0);
-  const dataPointCount = $derived(dataPoints ?? exportState.dataPoints ?? 0);
+  const sizeCheck = $derived(exportState.sizeCheck);
+  const countFailed = $derived(
+    !exportState.savedDataset && resultCountsState.snapshot.summary.hasError,
+  );
+  const participantCount = $derived(
+    participants ??
+      (sizeCheck === 'pending' ? '…' : countFailed ? undefined : exportState.cohortTotal),
+  );
+  const dataPointCount = $derived(
+    dataPoints ??
+      (sizeCheck === 'pending'
+        ? '…'
+        : sizeCheck === 'unknown'
+          ? undefined
+          : exportState.dataPoints),
+  );
 
-  /** Locale-formats numbers; obfuscated counts such as "< 10" arrive as strings and pass through. */
+  /**
+   * Locale-formats numbers; obfuscated counts such as "< 10" and the pending placeholder arrive as
+   * strings and pass through.
+   */
   function format(count: string | number): string {
     return typeof count === 'number' ? count.toLocaleString() : count;
   }
@@ -23,10 +40,18 @@
 </script>
 
 <div id="export-summary-stats" class="mb-5 self-start text-base text-surface-600">
-  <span id="export-summary-participants">{format(participantCount)}</span>
-  {noun(participantCount, 'participant', 'participants')} ·
+  {#if participantCount === undefined}
+    <span id="export-summary-participants">participants unavailable</span> ·
+  {:else}
+    <span id="export-summary-participants">{format(participantCount)}</span>
+    {noun(participantCount, 'participant', 'participants')} ·
+  {/if}
   <span id="export-summary-variables">{format(exportState.variableCount)}</span>
   {noun(exportState.variableCount, 'variable', 'variables')} selected ·
-  <span id="export-summary-data-points">{format(dataPointCount)}</span>
-  {noun(dataPointCount, 'data point', 'data points')}
+  {#if dataPointCount === undefined}
+    <span id="export-summary-data-points">data points unavailable</span>
+  {:else}
+    <span id="export-summary-data-points">{format(dataPointCount)}</span>
+    {noun(dataPointCount, 'data point', 'data points')}
+  {/if}
 </div>
