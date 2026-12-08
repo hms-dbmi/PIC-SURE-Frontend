@@ -32,9 +32,8 @@
       title="{name}, filter: {item.condition.full}"
     >
       <span>
-        {item.label}{#if item.study}{' '}<span class="opacity-80">from {item.study}</span>{/if}<span
-          class="sr-only">, filter: {item.condition.full}</span
-        >
+        {item.label}{#if item.study}<span class="opacity-80">{` from ${item.study}`}</span
+          >{/if}<span class="sr-only">, filter: {item.condition.full}</span>
       </span>
       <span aria-hidden="true" class="rounded px-1.5 {tones['filled-primary-subtle']}">
         {item.condition.short}
