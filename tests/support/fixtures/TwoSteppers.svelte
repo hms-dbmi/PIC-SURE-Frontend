@@ -5,12 +5,17 @@
   const {
     named = false,
     onnext,
-  }: { named?: boolean; onnext?: ComponentProps<typeof Stepper>['onnext'] } = $props();
+    start,
+  }: {
+    named?: boolean;
+    onnext?: ComponentProps<typeof Stepper>['onnext'];
+    start?: string;
+  } = $props();
 </script>
 
 {#each ['first', 'second'] as stepper (stepper)}
   <section aria-label="{stepper} stepper">
-    <Stepper buttonCompleteLabel="Finish {stepper}" {onnext}>
+    <Stepper buttonCompleteLabel="Finish {stepper}" {onnext} {start}>
       <Step name="one" label={named ? 'Cohort Details' : undefined}><p>{stepper} step one</p></Step>
       <Step name="two" label={named ? 'Data Format' : undefined}><p>{stepper} step two</p></Step>
     </Stepper>
