@@ -463,11 +463,10 @@ describe('request', () => {
       });
     });
 
-    // the token changed, here or in another tab, before the 403 came back
+    // another token became current, here or in another tab, before the 403 came back
     it.each([
       ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
       ['a user signs in after a keyless request', null, 'user-b-token'],
-      ['the token is removed after a signed-in request', 'user-a-token', ''],
     ])('leaves the session alone on a 403 when %s', async (_, sentWith, current) => {
       token = sentWith;
       let respond: (res: unknown) => void = () => {};

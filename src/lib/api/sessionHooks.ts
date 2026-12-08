@@ -17,7 +17,7 @@ export interface SessionHooks {
   onTermsRefusal(token: string): boolean;
   /**
    * A 403 that is neither a consent denial nor the terms, on a request sent with the token that is
-   * still current: end the session. `openAccess` when the
+   * still current or while nobody is signed in: end the session. `openAccess` when the
    * request was for open-access data, so nothing the user asked for was refused.
    */
   onForbidden(openAccess: boolean): void;

@@ -235,6 +235,22 @@ describe('a request the backend forbids', () => {
     expect(events).toEqual(['discarded']);
   });
 
+  it('keeps the next user signed in, with their query, when the 403 answers the previous user', async () => {
+    session.setToken(jwt('user-a'));
+    const answer = holdFirstRequest();
+
+    const refused = request('picsure/query/sync');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    session.setToken(jwt('user-b'));
+    answer(new Response('', { status: 403 }));
+    await expect(refused).rejects.toMatchObject({ code: 'forbidden' });
+    await settle();
+
+    expect(events).toEqual([]);
+    expect(navigations).toEqual([]);
+    expect(localStorage.getItem('token')).toBe(jwt('user-b'));
+  });
+
   it('keeps the query when the session has expired instead', async () => {
     respondFirstWith(401);
 
