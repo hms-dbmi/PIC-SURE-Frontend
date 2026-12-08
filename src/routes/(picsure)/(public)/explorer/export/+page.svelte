@@ -36,7 +36,12 @@
   }
 
   // Follows the session, which can change in another tab: each sign-in loads the dataset for that
-  // user, and a sign-out drops what the last one loaded.
+  // user, and a sign-out or another user's token drops what the last one loaded.
+  $effect(() =>
+    session.onEnd(() => {
+      savedExport = undefined;
+    }),
+  );
   $effect(() => {
     if (!datasetUuid) return;
     if (!session.isLoggedIn) savedExport = undefined;

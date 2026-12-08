@@ -551,6 +551,18 @@ describe('the end of a session', () => {
     unsubscribe();
     expect(ended).toHaveBeenCalledOnce();
   });
+
+  it('aborts the signal of the session another user signs in over, but not on a refresh', () => {
+    session.setToken(jwt('first'));
+    const first = sessionHooks().endSignal();
+
+    session.setToken(jwt('first'));
+    expect(first.aborted).toBe(false);
+
+    session.setToken(jwt('second'));
+    expect(first.aborted).toBe(true);
+    expect(sessionHooks().endSignal().aborted).toBe(false);
+  });
 });
 
 describe('the profile', () => {

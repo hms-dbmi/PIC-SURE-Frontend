@@ -116,6 +116,7 @@ export class Session {
   // navigate to /login a second time, so later calls share the logout already running.
   #pendingLogout: Promise<void> | undefined;
   #endListeners: (() => void)[] = [];
+  #ended = new AbortController();
   #discardListeners: (() => (() => void) | void)[] = [];
   // From a logout that discards the query, here or in another tab, until this tab has navigated:
   // what the listeners returned.
@@ -212,6 +213,11 @@ export class Session {
   #followQueryDiscard() {
     this.#discardQuery();
     if (!this.#token && !this.#pendingLogout && !this.#navigating) this.#liftDiscard();
+  }
+
+  /** Aborts when this session ends, as `onEnd` runs its listeners. */
+  get endSignal(): AbortSignal {
+    return this.#ended.signal;
   }
 
   connect(shell: SessionShell) {
@@ -380,6 +386,8 @@ export class Session {
   #forgetPendingRequests() {
     this.#generation++;
     this.#consentsRequest = Promise.resolve();
+    this.#ended.abort();
+    this.#ended = new AbortController();
     for (const listener of this.#endListeners) listener();
   }
 
@@ -571,4 +579,5 @@ registerSessionHooks({
       console.error('Error reloading the user after a token refresh: ' + error);
     });
   },
+  endSignal: () => session.endSignal,
 });

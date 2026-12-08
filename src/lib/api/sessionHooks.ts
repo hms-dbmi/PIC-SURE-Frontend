@@ -19,6 +19,11 @@ export interface SessionHooks {
   onForbidden(openAccess: boolean): void;
   /** A successful response carried a refreshed token in its Authorization header. */
   onTokenRefreshed(token: string): void;
+  /**
+   * Aborts when this session ends or another user's token replaces it (`Session.onEnd`), so work
+   * it started stops instead of carrying on as whoever is signed in next.
+   */
+  endSignal(): AbortSignal;
 }
 
 const anonymous: SessionHooks = {
@@ -27,6 +32,7 @@ const anonymous: SessionHooks = {
   onTermsRefusal: () => false,
   onForbidden: () => {},
   onTokenRefreshed: () => {},
+  endSignal: () => new AbortController().signal,
 };
 
 let hooks = anonymous;

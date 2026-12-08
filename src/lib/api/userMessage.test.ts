@@ -50,6 +50,7 @@ describe('userMessage', () => {
       onTermsRefusal: vi.fn(),
       onForbidden,
       onTokenRefreshed: vi.fn(),
+      endSignal: () => new AbortController().signal,
     });
   });
 

@@ -140,6 +140,7 @@ beforeEach(() => {
     onTermsRefusal,
     onForbidden,
     onTokenRefreshed,
+    endSignal: () => new AbortController().signal,
   });
 
   fetchMock = vi.fn().mockResolvedValue(mockFetchResponse({}));

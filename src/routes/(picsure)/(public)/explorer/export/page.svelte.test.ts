@@ -151,6 +151,34 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
   }
 });
 
+it('loads the dataset again for another user who signs in over the first', async () => {
+  const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
+  session.setToken(jwt('first'));
+  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
+  mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
+  try {
+    render(Page);
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'first user' }),
+      ),
+    );
+
+    session.setToken(jwt('second'));
+
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'second user' }),
+      ),
+    );
+    expect(mocks.getDataset).toHaveBeenCalledTimes(2);
+  } finally {
+    cleanup();
+    session.setToken('a-token');
+  }
+});
+
 it.each([
   ['a V2 dataset', { sourceVersion: QueryVersion.V2 }, 'This dataset cannot be exported again.'],
   [

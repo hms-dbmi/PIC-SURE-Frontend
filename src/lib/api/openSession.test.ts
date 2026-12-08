@@ -91,6 +91,7 @@ describe('open-access sessions through api/client.ts', () => {
       onTermsRefusal: vi.fn(),
       onForbidden: vi.fn(),
       onTokenRefreshed: vi.fn(),
+      endSignal: () => new AbortController().signal,
     });
   });
 

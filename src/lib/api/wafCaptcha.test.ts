@@ -74,6 +74,7 @@ describe('wafCaptcha', () => {
       onTermsRefusal: vi.fn(),
       onForbidden: vi.fn(),
       onTokenRefreshed: vi.fn(),
+      endSignal: () => new AbortController().signal,
     });
   });
 

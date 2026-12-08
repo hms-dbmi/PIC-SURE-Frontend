@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   filters: [] as unknown[],
   settings: { maxDataPointsForExport: 0, exportSystemFields: ['\\_consents\\'] },
   discardListeners: [] as Array<() => (() => void) | void>,
+  endListeners: [] as Array<() => void>,
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -18,6 +19,10 @@ vi.mock('#lib/auth/session.svelte.ts', () => ({
   session: {
     onQueryDiscard: (listener: () => (() => void) | void) => {
       mocks.discardListeners.push(listener);
+      return () => {};
+    },
+    onEnd: (listener: () => void) => {
+      mocks.endListeners.push(listener);
       return () => {};
     },
   },
@@ -314,6 +319,17 @@ describe('saving the dataset', () => {
     });
   });
 
+  it('does not submit again when the end of the session aborted the submit', async () => {
+    const aborted = new DOMException('The operation was aborted.', 'AbortError');
+    mocks.submitQuery.mockRejectedValueOnce(aborted);
+
+    expect(await exportState.saveDataset()).toBe(false);
+
+    expect(mocks.submitQuery).toHaveBeenCalledOnce();
+    expect(exportState.saveFailure).toEqual({ stage: 'submit', error: aborted });
+    expect(exportState.saving).toBeUndefined();
+  });
+
   it('ignores a save from a visit that was left', async () => {
     let finish: (value: { picsureResultId: string }) => void = () => {};
     mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
@@ -401,6 +417,16 @@ describe('exporting a saved dataset', () => {
       query: toQueryJson({ ...storedQuery, expectedResultType: 'DATAFRAME' }),
     });
     expect(exportState.datasetId).toBe('csv-id');
+  });
+
+  it('is dropped, with its stored query, when the session ends', () => {
+    exportState.openSavedDataset(savedDataset());
+
+    mocks.endListeners.forEach((listener) => listener());
+
+    expect(exportState.savedDataset).toBeUndefined();
+    expect(exportState.datasetName).toBeUndefined();
+    expect(exportState.request).toEqual(buildRequest(null));
   });
 
   it('returns to the Explore cohort when the stepper resets', () => {

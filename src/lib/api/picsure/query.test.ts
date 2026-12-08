@@ -4,6 +4,7 @@ vi.mock('#lib/api/client.ts', () => ({ request: vi.fn() }));
 
 import { request } from '#lib/api/client.ts';
 import { ApiError } from '#lib/api/errors.ts';
+import { registerSessionHooks, sessionHooks } from '#lib/api/sessionHooks.ts';
 import {
   countVariants,
   getQueryResult,
@@ -120,8 +121,8 @@ describe('export queries', () => {
     await getQueryResult('r1');
     await getSignedUrl('r1');
     expect(respond.mock.calls).toEqual([
-      ['picsure/hpds/auth/query/r1/result', { auth: 'open' }],
-      ['picsure/hpds/auth/query/r1/signed-url', { auth: 'open' }],
+      ['picsure/hpds/auth/query/r1/result', { auth: 'open', signal: expect.any(AbortSignal) }],
+      ['picsure/hpds/auth/query/r1/signed-url', { auth: 'open', signal: expect.any(AbortSignal) }],
     ]);
   });
 
@@ -202,5 +203,44 @@ describe('retries', () => {
     respond.mockRejectedValue(notFound);
     await expect(settle(getQueryResult('r1'))).rejects.toBe(notFound);
     expect(respond).toHaveBeenCalledTimes(1);
+  });
+
+  describe('once the session that started them ends', () => {
+    const anonymous = sessionHooks();
+    let ended: AbortController;
+
+    beforeEach(() => {
+      ended = new AbortController();
+      registerSessionHooks({ ...anonymous, endSignal: () => ended.signal });
+    });
+    afterEach(() => {
+      registerSessionHooks(anonymous);
+    });
+
+    it('sends no more submits, and aborts the one in flight', async () => {
+      respond.mockRejectedValueOnce(unavailable).mockResolvedValue({ picsureResultId: 'r2' });
+      const submitted = submitQuery(query);
+
+      ended.abort();
+
+      await expect(settle(submitted)).rejects.toMatchObject({ name: 'AbortError' });
+      expect(respond).toHaveBeenCalledOnce();
+      expect(respond.mock.calls[0][1]?.signal).toBe(ended.signal);
+    });
+
+    it('stops waiting for a result that is not ready', async () => {
+      respond.mockRejectedValueOnce(notReady).mockResolvedValue({ status: 'RUNNING' });
+      const read = getQueryResult('r1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(respond).toHaveBeenCalledTimes(2);
+
+      ended.abort();
+
+      await expect(settle(read)).rejects.toMatchObject({ name: 'AbortError' });
+      expect(respond.mock.calls.map(([path]) => path)).toEqual([
+        'picsure/hpds/auth/query/r1/result',
+        'picsure/hpds/auth/query/r1/status',
+      ]);
+    });
   });
 });
