@@ -1,7 +1,7 @@
 import { browser } from '$app/env';
 import { Internal } from '#lib/api/paths.ts';
 import { sessionHooks } from '#lib/api/sessionHooks.ts';
-import type { LogEvent } from '#lib/telemetry/types.ts';
+import type { LogEvent, LogEventType } from '#lib/telemetry/types.ts';
 import type { AfterNavigate } from '$app/navigation';
 import { v4 as uuidv4 } from 'uuid';
 import { BDCPrivileges, PicsurePrivileges } from '../auth/model/privilege';
@@ -85,7 +85,7 @@ export function log(event: LogEvent, opts?: { keepalive?: boolean }): void {
 }
 
 export function createLog(
-  eventType: string,
+  eventType: LogEventType,
   action?: string,
   metadata?: Record<string, unknown>,
   overrides?: Partial<LogEvent>,

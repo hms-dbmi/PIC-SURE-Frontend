@@ -1,6 +1,24 @@
+export const LOG_EVENT_TYPES = [
+  'SEARCH',
+  'QUERY',
+  'ACTION',
+  'EXPORT',
+  'NAVIGATION',
+  'LOGIN',
+  'AUTH_LOGIN',
+  'FILTER',
+  'AUTH',
+  'ERROR',
+  'DOWNLOAD',
+  'DATASET',
+  'DATA',
+] as const;
+
+export type LogEventType = (typeof LOG_EVENT_TYPES)[number];
+
 export interface LogEvent {
   _time?: string;
-  event_type: string;
+  event_type: LogEventType;
   action?: string;
   session_id?: string;
   user_id?: string;

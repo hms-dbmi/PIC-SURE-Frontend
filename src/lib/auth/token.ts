@@ -1,6 +1,7 @@
 import { browser } from '$app/env';
 import { createSubscriber } from 'svelte/reactivity';
 import { log, createLog } from '#lib/telemetry/logger.ts';
+import { decodeJwtPayload, payloadExpiration } from '#lib/auth/jwt.ts';
 
 // Storage keys are contracts: renaming one signs every user out, and the e2e fixtures seed them.
 /** localStorage: the session JWT. In localStorage so a new tab starts signed in. */
@@ -63,20 +64,6 @@ export function onQueryDiscardAnnounced(listener: () => void): () => void {
   return () => window.removeEventListener('storage', onStorage);
 }
 
-/**
- * The claims of a JWT, read without verifying the signature (the server verifies). Segments are
- * unpadded base64url over UTF-8: atob accepts the missing padding but not `-` or `_`, and returns
- * one character per byte, hence the alphabet translation and the TextDecoder.
- * Throws if the payload is missing or isn't base64url-encoded JSON.
- */
-export function decodeJwtPayload(token: string): unknown {
-  const payload = token.split('.')[1];
-  if (!payload) throw new Error('Token has no payload.');
-  const binary = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
 /** The token's `sub` claim: who it signs in. `undefined` when it has none or can't be read. */
 export function tokenSubject(token: string): string | undefined {
   try {
@@ -101,19 +88,11 @@ export function getTokenExpiration(token: string) {
     throw new Error('Error parsing token: ' + error, { cause: error });
   }
 
-  const expirationSeconds =
-    payload && typeof payload === 'object' && 'exp' in payload
-      ? (payload as { exp: unknown }).exp
-      : undefined;
-  if (typeof expirationSeconds !== 'number' || !Number.isFinite(expirationSeconds)) {
+  const expiration = payloadExpiration(payload);
+  if (expiration === undefined) {
     throw new Error('Token expiration must be a finite number.');
   }
-
-  const expirationMilliseconds = expirationSeconds * 1000;
-  if (!Number.isFinite(expirationMilliseconds)) {
-    throw new Error('Token expiration must be a finite number.');
-  }
-  return expirationMilliseconds;
+  return expiration;
 }
 
 /** True for an expired token, and for one that can't be read. */
