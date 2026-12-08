@@ -51,8 +51,8 @@ const disconnected: SessionShell = {
 };
 
 // A 401 has already started a logout, which navigates to /login, or answers a token that has
-// since been replaced, whose session is over. Callers that retried, toasted or navigated on top of
-// it would race that logout or act for the wrong user.
+// since been replaced or removed. Callers that retried, toasted or navigated on top of it would
+// race that logout or act on a token that is no longer current.
 const sessionEndedBy = (error: unknown) =>
   error instanceof ApiError && error.code === 'unauthorized';
 
