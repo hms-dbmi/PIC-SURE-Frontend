@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
-  import type { PatientCount } from '#lib/query/counts/format.ts';
 
   let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
 
@@ -10,11 +9,11 @@
   const dataPointCount = $derived(dataPoints ?? exportState.dataPoints ?? 0);
 
   /** Locale-formats numbers; obfuscated counts such as "< 10" arrive as strings and pass through. */
-  function format(count: PatientCount): string {
-    return typeof count === 'number' ? count.toLocaleString() : String(count);
+  function format(count: string | number): string {
+    return typeof count === 'number' ? count.toLocaleString() : count;
   }
 
-  function noun(count: PatientCount, singular: string, plural: string): string {
+  function noun(count: string | number, singular: string, plural: string): string {
     return count === 1 ? singular : plural;
   }
 
