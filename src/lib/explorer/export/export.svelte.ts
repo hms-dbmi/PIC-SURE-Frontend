@@ -291,8 +291,8 @@ class ExportState {
    * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
    * stored query is submitted and nothing is saved. A query this visit already saved under the
    * same name only has its variant submitted.
-   * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
-   * meanwhile.
+   * Resolves false, with `saveFailure` set, when any step fails, or without it when the stepper was
+   * reset meanwhile or the end of the session aborted the submit.
    */
   async saveDataset(): Promise<boolean> {
     assertNoSsrWrite('exportState');

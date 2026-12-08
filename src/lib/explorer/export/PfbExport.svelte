@@ -31,9 +31,9 @@
     }
 
     exportingIndex = index;
-    const signal = AbortSignal.any([destroyed.signal, session.endSignal]);
 
     try {
+      const signal = AbortSignal.any([destroyed.signal, session.endSignal]);
       const signedUrl = await getSignedUrl(exportState.datasetId ?? '');
       if (signedUrl) {
         openExternal(url + encodeURIComponent(signedUrl), url, signal);

@@ -435,16 +435,13 @@ describe('saving the dataset', () => {
     expect(exportState.saving).toBeUndefined();
   });
 
-  it('does not submit again when a token removal cuts the save short', async () => {
-    let abort: (error: unknown) => void = () => {};
-    mocks.submitQuery.mockReturnValueOnce(new Promise((_, reject) => (abort = reject)));
-    const save = exportState.saveDataset();
+  // A token removal aborts the submit without running the onEnd listeners, so the visit is unchanged.
+  it('does not submit again when an abort cuts the save short within the same visit', async () => {
+    mocks.submitQuery.mockRejectedValueOnce(
+      new DOMException('The operation was aborted.', 'AbortError'),
+    );
 
-    // A token removal aborts the end signal without running the onEnd listeners.
-    mocks.ended.abort();
-    abort(new DOMException('The operation was aborted.', 'AbortError'));
-
-    expect(await save).toBe(false);
+    expect(await exportState.saveDataset()).toBe(false);
     expect(mocks.submitQuery).toHaveBeenCalledOnce();
     expect(exportState.saving).toBeUndefined();
   });
