@@ -353,6 +353,98 @@ test.describe('dataset', () => {
     await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`));
   });
 });
+test.describe('Manage Datasets search, sort and access warnings', () => {
+  /** Active datasets saved on different days, which the page lists newest first. */
+  const saved = (uuid: string, name: string, queryId: string, day: number) => ({
+    ...mockData[0],
+    uuid,
+    name,
+    query: { ...mockData[0].query, uuid: queryId, startTime: Date.UTC(2026, 0, day, 12) },
+  });
+  const listed = [
+    saved('aaaaaaaa-0000-0000-0000-000000000001', 'Obese adults', 'qid-obese-0001', 20),
+    saved('aaaaaaaa-0000-0000-0000-000000000002', 'Diabetic markers', 'qid-diabetic-0002', 5),
+    saved('aaaaaaaa-0000-0000-0000-000000000003', 'Smokers over 40', 'qid-smokers-0003', 12),
+  ];
+  const names = (page: Page) =>
+    page.getByTestId('dataset-active-table').locator('a[data-testid^="dataset-name-"]');
+
+  test.beforeEach(async ({ page }) => {
+    await mockApiSuccess(page, datasetPath, listed);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+    await expect(names(page)).toHaveText(['Obese adults', 'Smokers over 40', 'Diabetic markers']);
+  });
+
+  test('Search finds a dataset by name and by Dataset ID', async ({ page }) => {
+    const search = page.getByLabel('Search table');
+
+    await search.fill('diabetic markers');
+    await expect(names(page)).toHaveText(['Diabetic markers']);
+
+    await search.fill('qid-smokers-0003');
+    await expect(names(page)).toHaveText(['Smokers over 40']);
+  });
+
+  test('The Dataset column sorts by saved date', async ({ page }) => {
+    const sort = page
+      .getByTestId('dataset-active-table')
+      .getByRole('button', { name: 'Dataset', exact: true });
+
+    await sort.click();
+    await expect(names(page)).toHaveText(['Diabetic markers', 'Smokers over 40', 'Obese adults']);
+
+    await sort.click();
+    await expect(names(page)).toHaveText(['Obese adults', 'Smokers over 40', 'Diabetic markers']);
+  });
+});
+test.describe('Manage Datasets access warning', () => {
+  test('A row whose export re-ran for a consent change warns that access changed', async ({
+    page,
+  }) => {
+    // Given
+    const [changed, unchanged] = [
+      {
+        ...mockData[0],
+        queries: [
+          { queryId: 'q-full', sample: false, resultType: 'DATAFRAME' },
+          {
+            queryId: 'q-sample',
+            sample: true,
+            resultType: 'DATAFRAME',
+            lastRunTrigger: 'CONSENT_CHANGE',
+            lastRunAt: Date.UTC(2026, 11, 1, 12),
+            previousRunAt: Date.UTC(2026, 0, 15, 12),
+          },
+        ],
+      },
+      {
+        ...mockData[0],
+        uuid: 'aaaaaaaa-0000-0000-0000-000000000009',
+        name: 'unchanged dataset',
+        queries: [
+          {
+            queryId: 'q-other',
+            sample: false,
+            resultType: 'DATAFRAME',
+            lastRunTrigger: 'RESUBMIT',
+          },
+        ],
+      },
+    ];
+    await mockApiSuccess(page, datasetPath, [changed, unchanged]);
+
+    // When
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.getByTestId(`dataset-access-changed-${changed.uuid}`)).toHaveText(
+      'Your access changed since the last export',
+    );
+    await expect(page.getByTestId(`dataset-access-changed-${unchanged.uuid}`)).toHaveCount(0);
+  });
+});
 test.describe('dataset in a fresh tab', () => {
   // A token but no user in sessionStorage, as in a newly opened tab. Starting signed out keeps
   // the fixture from seeding the user, whatever order the init scripts run in.
@@ -579,6 +671,26 @@ test.describe('dataset/[uuid]', () => {
 
     // Then
     await expect(page.getByTestId('dataset-filter-chip').first()).toBeVisible();
+  });
+  test('Restore Filters says why it is unavailable when the filters fail to load', async ({
+    page,
+  }) => {
+    // Given
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+    await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
+    await page.goto(`/dataset/${mockData[0].uuid}`);
+    await userIsLoggedIn(page);
+
+    // When
+    const restore = page.getByTestId('dataset-restore-popover-trigger');
+    await expect(restore).toHaveAttribute('aria-disabled', 'true');
+    await restore.focus();
+
+    // Then
+    await expect(page.getByTestId('dataset-restore-popover')).toContainText(
+      "This query can't currently be restored because it has returned errors.",
+    );
+    await expect(page.getByTestId('dataset-restore-filters-trigger')).toHaveCount(0);
   });
   test('Cohort and Variables section is visible', async ({ page }) => {
     // Given
