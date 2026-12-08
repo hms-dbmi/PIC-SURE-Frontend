@@ -75,33 +75,33 @@
 </script>
 
 <Stepper
-  class="w-full h-full m-8"
+  class="min-w-0 flex-1 h-full m-8"
   oncomplete={onComplete}
   onnext={onNextHandler}
   onback={onBackHandler}
   buttonCompleteLabel="Done"
 >
-  <Step name="review" locked={exportState.sizeCheck !== 'ok'}>
+  <Step name="review" label="Cohort Details" locked={exportState.sizeCheck !== 'ok'}>
     {#snippet header()}Review Cohort Details:{/snippet}
     <ReviewStep query={exportState.request} {rows} />
   </Step>
   {#if config.features.explorer.showTreeStep}
-    <Step name="select-variables" locked={exportState.sizeCheck !== 'ok'}>
+    <Step name="select-variables" label="Select Variables" locked={exportState.sizeCheck !== 'ok'}>
       {#snippet header()}Finalize Data:{/snippet}
       <TreeStep />
     </Step>
   {/if}
   {#if config.features.explorer.enablePfbExport}
-    <Step name="select-type" locked={exportState.resultType === undefined}>
+    <Step name="select-type" label="Data Format" locked={exportState.resultType === undefined}>
       {#snippet header()}Review and Save Dataset:{/snippet}
       <TypeStep />
     </Step>
   {/if}
-  <Step name="save-dataset" locked={!exportState.canSave}>
+  <Step name="save-dataset" label="Save Dataset" locked={!exportState.canSave}>
     {#snippet header()}Save Dataset ID:{/snippet}
     <SaveDatasetStep />
   </Step>
-  <Step name="start" locked={exportState.downloadLocked}>
+  <Step name="start" label="Start Analysis" locked={exportState.downloadLocked}>
     {#snippet header()}Start Analysis:{/snippet}
     <section class="flex flex-col w-full h-full items-center">
       {#await saveDatasetPromise}
