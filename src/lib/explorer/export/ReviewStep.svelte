@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
-  import { session } from '#lib/auth/session.svelte.ts';
   import { config } from '#lib/config/config.svelte.ts';
   import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
   import type { ExportInterface } from '#lib/explorer/export/types.ts';
@@ -39,18 +38,9 @@
   // The sample identifiers the box added, so unticking it removes them.
   let lastExports: ExportInterface[] = $state.raw([]);
   let checkingSampleIds = $state(false);
-  // A lookup that finishes after the step closed or a logout discarded the query changes nothing.
+  // A lookup that finishes after the export page was left (logging out leaves it too) changes nothing.
   let gone = false;
-
-  onMount(() => {
-    const stopListening = session.onQueryDiscard(() => {
-      gone = true;
-    });
-    return () => {
-      gone = true;
-      stopListening();
-    };
-  });
+  onDestroy(() => (gone = true));
 
   onMount(async () => {
     if (exportState.savedDataset) return;
