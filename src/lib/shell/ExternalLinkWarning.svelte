@@ -13,7 +13,8 @@
     cfg.message || `Are you sure you want to leave ${config.branding.applicationName}?`,
   );
   const newTabMessage = $derived(
-    cfg.newTabMessage || 'This external website will be opened as a new tab in your browser.',
+    cfg.newTabMessage ||
+      "You're about to visit an external website, which will open in a new tab in your browser. Your PIC-SURE session will stay open in this tab, so you can return anytime.",
   );
 
   function intercept(event: MouseEvent) {
@@ -83,7 +84,5 @@
   oncancel={cancel}
   data-testid="app-external-link-warning"
 >
-  <p>
-    {message}{#if openInNewTab}&nbsp;{newTabMessage}{/if}
-  </p>
+  <p>{openInNewTab ? newTabMessage : message}</p>
 </ConfirmDialog>
