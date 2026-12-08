@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getDataset: vi.fn(),
   loadSavedExport: vi.fn(),
   goto: vi.fn(),
+  stepper: vi.fn(),
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -26,10 +27,11 @@ vi.mock('#lib/explorer/export/savedDataset.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/explorer/export/savedDataset.ts')>()),
   loadSavedExport: mocks.loadSavedExport,
 }));
-vi.mock(
-  '#lib/explorer/export/ExportStepper.svelte',
-  () => import('../../../../../../tests/support/fixtures/StubComponent.svelte'),
-);
+// Records what the page hands the stepper.
+vi.mock('#lib/explorer/export/ExportStepper.svelte', () => ({
+  default: (_anchor: unknown, props: { saved?: unknown; rows?: { variableId: string }[] }) =>
+    mocks.stepper({ saved: props.saved, rows: props.rows?.map((row) => row.variableId) }),
+}));
 
 import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
@@ -66,10 +68,19 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
   mocks.url = new URL('http://localhost/explorer/export?dataset=a%2Fb');
   const saved = dataset({ uuid: 'a/b' });
   mocks.getDataset.mockResolvedValue(saved);
-  mocks.loadSavedExport.mockResolvedValue({ saved: {}, rows: [] });
+  const savedExport = { uuid: 'a/b', name: 'saved cohort', query: saved.query, participants: 10 };
+  mocks.loadSavedExport.mockResolvedValue({
+    saved: savedExport,
+    rows: [{ selected: true, variableId: '\\height\\', name: 'height' }],
+  });
   render(Page);
 
-  expect(await screen.findByTestId('stub-component')).toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(mocks.stepper).toHaveBeenCalledExactlyOnceWith({
+      saved: savedExport,
+      rows: ['\\_Patient ID\\', '\\height\\'],
+    }),
+  );
   expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('a%2Fb');
   expect(mocks.loadSavedExport).toHaveBeenCalledExactlyOnceWith(saved);
 
@@ -83,7 +94,7 @@ it('shows an error, not the stepper, for a dataset that cannot be exported again
 
   expect(await screen.findByText('API Error')).toBeInTheDocument();
   expect(mocks.loadSavedExport).not.toHaveBeenCalled();
-  expect(screen.queryByTestId('stub-component')).toBeNull();
+  expect(mocks.stepper).not.toHaveBeenCalled();
 });
 
 it('shows an error when the dataset fails to load', async () => {
@@ -93,5 +104,5 @@ it('shows an error when the dataset fails to load', async () => {
   expect(
     await screen.findByText('An error occurred while retrieving dataset ds-uuid.'),
   ).toBeInTheDocument();
-  expect(screen.queryByTestId('stub-component')).toBeNull();
+  expect(mocks.stepper).not.toHaveBeenCalled();
 });
