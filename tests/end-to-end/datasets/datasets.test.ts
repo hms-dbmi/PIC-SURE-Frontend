@@ -494,13 +494,11 @@ test.describe('dataset/[uuid]', () => {
     await expect(tree.getByTestId('dataset-filter-chip')).toHaveCount(7);
     await expect(tree.getByTitle('BRCA1, filter: missense_variant, Rare')).toBeVisible();
     await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
-    const overflow = await page.evaluate(() =>
-      ['#app-page', '[data-testid="dataset-tree-container"]'].map((selector) => {
-        const element = document.querySelector(selector);
-        return element ? element.scrollWidth - element.clientWidth : NaN;
-      }),
-    );
-    expect(overflow).toEqual([0, 0]);
+    const overflow = await tree.evaluate((element) => ({
+      inside: element.scrollWidth - element.clientWidth,
+      pastViewport: element.getBoundingClientRect().right > window.innerWidth,
+    }));
+    expect(overflow).toEqual({ inside: 0, pastViewport: false });
   });
   test('Shows error when dataset query version is unknown', async ({ page }) => {
     // Given — query with no phenotypicClause or categoryFilters maps to version UNKNOWN (query = null)
