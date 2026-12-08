@@ -8,6 +8,7 @@ import type { DataSet } from '#lib/api/picsure/datasets.ts';
 import Page from './+page.svelte';
 
 const store = vi.hoisted(() => ({
+  load: () => Promise.resolve(),
   active: [] as DataSet[],
   archived: [] as DataSet[],
   showArchived: false,
@@ -21,7 +22,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('#lib/telemetry/logger.ts', () => ({ log: vi.fn(), createLog: vi.fn() }));
 vi.mock('#lib/datasets/datasets.svelte.ts', () => ({
   datasets: {
-    load: () => Promise.resolve(),
+    load: () => store.load(),
     toggleShowArchived: vi.fn(),
     toggleArchived: vi.fn(),
     get active() {
@@ -84,6 +85,7 @@ const rowNames = () =>
 describe('Manage Datasets rows', () => {
   beforeEach(() => {
     vi.mocked(goto).mockClear();
+    store.load = () => Promise.resolve();
     store.active = [newer, older];
     store.archived = [];
     store.showArchived = false;
@@ -181,5 +183,67 @@ describe('Manage Datasets rows', () => {
     expect(table.getByTestId('dataset-action-restore-gone-uuid')).toBeInTheDocument();
     expect(table.queryByTestId('dataset-action-open-gone-uuid')).not.toBeInTheDocument();
     expect(table.queryByTestId('dataset-action-archive-gone-uuid')).not.toBeInTheDocument();
+  });
+});
+
+describe('Manage Datasets first visit', () => {
+  const firstVisit = 'You have not saved a dataset yet.';
+
+  beforeEach(() => {
+    store.load = () => Promise.resolve();
+    store.active = [];
+    store.archived = [];
+    store.showArchived = false;
+  });
+
+  it('replaces the empty table with a pointer to Explore', async () => {
+    render(Page);
+
+    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Build a cohort in Explore, then choose Prepare for Analysis. You name the dataset as part of the export.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Explore' })).toHaveAttribute(
+      'href',
+      '/explorer',
+    );
+    expect(screen.queryByTestId('dataset-active-table')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dataset-toggle-archive')).not.toBeInTheDocument();
+  });
+
+  it('still offers the deleted datasets', async () => {
+    store.archived = [dataset({ uuid: 'gone-uuid', name: 'Asthma', archived: true })];
+    render(Page);
+
+    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    expect(screen.getByTestId('dataset-toggle-archive')).toHaveTextContent('Show deleted datasets');
+  });
+
+  it('shows the deleted datasets table below it when toggled on', async () => {
+    store.archived = [dataset({ uuid: 'gone-uuid', name: 'Asthma', archived: true })];
+    store.showArchived = true;
+    render(Page);
+
+    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    const table = within(screen.getByTestId('dataset-archived-table'));
+    expect(table.getByRole('link', { name: 'Asthma' })).toBeInTheDocument();
+  });
+
+  it('waits for the datasets to load', async () => {
+    store.load = () => new Promise(() => {});
+    render(Page);
+
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByText(firstVisit)).not.toBeInTheDocument();
+  });
+
+  it('shows the error instead when loading fails', async () => {
+    store.load = () => Promise.reject(new Error('API down'));
+    render(Page);
+
+    expect(await screen.findByTestId('ui-error-alert')).toBeInTheDocument();
+    expect(screen.queryByText(firstVisit)).not.toBeInTheDocument();
   });
 });

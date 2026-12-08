@@ -47,18 +47,29 @@
   {#await datasets.load()}
     <Loading />
   {:then}
-    <ClientTable
-      isClickable
-      searchable
-      tableName="ActiveDatasets"
-      data-testid="dataset-active-table"
-      id="dataset-active-table"
-      title="Active Datasets"
-      rows={datasets.active}
-      {rowClickHandler}
-      rowClickKeys={['v']}
-      {columns}
-    />
+    {#if datasets.active.length === 0}
+      <section data-testid="dataset-first-visit" class="py-12 text-center">
+        <p class="mb-2 text-lg">You have not saved a dataset yet.</p>
+        <p class="mb-4">
+          Build a cohort in Explore, then choose Prepare for Analysis. You name the dataset as part
+          of the export.
+        </p>
+        <Button href={resolve('/(picsure)/(public)/explorer')}>Go to Explore</Button>
+      </section>
+    {:else}
+      <ClientTable
+        isClickable
+        searchable
+        tableName="ActiveDatasets"
+        data-testid="dataset-active-table"
+        id="dataset-active-table"
+        title="Active Datasets"
+        rows={datasets.active}
+        {rowClickHandler}
+        rowClickKeys={['v']}
+        {columns}
+      />
+    {/if}
     {#if datasets.showArchived}
       <ClientTable
         isClickable
@@ -73,12 +84,14 @@
         {columns}
       />
     {/if}
-    <Button
-      data-testid="dataset-toggle-archive"
-      variant="filled-secondary"
-      onclick={datasets.toggleShowArchived}
-      >{datasets.showArchived ? 'Hide' : 'Show'} deleted datasets</Button
-    >
+    {#if datasets.active.length > 0 || datasets.archived.length > 0}
+      <Button
+        data-testid="dataset-toggle-archive"
+        variant="filled-secondary"
+        onclick={datasets.toggleShowArchived}
+        >{datasets.showArchived ? 'Hide' : 'Show'} deleted datasets</Button
+      >
+    {/if}
   {:catch}
     <ErrorAlert title="API Error">Something went wrong when sending your request.</ErrorAlert>
   {/await}

@@ -271,6 +271,22 @@ test.describe('dataset', () => {
     // Then
     await expect(open).toBeInViewport();
   });
+  test('Points a first-time user to Explore', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, []);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.getByText('You have not saved a dataset yet.')).toBeVisible();
+    await expect(page.getByTestId('dataset-active-table')).not.toBeVisible();
+
+    // When
+    await page.getByRole('link', { name: 'Go to Explore' }).click();
+
+    // Then
+    await expect(page).toHaveURL(/\/explorer/);
+  });
   test('Error message on api error', async ({ page }) => {
     // Given
     await mockApiFail(page, datasetPath, 'accessdenied');
