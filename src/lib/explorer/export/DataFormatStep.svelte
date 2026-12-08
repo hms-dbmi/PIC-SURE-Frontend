@@ -5,6 +5,8 @@
   import { exportState, type ExportResultType } from '#lib/explorer/export/export.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
   import FormatPreview from '#lib/explorer/export/FormatPreview.svelte';
+  import { countOf, formatCount } from '#lib/query/counts/format.ts';
+  import { isGenomic } from '#lib/query/filters.svelte.ts';
   import Summary from '#lib/explorer/export/Summary.svelte';
   import DataLimitWarning from '#lib/explorer/export/DataLimitWarning.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
@@ -60,16 +62,21 @@
     DATAFRAME_PFB: config.features.explorer.enablePfbExport,
   });
 
-  const variables = $derived(rows.flatMap((row) => (row.ref && row.name ? [row.name] : [])));
+  // Genomic filters narrow the cohort but add no column to the export.
+  const variables = $derived(
+    rows.flatMap((row) =>
+      row.ref && row.name && !('filterType' in row.ref && isGenomic(row.ref)) ? [row.name] : [],
+    ),
+  );
   const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
-  // Only a count that passed the size check is known; a failed or pending one isn't a small cohort.
-  const smallCohort = $derived(
-    exportState.sample &&
-      exportState.sizeCheck === 'ok' &&
-      typeof exportState.cohortTotal === 'number' &&
-      exportState.cohortTotal <= sampleSize,
-  );
+  // The size of a cohort that a sample would take whole. Only a count that passed the size check is
+  // known; a failed or pending one isn't a small cohort, and an empty one has nobody to sample.
+  const smallCohort = $derived.by(() => {
+    const total = exportState.cohortTotal;
+    const known = exportState.sizeCheck === 'ok' && typeof total === 'number';
+    return exportState.sample && known && total > 0 && total <= sampleSize ? total : undefined;
+  });
 
   function selectFormat(type: ExportResultType) {
     log(createLog('EXPORT', 'export.select_type', { type }));
@@ -85,6 +92,22 @@
 <section class="flex flex-col w-full gap-4">
   <Summary />
   <DataLimitWarning data-testid="export-format-error" />
+  {#if exportState.noParticipants}
+    <div
+      data-testid="export-no-participants"
+      class="{cardClass} {tones['tonal-secondary']} flex gap-3 px-4 py-3"
+    >
+      <i class="fa-solid fa-circle-info mt-1" aria-hidden="true"></i>
+      <div>
+        <b class="block"
+          >No participants matched. You no longer have access to the studies this cohort was built
+          from.</b
+        >
+        The cohort ran against the data you can access today and found nobody. This is not an error in
+        your cohort. If you expect access to these studies, check your dbGaP approvals.
+      </div>
+    </div>
+  {/if}
   <fieldset class="contents" disabled={exportState.saving !== undefined}>
     <div class={boxClass}>
       <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>
@@ -167,14 +190,13 @@
           />
           <span class="text-sm">
             {#if exportState.sample}
-              About {sampleSize.toLocaleString('en-US')} participants, drawn from each consent group you
-              can access.
+              About {formatCount(sampleSize)} participants, drawn from each consent group you can access.
             {:else}
               Every participant in the cohort. Choose this once your analysis code is ready.
             {/if}
           </span>
         </div>
-        {#if smallCohort}
+        {#if smallCohort !== undefined}
           <p
             role="status"
             class="{cardClass} {tones[
@@ -182,8 +204,8 @@
             ]} flex items-center gap-2 mx-0 mb-0 mt-3 px-3 py-2"
           >
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            Your cohort has {exportState.participants.toLocaleString('en-US')} participants, so a sample
-            would be your whole cohort. You will receive the same data either way.
+            Your cohort has {countOf(smallCohort, 'participant')}, so a sample would be your whole
+            cohort. You will receive the same data either way.
           </p>
         {/if}
       </div>

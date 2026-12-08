@@ -350,19 +350,16 @@ describe('exporting a saved dataset again', () => {
     expect(exportState.savedDataset).toBeUndefined();
   });
 
-  it('replaces the steps with an explanation when the cohort now matches nobody', async () => {
+  it('explains on Data Format and holds Next when the cohort now matches nobody', async () => {
     render(ExportStepper, { saved: saved({ participants: 0 }) });
     await screen.findByText('Choose a Data Format:');
 
-    await fireEvent.click(next());
-
-    const info = await screen.findByTestId('export-no-participants');
+    const info = screen.getByTestId('export-no-participants');
     within(info).getByText(
       'No participants matched. You no longer have access to the studies this cohort was built from.',
     );
-    expect(heading()).toBe('Start Analysis:');
-    expect(screen.queryAllByTestId('analysis-step')).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: 'Download as CSV' })).toBeNull();
+    expect(next()).toBeDisabled();
+    expect(mocks.submitQuery).not.toHaveBeenCalled();
   });
 
   it("goes Back to the dataset when its participants can't be counted", async () => {

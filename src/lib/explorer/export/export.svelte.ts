@@ -163,10 +163,22 @@ class ExportState {
     return dataPoints(this.cohortTotal, this.variableCount);
   }
 
-  /** The participants the export holds: the cohort, or at most the sample size for a sample. */
-  get participants(): number {
-    const total = typeof this.cohortTotal === 'number' ? this.cohortTotal : 0;
+  /**
+   * The participants the export holds: the cohort, or at most the sample size for a sample.
+   * Undefined when the cohort's count failed or is obfuscated.
+   */
+  get participants(): number | undefined {
+    const total = this.cohortTotal;
+    if (typeof total !== 'number') return undefined;
     return this.sample ? Math.min(total, config.settings.sampleSize) : total;
+  }
+
+  /**
+   * A saved cohort that now counts nobody: the user lost access to the studies it was built from.
+   * An Explore cohort is counted as it is built, so an empty one isn't a loss of access.
+   */
+  get noParticipants(): boolean {
+    return this.#saved?.participants === 0;
   }
 
   get maxDataPoints(): number {

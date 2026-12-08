@@ -41,6 +41,8 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 
 import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
+import type { ExportInterface } from '#lib/explorer/export/types.ts';
+import { createGenomicFilter, createSnpsFilter } from '#lib/query/filter.svelte.ts';
 import { createQuery } from '#lib/query/query.ts';
 
 const smallCohort =
@@ -234,6 +236,69 @@ describe('DataFormatStep', () => {
 
     expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toMatch(
       smallCohort,
+    );
+  });
+
+  it('previews only the rows that become columns, not genomic filters', () => {
+    const variable = { id: 'age', conceptPath: '\\phs1\\age\\', display: 'AGE' } as ExportInterface;
+    render(DataFormatStep, {
+      rows: [
+        { name: 'Patient ID' },
+        { ref: createGenomicFilter({ Gene_with_variant: ['BRCA1'] }), name: 'Genomic Filter' },
+        {
+          ref: createSnpsFilter([{ search: 'chr1,100,A,C', constraint: '0/1' }]),
+          name: 'Variant Filter',
+        },
+        { ref: variable, name: 'AGE' },
+      ],
+    });
+
+    const columns = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
+    expect(columns).toEqual(['Patient ID', 'AGE', '…']);
+  });
+
+  it("leaves the count out of the preview when the saved dataset couldn't be counted", () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: undefined,
+    });
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /Values are placeholders\.$/,
+    );
+  });
+
+  it('says a saved dataset that now counts nobody has no participants, not a small cohort', async () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: 0,
+    });
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('export-no-participants')).toHaveTextContent(
+      'No participants matched. You no longer have access to the studies this cohort was built from.',
+    );
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+    await waitFor(() => expect(exportState.sample).toBe(true));
+    expect(screen.queryByText(/so a sample would be your whole cohort/)).toBeNull();
+  });
+
+  it('formats the counts it states the same way, in the singular for one', async () => {
+    mocks.total = 1;
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Your cohort has 1 participant, so a sample would be your whole cohort. You will receive the same data either way.',
+    );
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /1 participant \(sample\)\.$/,
     );
   });
 });

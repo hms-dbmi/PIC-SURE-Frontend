@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
+  import { formatCount, pluralize } from '#lib/query/counts/format.ts';
   import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 
   let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
@@ -22,18 +23,6 @@
           : exportState.dataPoints),
   );
 
-  /**
-   * Locale-formats numbers; obfuscated counts such as "< 10" and the pending placeholder arrive as
-   * strings and pass through.
-   */
-  function format(count: string | number): string {
-    return typeof count === 'number' ? count.toLocaleString() : count;
-  }
-
-  function noun(count: string | number, singular: string, plural: string): string {
-    return count === 1 ? singular : plural;
-  }
-
   onMount(async () => {
     if (!exportState.savedDataset) await resultCountsState.ensureLoaded(() => false);
   });
@@ -43,16 +32,16 @@
   {#if participantCount === undefined}
     <span id="export-summary-participants">participants unavailable</span>
   {:else}
-    <span id="export-summary-participants">{format(participantCount)}</span>
-    {noun(participantCount, 'participant', 'participants')}
+    <span id="export-summary-participants">{formatCount(participantCount)}</span>
+    {pluralize(participantCount, 'participant', 'participants')}
   {/if}
   ·
-  <span id="export-summary-variables">{format(exportState.variableCount)}</span>
-  {noun(exportState.variableCount, 'variable', 'variables')} selected ·
+  <span id="export-summary-variables">{formatCount(exportState.variableCount)}</span>
+  {pluralize(exportState.variableCount, 'variable', 'variables')} selected ·
   {#if dataPointCount === undefined}
     <span id="export-summary-data-points">data points unavailable</span>
   {:else}
-    <span id="export-summary-data-points">{format(dataPointCount)}</span>
-    {noun(dataPointCount, 'data point', 'data points')}
+    <span id="export-summary-data-points">{formatCount(dataPointCount)}</span>
+    {pluralize(dataPointCount, 'data point', 'data points')}
   {/if}
 </div>

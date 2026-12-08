@@ -25,9 +25,9 @@
   import Summary from './Summary.svelte';
   import DatasetIdSummary from './DatasetIdSummary.svelte';
   import { dataFrameSteps, followStepsText, pfbSteps } from './analysisSteps.ts';
+  import { dataPoints } from './dataPoints.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
-  import { cardClass, tones } from '#lib/ui/surface.ts';
   import AccessChangedAlert from './AccessChangedAlert.svelte';
 
   const { rows = [], saved }: { rows?: ExportRowInterface[]; saved?: SavedDatasetExport } =
@@ -43,17 +43,12 @@
   const showPfbExportStep = $derived(
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
-  // A saved cohort that now counts nobody: the user lost access to the studies it was built from.
-  // An Explore cohort is counted as it is built, so an empty one isn't a loss of access.
-  const noParticipants = $derived(exportState.savedDataset?.participants === 0);
   const followSteps = $derived(
-    noParticipants
-      ? ''
-      : isDataFrame
-        ? followStepsText(dataFrameSteps().length)
-        : showPfbExportStep
-          ? followStepsText(pfbSteps().length)
-          : '',
+    isDataFrame
+      ? followStepsText(dataFrameSteps().length)
+      : showPfbExportStep
+        ? followStepsText(pfbSteps().length)
+        : '',
   );
 
   if (savedDataset) {
@@ -129,7 +124,7 @@
   <Step
     name="data-format"
     label="Data Format"
-    locked={!exportState.hasName || exportState.sizeCheck !== 'ok'}
+    locked={!exportState.hasName || exportState.sizeCheck !== 'ok' || exportState.noParticipants}
   >
     {#snippet header()}Choose a Data Format:{/snippet}
     <DataFormatStep {rows} />
@@ -140,7 +135,7 @@
       {#if exportState.sample}
         <Summary
           participants={exportState.participants}
-          dataPoints={exportState.participants * exportState.variableCount}
+          dataPoints={dataPoints(exportState.participants, exportState.variableCount)}
         />
       {:else}
         <Summary />
@@ -149,36 +144,19 @@
       {#await statusPromise}
         <Loading ring size="medium" label="Preparing" />
       {:then}
-        {#if noParticipants}
-          <div
-            data-testid="export-no-participants"
-            class="{cardClass} {tones['tonal-secondary']} flex gap-3 px-4 py-3"
-          >
-            <i class="fa-solid fa-circle-info mt-1" aria-hidden="true"></i>
-            <div>
-              <b class="block"
-                >No participants matched. You no longer have access to the studies this cohort was
-                built from.</b
-              >
-              The cohort ran against the data you can access today and found nobody. This is not an error
-              in your cohort. If you expect access to these studies, check your dbGaP approvals.
-            </div>
-          </div>
-        {:else}
-          {#if accessChanged(exportState.lastRun)}
-            <AccessChangedAlert previousRunAt={exportState.lastRun?.previousRunAt} />
+        {#if accessChanged(exportState.lastRun)}
+          <AccessChangedAlert previousRunAt={exportState.lastRun?.previousRunAt} />
+        {/if}
+        {#if isDataFrame || showPfbExportStep}
+          {#if isDataFrame}
+            <DataFrameSteps />
+          {:else}
+            <PfbExport />
           {/if}
-          {#if isDataFrame || showPfbExportStep}
-            {#if isDataFrame}
-              <DataFrameSteps />
-            {:else}
-              <PfbExport />
-            {/if}
-            {#if config.features.explorer.allowDownload}
-              <div class="flex justify-center pt-4">
-                <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
-              </div>
-            {/if}
+          {#if config.features.explorer.allowDownload}
+            <div class="flex justify-center pt-4">
+              <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
+            </div>
           {/if}
         {/if}
       {:catch e}

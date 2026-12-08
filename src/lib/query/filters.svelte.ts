@@ -22,7 +22,7 @@ const harmonizedPathPrefix = '\\DCC Harmonized data set\\';
 
 export type FilterWarningKind = 'stigmatizing' | 'notAuthorized';
 
-function isGenomic(filter: Filter): boolean {
+export function isGenomic(filter: Filter): boolean {
   return 'filterType' in filter && genomicFilterTypes.includes(filter.filterType);
 }
 
