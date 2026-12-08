@@ -179,7 +179,6 @@ describe('DataFormatStep', () => {
       uuid: 'dataset-uuid',
       name: 'Obese adults, diabetic markers',
       query: createQuery({ select: ['\\phs1\\age\\'] }),
-      variants: [],
       participants: 64,
     });
     render(DataFormatStep);
@@ -191,5 +190,19 @@ describe('DataFormatStep', () => {
     expect(
       screen.queryByText('You will find it under this name on the Manage Datasets page.'),
     ).toBeNull();
+  });
+
+  it('warns when a saved dataset could not be counted', () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: undefined,
+    });
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('export-format-error')).toHaveTextContent(
+      "We couldn't count the participants in your cohort",
+    );
   });
 });

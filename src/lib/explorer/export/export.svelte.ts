@@ -1,8 +1,4 @@
-import {
-  createDatasetName,
-  datasetNameError,
-  type QueryVariant,
-} from '#lib/api/picsure/datasets.ts';
+import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
 import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
@@ -57,13 +53,13 @@ export type ExportResultType = Extract<
 /**
  * A saved dataset exported again from View Dataset. Its stored query is submitted with another
  * result type or amount, which the backend files as a variant of the same dataset, so no named
- * dataset is created or updated.
+ * dataset is created or updated. Query ids are deterministic, so an existing variant comes back
+ * with its own id, and a failed one runs again.
  */
 export interface SavedDatasetExport {
   uuid: string;
   name: string;
   query: Query;
-  variants: readonly QueryVariant[];
   /** The cohort's participants, or undefined when counting them failed. */
   participants: number | undefined;
 }
@@ -272,7 +268,7 @@ class ExportState {
   /**
    * Checks the dataset name, submits the export with the chosen result type and amount, retrying
    * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
-   * export reuses the variant it already has, or submits the stored query, and saves nothing.
+   * stored query is submitted and nothing is saved.
    * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
    * meanwhile.
    */
@@ -291,14 +287,6 @@ class ExportState {
       ...this.#request,
       query: { ...this.#request.query, expectedResultType: this.#resultType },
     };
-    const variant = saved?.variants.find(
-      (v) => v.resultType === this.#resultType && v.sample === this.sample,
-    );
-    if (variant) {
-      this.setDatasetId(variant.queryId);
-      this.#saveFailure = undefined;
-      return true;
-    }
     const request = structuredClone(this.#request);
     if (!saved) {
       request.query.select = [

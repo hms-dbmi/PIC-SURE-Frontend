@@ -11,8 +11,8 @@ import { toQueryJson, type Query } from '#lib/query/query.ts';
 import { getExports } from '#lib/query/restore.ts';
 
 /**
- * Whether a saved dataset can be exported again. Only a V3 query resubmits as the same query; a
- * converted V2 query would be filed as another dataset's.
+ * Whether a saved dataset can be exported again. Only a V3 query resubmits unchanged; a converted
+ * V2 query would differ from the stored one, so its export would not join the dataset.
  */
 export function canExportAgain(dataset: DataSet): dataset is DataSet & { query: Query } {
   return dataset.sourceVersion === QueryVersion.V3 && dataset.query !== null;
@@ -39,7 +39,6 @@ export async function loadSavedExport(
       uuid: dataset.uuid,
       name: dataset.name,
       query,
-      variants: dataset.variants,
       participants,
     },
     rows: variables.map((result) => ({

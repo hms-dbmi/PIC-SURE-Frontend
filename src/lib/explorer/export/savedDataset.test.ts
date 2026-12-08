@@ -30,13 +30,20 @@ const query = createQuery({
   expectedResultType: 'DATAFRAME',
   sample: true,
 });
-const dataset = {
+const dataset: DataSet & { query: typeof query } = {
   uuid: 'dataset-uuid',
+  user: 'user',
   name: 'Adults',
+  archived: false,
+  metadata: {},
   query,
   sourceVersion: QueryVersion.V3,
-  variants: [{ queryId: 'csv-id', sample: false, resultType: 'DATAFRAME' }],
-} as DataSet & { query: typeof query };
+  queryId: 'query-id',
+  startTime: '2026-12-07',
+  rawStartTime: 0,
+  status: 'AVAILABLE',
+  variants: [],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -71,7 +78,6 @@ describe('loadSavedExport', () => {
       uuid: 'dataset-uuid',
       name: 'Adults',
       query,
-      variants: dataset.variants,
       participants: 1861,
     });
     expect(rows).toEqual([

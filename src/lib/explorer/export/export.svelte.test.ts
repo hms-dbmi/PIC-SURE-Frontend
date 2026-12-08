@@ -345,7 +345,6 @@ describe('exporting a saved dataset', () => {
     uuid: 'dataset-uuid',
     name: 'Obese adults, diabetic markers',
     query: storedQuery,
-    variants: [{ queryId: 'csv-id', sample: false, resultType: 'DATAFRAME' }],
     participants: 1861,
     ...overrides,
   });
@@ -392,25 +391,16 @@ describe('exporting a saved dataset', () => {
     expect(exportState.variables.map((v) => v.conceptPath)).toEqual(['\\explore\\variable\\']);
   });
 
-  it('reuses the variant the dataset already has without submitting', async () => {
+  it('submits again when the dataset already has the chosen variant, which may have failed', async () => {
+    mocks.submitQuery.mockResolvedValue({ picsureResultId: 'csv-id' });
     exportState.openSavedDataset(savedDataset());
 
     expect(await exportState.saveDataset()).toBe(true);
 
-    expect(mocks.submitQuery).not.toHaveBeenCalled();
+    expect(mocks.submitQuery).toHaveBeenCalledWith({
+      query: toQueryJson({ ...storedQuery, expectedResultType: 'DATAFRAME' }),
+    });
     expect(exportState.datasetId).toBe('csv-id');
-    expect(exportState.downloadLocked).toBe(true);
-  });
-
-  it('submits a full export of a variant stored only as a sample', async () => {
-    exportState.openSavedDataset(
-      savedDataset({ variants: [{ queryId: 'sample-id', sample: true, resultType: 'DATAFRAME' }] }),
-    );
-
-    expect(await exportState.saveDataset()).toBe(true);
-
-    expect(mocks.submitQuery.mock.calls[0][0].query).not.toHaveProperty('sample');
-    expect(exportState.datasetId).toBe('variant-id');
   });
 
   it('returns to the Explore cohort when the stepper resets', () => {

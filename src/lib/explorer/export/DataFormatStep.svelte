@@ -6,6 +6,7 @@
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
   import FormatPreview from '#lib/explorer/export/FormatPreview.svelte';
   import Summary from '#lib/explorer/export/Summary.svelte';
+  import DataLimitWarning from '#lib/explorer/export/DataLimitWarning.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
@@ -80,6 +81,7 @@
 
 <section class="flex flex-col w-full gap-4">
   <Summary />
+  <DataLimitWarning data-testid="export-format-error" />
   <fieldset class="contents" disabled={exportState.saving !== undefined}>
     <div class={boxClass}>
       <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>

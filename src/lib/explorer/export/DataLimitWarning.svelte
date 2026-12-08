@@ -14,7 +14,14 @@
     title="Warning"
     color="warning"
     closeText="Back"
-    onclose={() => goto(resolve('explorer'))}
+    onclose={() =>
+      goto(
+        exportState.savedDataset
+          ? resolve('/(picsure)/(authorized)/dataset/[uuid]', {
+              uuid: exportState.savedDataset.uuid,
+            })
+          : resolve('explorer'),
+      )}
   >
     {#if exportState.sizeCheck === 'over'}
       Warning: Your selected data exceeds {exportState.maxDataPoints.toLocaleString('en-US')} estimated

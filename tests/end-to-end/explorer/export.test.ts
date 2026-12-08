@@ -1022,4 +1022,25 @@ test.describe('Export from a saved dataset', () => {
     await page.getByTestId('ui-page-back').click();
     await expect(page).toHaveURL(new RegExp(`/dataset/${saved.uuid}$`));
   });
+
+  test('holds a saved dataset that could not be counted at Data Format, and its warning goes back to the dataset', async ({
+    page,
+  }) => {
+    // Given
+    await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
+    await mockApiFail(page, countResultPath, 'failed');
+    await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
+
+    // When
+    await page.goto(`/explorer/export?dataset=${saved.uuid}`);
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.locator('header.step-header')).toHaveText('Choose a Data Format:');
+    const warning = page.getByTestId('export-format-error');
+    await expect(warning).toContainText("We couldn't count the participants in your cohort");
+    await expect(page.getByTestId('ui-stepper-next')).toBeDisabled();
+    await warning.getByRole('button', { name: 'Back' }).click();
+    await expect(page).toHaveURL(new RegExp(`/dataset/${saved.uuid}$`));
+  });
 });

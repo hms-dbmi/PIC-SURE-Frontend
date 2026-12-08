@@ -21,7 +21,7 @@
   let savedExport: ReturnType<typeof loadSaved> | undefined = $state();
 
   async function loadSaved(uuid: string) {
-    const dataset = await getDataset(uuid);
+    const dataset = await getDataset(encodeURIComponent(uuid));
     if (!canExportAgain(dataset)) throw new Error('This dataset cannot be exported again.');
     return loadSavedExport(dataset);
   }
@@ -67,7 +67,7 @@
 </script>
 
 <Content
-  backUrl={datasetUuid ? `/dataset/${datasetUuid}` : '/explorer'}
+  backUrl={datasetUuid ? `/dataset/${encodeURIComponent(datasetUuid)}` : '/explorer'}
   backTitle={datasetUuid ? 'Back to Dataset' : 'Back to Explore'}
   title="Export Data for Research Analysis"
 >

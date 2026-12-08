@@ -113,7 +113,11 @@
       <TreeStep />
     </Step>
   {/if}
-  <Step name="data-format" label="Data Format" locked={!exportState.hasName}>
+  <Step
+    name="data-format"
+    label="Data Format"
+    locked={!exportState.hasName || exportState.sizeCheck !== 'ok'}
+  >
     {#snippet header()}Choose a Data Format:{/snippet}
     <DataFormatStep {rows} />
   </Step>
