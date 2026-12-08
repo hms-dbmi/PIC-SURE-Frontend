@@ -431,12 +431,9 @@ test.describe('API documentation for public visitors', () => {
       await expect(
         page.getByRole('heading', { name: 'API Documentation', exact: true }),
       ).toBeVisible();
-      await expect(page.getByTestId('api-documentation')).toContainText(
-        'API documentation is unavailable on this deployment.',
-      );
-      await page.route('**/picsure/openapi', (route) => route.fulfill({ json: registry }));
-      await page.getByTestId('api-documentation').getByRole('button', { name: 'Retry' }).click();
-      await expect(page.getByRole('heading', { name: 'Dictionary documentation' })).toBeVisible();
+      const viewer = page.getByTestId('api-documentation');
+      await expect(viewer).toContainText('API documentation is unavailable on this deployment.');
+      await expect(viewer.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     });
   }
 
@@ -859,10 +856,11 @@ test.describe('API documentation activity logging', () => {
     // Then
     const viewer = page.getByTestId('api-documentation');
     await expect(viewer).toContainText('API documentation is unavailable on this deployment.');
+    await expect(viewer.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 
     // When
     await page.route('**/picsure/openapi', (route) => route.fulfill({ status: 503 }));
-    await viewer.getByRole('button', { name: 'Retry' }).click();
+    await page.reload();
 
     // Then
     await expect(viewer).toContainText('Unable to load API documentation');
