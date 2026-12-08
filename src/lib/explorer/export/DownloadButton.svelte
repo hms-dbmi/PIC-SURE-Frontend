@@ -3,7 +3,7 @@
   import { ApiError, userMessage } from '#lib/api/errors.ts';
   import { config } from '#lib/config/config.svelte.ts';
   import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
-  import { getQueryResult } from '#lib/api/picsure/query.ts';
+  import { ExportStatusError, getQueryResult } from '#lib/api/picsure/query.ts';
   import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import { toaster } from '#lib/ui/toaster.ts';
@@ -68,7 +68,7 @@
       );
     } catch (error) {
       console.error('Error in onCompleteHandler', error);
-      const message = userMessage(error, '');
+      const message = error instanceof ExportStatusError ? error.message : userMessage(error, '');
       if (message) {
         toaster.error({ title: message, closable: true });
       }

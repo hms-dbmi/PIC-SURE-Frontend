@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('#lib/api/picsure/query.ts', () => ({ getSignedUrl: mocks.getSignedUrl }));
+vi.mock('#lib/api/picsure/query.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/query.ts')>()),
+  getSignedUrl: mocks.getSignedUrl,
+}));
 vi.mock('#lib/ui/toaster.ts', () => ({ toaster: { error: mocks.toastError } }));
 vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
@@ -28,6 +31,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 
 import PfbExport from '#lib/explorer/export/PfbExport.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
+import { ExportStatusError } from '#lib/api/picsure/query.ts';
 
 const SEND_TEXT =
   'Send your PFB file to your workspace. The platform opens in a new tab and imports the file.';
@@ -155,6 +159,22 @@ describe('export buttons', () => {
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith({
         title: 'Export failed. Please try again.',
+        closable: true,
+      }),
+    );
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it('says the export is not ready when the wait for it runs out', async () => {
+    mocks.getSignedUrl.mockRejectedValue(new ExportStatusError('QUEUED'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(PfbExport);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith({
+        title: 'Export not ready. Status: QUEUED',
         closable: true,
       }),
     );

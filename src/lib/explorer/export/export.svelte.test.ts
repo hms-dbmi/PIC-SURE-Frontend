@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getQueryStatus: vi.fn(),
+  waitUntilReady: vi.fn(),
   submitQuery: vi.fn(),
   createDatasetName: vi.fn(),
   canSample: false,
@@ -31,8 +31,9 @@ vi.mock('#lib/auth/session.svelte.ts', () => ({
     },
   },
 }));
-vi.mock('#lib/api/picsure/query.ts', () => ({
-  getQueryStatus: mocks.getQueryStatus,
+vi.mock('#lib/api/picsure/query.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/query.ts')>()),
+  waitUntilReady: mocks.waitUntilReady,
   submitQuery: mocks.submitQuery,
 }));
 vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => mocks.canSample }));
@@ -43,27 +44,6 @@ vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
 vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
   createDatasetName: mocks.createDatasetName,
-}));
-// No waiting between attempts; the attempt count and the retry rule are the real ones.
-vi.mock('#lib/utils/backoff.ts', () => ({
-  async withBackoff<T>(
-    fn: () => Promise<T>,
-    maxAttempts: number,
-    _base: number,
-    _max: number,
-    shouldRetry: (error: unknown, attempt: number) => boolean,
-  ) {
-    let lastError: unknown;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        return await fn();
-      } catch (error) {
-        lastError = error;
-        if (!shouldRetry(error, attempt)) throw error;
-      }
-    }
-    throw lastError;
-  },
 }));
 vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
   resultCountsState: {
@@ -97,9 +77,8 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 }));
 
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
-import { ApiError } from '#lib/api/errors.ts';
+import { ExportStatusError } from '#lib/api/picsure/query.ts';
 import {
-  ExportStatusError,
   exportState,
   mapSearchResultAsExport,
   type SavedDatasetExport,
@@ -562,21 +541,18 @@ describe('the stepper progress', () => {
 describe('waiting for the export', () => {
   beforeEach(() => exportState.setDatasetId('id'));
 
-  it('unlocks the download once the export is available', async () => {
-    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'QUEUED' });
-    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'AVAILABLE' });
+  it('unlocks the download once the export is ready', async () => {
+    mocks.waitUntilReady.mockResolvedValueOnce({ status: 'AVAILABLE' });
 
     await exportState.waitForExport();
 
-    expect(mocks.getQueryStatus).toHaveBeenCalledTimes(2);
-    expect(mocks.getQueryStatus).toHaveBeenCalledWith('id', expect.any(AbortSignal));
+    expect(mocks.waitUntilReady).toHaveBeenCalledWith('id', expect.any(AbortSignal));
     expect(exportState.downloadLocked).toBe(false);
   });
 
   it('keeps the last run of the status that unlocked the download until the next export', async () => {
     const lastRun = { lastRunTrigger: 'CONSENT_CHANGE', previousRunAt: 1793750400000 } as const;
-    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'QUEUED', lastRunTrigger: 'RESUBMIT' });
-    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'AVAILABLE', ...lastRun });
+    mocks.waitUntilReady.mockResolvedValueOnce({ status: 'AVAILABLE', ...lastRun });
 
     await exportState.waitForExport();
     expect(exportState.lastRun).toEqual(lastRun);
@@ -585,63 +561,50 @@ describe('waiting for the export', () => {
     expect(exportState.lastRun).toBeUndefined();
   });
 
-  it('stops polling once the session ends, aborting the status request in flight', async () => {
-    mocks.getQueryStatus.mockImplementation(async () => {
-      endSession();
-      return { status: 'RUNNING' };
-    });
+  it('stops waiting once the session ends', async () => {
+    mocks.waitUntilReady.mockImplementation(
+      (_id: string, signal: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+          endSession();
+        }),
+    );
 
     await exportState.waitForExport();
 
-    expect(mocks.getQueryStatus).toHaveBeenCalledOnce();
-    expect(mocks.getQueryStatus.mock.calls[0][1].aborted).toBe(true);
+    expect(mocks.waitUntilReady.mock.calls[0][1].aborted).toBe(true);
     expect(exportState.datasetId).toBeUndefined();
     expect(exportState.downloadLocked).toBe(true);
   });
 
-  it('stops at a failed export and keeps the download locked', async () => {
-    mocks.getQueryStatus.mockResolvedValue({ status: 'ERROR' });
+  it('keeps the download locked when the export failed', async () => {
+    mocks.waitUntilReady.mockRejectedValue(new ExportStatusError('ERROR'));
 
-    const error = await exportState.waitForExport().catch((e: unknown) => e);
-
-    expect(error).toBeInstanceOf(ExportStatusError);
-    expect((error as Error).message).toBe('Export failed with status: ERROR');
-    expect(mocks.getQueryStatus).toHaveBeenCalledTimes(1);
+    await expect(exportState.waitForExport()).rejects.toThrow('Export failed with status: ERROR');
     expect(exportState.downloadLocked).toBe(true);
-  });
-
-  it('gives up with the last status after every attempt', async () => {
-    mocks.getQueryStatus.mockResolvedValue({ status: 'RUNNING' });
-
-    await expect(exportState.waitForExport()).rejects.toThrow('Export not ready. Status: RUNNING');
-    expect(mocks.getQueryStatus).toHaveBeenCalledTimes(15);
-  });
-
-  it('retries a failed status request', async () => {
-    mocks.getQueryStatus.mockRejectedValueOnce(new ApiError(503, 'http', null, 'unavailable'));
-    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'SUCCESS' });
-
-    await exportState.waitForExport();
-
-    expect(exportState.downloadLocked).toBe(false);
   });
 });
 
+type Finish = { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+
 describe('superseded exports', () => {
-  it.each(['AVAILABLE', 'ERROR'])('ignores an old %s response', async (status) => {
-    let finish: (value: { status: string }) => void = () => {};
-    mocks.getQueryStatus.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
+  it.each([
+    ['ready', (finish: Finish) => finish.resolve({ status: 'AVAILABLE' })],
+    ['failed', (finish: Finish) => finish.reject(new ExportStatusError('ERROR'))],
+  ])('ignores an old export that is %s, and stops waiting for it', async (_outcome, settle) => {
+    const finish = {} as Finish;
+    mocks.waitUntilReady.mockReturnValueOnce(
+      new Promise((resolve, reject) => Object.assign(finish, { resolve, reject })),
     );
     exportState.setDatasetId('old');
     const oldPoll = exportState.waitForExport();
     exportState.setDatasetId('new');
-    if (status === 'ERROR') exportState.setDownloadLocked(false);
-    finish({ status });
+
+    expect(mocks.waitUntilReady.mock.calls[0][1].aborted).toBe(true);
+    settle(finish);
     await oldPoll;
-    expect(exportState.downloadLocked).toBe(status !== 'ERROR');
+    expect(exportState.downloadLocked).toBe(true);
+    expect(exportState.lastRun).toBeUndefined();
   });
   it('locks a new dataset even when the previous export was ready', () => {
     exportState.setDownloadLocked(false);

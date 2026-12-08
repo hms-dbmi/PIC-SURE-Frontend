@@ -1,6 +1,6 @@
 import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
 import type { LastRun } from '#lib/api/picsure/lastRun.ts';
-import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
+import { submitQuery, waitUntilReady } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
@@ -19,7 +19,6 @@ import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
 import { toQueryJson, type ExpectedResultType, type Query } from '#lib/query/query.ts';
 import { createLog, log } from '#lib/telemetry/logger.ts';
-import { withBackoff } from '#lib/utils/backoff.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 import { objectUUID } from '#lib/utils/uuid.ts';
 
@@ -30,20 +29,6 @@ export function mapSearchResultAsExport(result: SearchResult): ExportInterface {
     display: result.display || result.name,
     conceptPath: result.conceptPath,
   };
-}
-
-/** The export of a saved dataset failed, or still wasn't ready after the last retry. */
-export class ExportStatusError extends Error {
-  readonly status: string | undefined;
-
-  constructor(status: string | undefined) {
-    super(
-      status === 'ERROR'
-        ? `Export failed with status: ${status}`
-        : `Export not ready. Status: ${status}`,
-    );
-    this.status = status;
-  }
 }
 
 export type ExportResultType = Extract<
@@ -97,6 +82,7 @@ class ExportState {
   #saveFailure: SaveFailure | undefined = $state.raw();
   #downloadLocked = $state(true);
   #lastRun: LastRun | undefined = $state.raw();
+  #stopPoll = () => {};
   #saved: SavedDatasetExport | undefined = $state.raw();
   #named = new Set<string>();
   #visit = 0;
@@ -268,6 +254,7 @@ class ExportState {
 
   setDatasetId(id: string | undefined) {
     assertNoSsrWrite('exportState');
+    this.#stopPoll();
     this.#datasetId = id;
     this.#downloadLocked = true;
     this.#lastRun = undefined;
@@ -371,40 +358,37 @@ class ExportState {
   }
 
   /**
-   * Polls the saved dataset's status until its export can be downloaded, and unlocks the
-   * download then. A failed export stops the polling and keeps the download locked.
+   * Waits for the saved dataset's export to be ready, and unlocks the download then. A failed
+   * export keeps the download locked. Stops, resolving, when the dataset changes or the session
+   * ends.
    */
   async waitForExport(): Promise<void> {
     const id = this.#datasetId;
     if (!id) throw new Error('No dataset ID provided');
-    const signal = session.endSignal;
-    await withBackoff(
-      async () => {
-        if (id !== this.#datasetId) return;
-        const { status, lastRunTrigger, lastRunAt, previousRunAt } = await getQueryStatus(
-          id,
-          signal,
-        );
-        if (id !== this.#datasetId) return;
-        if (status === 'ERROR') {
-          this.setDownloadLocked(true);
-          throw new ExportStatusError(status);
-        }
-        if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new ExportStatusError(status);
-        this.#lastRun = { lastRunTrigger, lastRunAt, previousRunAt };
-        this.setDownloadLocked(false);
-      },
-      15,
-      500,
-      60000,
-      (error) => !(error instanceof ExportStatusError && error.status === 'ERROR'),
-    );
+    this.#stopPoll();
+    const poll = new AbortController();
+    this.#stopPoll = () => poll.abort();
+    const ended = session.endSignal;
+    if (ended.aborted) poll.abort();
+    ended.addEventListener('abort', () => poll.abort(), { once: true, signal: poll.signal });
+    try {
+      const { lastRunTrigger, lastRunAt, previousRunAt } = await waitUntilReady(id, poll.signal);
+      if (id !== this.#datasetId) return;
+      this.#lastRun = { lastRunTrigger, lastRunAt, previousRunAt };
+      this.setDownloadLocked(false);
+    } catch (error) {
+      if (id !== this.#datasetId || poll.signal.aborted) return;
+      throw error;
+    } finally {
+      poll.abort();
+    }
   }
 
   /** Forgets the stepper's progress; the variables stay. */
   resetStepper() {
     assertNoSsrWrite('exportState');
     this.#visit++;
+    this.#stopPoll();
     this.#resultType = 'DATAFRAME';
     this.#sample = false;
     this.#datasetId = undefined;

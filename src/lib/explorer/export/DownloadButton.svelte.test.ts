@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-const mocks = vi.hoisted(() => ({ getQueryResult: vi.fn() }));
-vi.mock('#lib/api/picsure/query.ts', () => mocks);
+const mocks = vi.hoisted(() => ({ getQueryResult: vi.fn(), toastError: vi.fn() }));
+vi.mock('#lib/api/picsure/query.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/query.ts')>()),
+  getQueryResult: mocks.getQueryResult,
+}));
+vi.mock('#lib/ui/toaster.ts', () => ({ toaster: { error: mocks.toastError } }));
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
     features: { explorer: { allowDownload: true }, confirmDownload: false },
@@ -15,8 +19,10 @@ vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
 }));
 import DownloadButton from './DownloadButton.svelte';
 import { buildRequest } from '#lib/query/build.ts';
+import { ExportStatusError } from '#lib/api/picsure/query.ts';
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 it('blocks a second download and enables retry after failure', async () => {
@@ -36,4 +42,21 @@ it('blocks a second download and enables retry after failure', async () => {
   expect(mocks.getQueryResult).toHaveBeenCalledTimes(1);
   rejectDownload(new Error('unavailable'));
   await waitFor(() => expect(button).toBeEnabled());
+});
+
+it('shows why when the export is still not ready after the wait', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.getQueryResult.mockRejectedValue(new ExportStatusError('RUNNING'));
+  const query = buildRequest(null);
+  query.query.expectedResultType = 'DATAFRAME';
+  render(DownloadButton, { query, datasetId: 'id' });
+  const button = screen.getByRole('button', { name: 'Download as CSV' });
+
+  await fireEvent.click(button);
+
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(mocks.toastError).toHaveBeenCalledWith({
+    title: 'Export not ready. Status: RUNNING',
+    closable: true,
+  });
 });

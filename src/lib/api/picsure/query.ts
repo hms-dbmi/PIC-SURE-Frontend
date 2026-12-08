@@ -129,42 +129,88 @@ function retryUnavailable<T>(signal: AbortSignal, call: () => Promise<T>): Promi
   );
 }
 
-class ResultNotReadyError extends Error {}
+/** How long a download or a PFB send waits for an export that is not ready before giving up. */
+export const INTERACTIVE_WAIT_MS = 30_000;
 
-/** Polls the status, as the export wizard does, until the query's result is ready. */
-function waitUntilReady(queryId: string, signal: AbortSignal): Promise<void> {
-  return withBackoff(
-    async () => {
-      signal.throwIfAborted();
-      const { status } = await getQueryStatus(queryId, signal);
-      if (status === 'ERROR') throw new Error(`Query ${queryId} failed`);
-      if (status !== 'SUCCESS' && status !== 'AVAILABLE') {
-        throw new ResultNotReadyError(`Query ${queryId} is ${status}`);
-      }
-    },
-    15,
-    500,
-    60000,
-    (e) => e instanceof ResultNotReadyError || isUnavailable(e),
-  );
+const READY_ATTEMPTS = 15;
+const READY_BASE_MS = 500;
+const READY_MAX_MS = 60_000;
+
+/** A query whose result will not be ready: it failed (`ERROR`), or the wait for it ran out. */
+export class ExportStatusError extends Error {
+  constructor(readonly status: string | undefined) {
+    super(
+      status === 'ERROR'
+        ? `Export failed with status: ${status}`
+        : `Export not ready${status ? `. Status: ${status}` : ''}`,
+    );
+  }
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
 }
 
 /**
- * Reads a query's result. A 409 `result_not_ready` (the export is queued or re-running) waits for
- * the status to report the result ready, then reads again; a 503 `service_unavailable` retries.
- * Stops, rejecting with an abort, when the session it started under ends.
+ * Polls a query's status until its result is ready, and resolves with that status. A status that
+ * is not ready yet, or a 503 `service_unavailable`, polls again with backoff, up to 15 times or
+ * until `maxWaitMs` has passed, then rejects with the last status. An `ERROR` status, or any other
+ * failure, rejects at once. Rejects with an abort when `signal` aborts, even mid-wait.
  */
-function readWhenReady<T>(queryId: string, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const signal = sessionHooks().endSignal();
-  return retryUnavailable(signal, async () => {
-    try {
-      return await read(signal);
-    } catch (e) {
-      if (!isNotReady(e)) throw e;
+export async function waitUntilReady(
+  queryId: string,
+  signal: AbortSignal,
+  maxWaitMs = Infinity,
+): Promise<QueryStatus> {
+  const deadline = Date.now() + maxWaitMs;
+  let lastStatus: string | undefined;
+  for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
+    if (attempt > 0) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      await sleep(Math.min(READY_BASE_MS * 2 ** (attempt - 1), READY_MAX_MS, left), signal);
     }
-    await waitUntilReady(queryId, signal);
-    return read(signal);
-  });
+    signal.throwIfAborted();
+    try {
+      const status = await getQueryStatus(queryId, signal);
+      if (status.status === 'SUCCESS' || status.status === 'AVAILABLE') return status;
+      if (status.status === 'ERROR') throw new ExportStatusError(status.status);
+      lastStatus = status.status;
+    } catch (e) {
+      if (!isUnavailable(e)) throw e;
+    }
+  }
+  throw new ExportStatusError(lastStatus);
+}
+
+/**
+ * Reads a query's result for someone waiting on it. A 409 `result_not_ready` or a 503
+ * `service_unavailable` waits up to `INTERACTIVE_WAIT_MS` for the status to report the result
+ * ready, then reads once more. Stops, rejecting with an abort, when the session it started under
+ * ends.
+ */
+async function readWhenReady<T>(
+  queryId: string,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const signal = sessionHooks().endSignal();
+  try {
+    return await read(signal);
+  } catch (e) {
+    if (!isNotReady(e) && !isUnavailable(e)) throw e;
+  }
+  await waitUntilReady(queryId, signal, INTERACTIVE_WAIT_MS);
+  return read(signal);
 }
 
 function toQueryStatus(response: unknown): QueryStatus {
