@@ -75,6 +75,19 @@ interface SaveFailure {
 }
 
 /**
+ * What the dataset was named for: its query, less the result type and amount that only pick a
+ * variant, and the name it was saved under.
+ */
+interface Named {
+  key: string;
+  name: string;
+}
+
+function namingKey(query: QueryRequest['query']) {
+  return JSON.stringify({ ...query, expectedResultType: undefined, sample: undefined });
+}
+
+/**
  * The variables added for export, and the export stepper's progress: the request it exports,
  * the result type and amount, the dataset it saves and whether its download is ready.
  */
@@ -90,6 +103,7 @@ class ExportState {
   #downloadLocked = $state(true);
   #lastRun: LastRun | undefined = $state.raw();
   #saved: SavedDatasetExport | undefined = $state.raw();
+  #named: Named | undefined;
   #visit = 0;
 
   get variables(): readonly ExportInterface[] {
@@ -288,7 +302,8 @@ class ExportState {
   /**
    * Checks the dataset name, submits the export with the chosen result type and amount, retrying
    * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
-   * stored query is submitted and nothing is saved.
+   * stored query is submitted and nothing is saved. Once this visit has saved the name, a later
+   * export of the same query under the same name only submits its variant.
    * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
    * meanwhile.
    */
@@ -341,10 +356,17 @@ class ExportState {
         log(createLog('DATA', 'dataset.export', { uuid: saved.uuid, datasetId: id }));
         return true;
       }
+      const key = namingKey(request.query);
+      if (this.#named?.key === key && this.#named.name === name) {
+        log(createLog('DATA', 'dataset.export', { name, datasetId: id }));
+        return true;
+      }
       log(createLog('DATA', 'dataset.create', { name, datasetId: id }));
       stage = 'name';
       await createDatasetName(id, name);
-      return current();
+      if (!current()) return false;
+      this.#named = { key, name };
+      return true;
     } catch (error) {
       if (current()) this.#saveFailure = { stage, error };
       return false;
@@ -397,6 +419,7 @@ class ExportState {
     this.#downloadLocked = true;
     this.#lastRun = undefined;
     this.#saved = undefined;
+    this.#named = undefined;
     this.#request = buildRequest(null);
   }
 }

@@ -291,6 +291,70 @@ describe('saving the dataset', () => {
     expect(mocks.createDatasetName).not.toHaveBeenCalled();
   });
 
+  describe('again in the same visit', () => {
+    beforeEach(async () => {
+      mocks.canSample = true;
+      await exportState.saveDataset();
+      mocks.submitQuery.mockResolvedValue({ picsureResultId: 'variant-id' });
+    });
+
+    it('submits a new format or amount without naming the dataset again', async () => {
+      exportState.setResultType('DATAFRAME_PFB');
+      exportState.setSample(true);
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.submitQuery.mock.calls[1][0].query).toMatchObject({
+        expectedResultType: 'DATAFRAME_PFB',
+        sample: true,
+      });
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(1);
+      expect(exportState.datasetId).toBe('variant-id');
+      expect(mocks.log).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'dataset.export',
+          metadata: { name: 'my set', datasetId: 'variant-id' },
+        }),
+      );
+    });
+
+    it.each([
+      [
+        'cohort',
+        () => exportState.setRequest(buildRequest(null, 'COUNT', (q) => ({ ...q, select: [] }))),
+      ],
+      ['variables', () => exportState.add(variable('\\height\\'))],
+      ['name', () => exportState.setDatasetName('other set')],
+      ['visit', () => exportState.resetStepper()],
+    ])('names the dataset again after the %s changed', async (_kind, change) => {
+      change();
+      exportState.setDatasetName(exportState.datasetName ?? 'my set');
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+      expect(mocks.createDatasetName).toHaveBeenLastCalledWith(
+        'variant-id',
+        exportState.datasetName,
+      );
+    });
+
+    it('names the dataset when the first name was refused', async () => {
+      mocks.createDatasetName.mockClear();
+      mocks.createDatasetName.mockRejectedValueOnce('taken');
+      exportState.resetStepper();
+      exportState.setRequest(
+        buildRequest(null, 'COUNT', (q) => ({ ...q, select: ['\\filter\\'] })),
+      );
+      exportState.setDatasetName('my set');
+      expect(await exportState.saveDataset()).toBe(false);
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('shows the retry once the first submit fails', async () => {
     let finish: (value: { picsureResultId: string }) => void = () => {};
     mocks.submitQuery.mockRejectedValueOnce(new Error('unavailable'));

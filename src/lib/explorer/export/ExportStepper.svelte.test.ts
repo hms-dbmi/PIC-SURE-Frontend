@@ -143,6 +143,27 @@ it('saves the named dataset once and opens Start Analysis', async () => {
   );
 });
 
+it('names the dataset once when Back changes only the format', async () => {
+  mocks.features.explorer.enablePfbExport = true;
+  mocks.submitQuery.mockImplementation(async ({ query }) => ({
+    picsureResultId: query.expectedResultType === 'DATAFRAME_PFB' ? 'pfb-id' : 'csv-id',
+  }));
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.click(next());
+  await screen.findByText('Start Analysis: Follow these three steps to start your analysis.');
+
+  await fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  await fireEvent.click(screen.getByRole('radio', { name: /PFB/ }));
+  await fireEvent.click(next());
+
+  await vi.waitFor(() => expect(exportState.datasetId).toBe('pfb-id'));
+  expect(mocks.submitQuery).toHaveBeenCalledTimes(2);
+  expect(mocks.submitQuery.mock.calls[1][0].query.expectedResultType).toBe('DATAFRAME_PFB');
+  expect(mocks.createDatasetName).toHaveBeenCalledTimes(1);
+  expect(mocks.createDatasetName).toHaveBeenCalledWith('csv-id', 'mine');
+});
+
 it('ignores a save that finishes after the export page was left', async () => {
   let finish: (value: { picsureResultId: string }) => void = () => {};
   mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
