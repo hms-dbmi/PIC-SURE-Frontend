@@ -23,6 +23,12 @@ function headers(table: HTMLElement) {
     .map((th) => th.textContent?.trim());
 }
 
+function bodyRows(table: HTMLElement) {
+  return [...table.querySelectorAll('tbody tr')].map((tr) =>
+    [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
+  );
+}
+
 describe('FormatPreview', () => {
   beforeEach(() => cleanup());
 
@@ -35,6 +41,9 @@ describe('FormatPreview', () => {
       'Sex',
       '…',
     ]);
+    expect(bodyRows(screen.getByRole('table'))).toEqual(
+      ['1', '2', '3'].map((id) => [id, 'value', 'value', 'value', '']),
+    );
   });
 
   it('shows the HPDS time series columns with rows built from the variables', () => {
@@ -47,8 +56,11 @@ describe('FormatPreview', () => {
       'TVAL_CHAR',
       'TIMESTAMP',
     ]);
-    expect(within(table).getByText('\\…\\Body Mass Index (kg per m**2)\\')).toBeTruthy();
-    expect(within(table).getAllByText('\\…\\AGE\\')).toHaveLength(2);
+    expect(bodyRows(table).map((row) => row[1])).toEqual([
+      '\\…\\Body Mass Index (kg per m**2)\\',
+      '\\…\\AGE\\',
+      '\\…\\AGE\\',
+    ]);
   });
 
   it('shows Patients and Data dictionary tables for PFB', () => {

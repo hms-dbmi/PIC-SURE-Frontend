@@ -9,8 +9,7 @@
 
   interface Props {
     resultType: PreviewResultType;
-    /** Display names of the selected variables, in export order. */
-    variables: string[];
+    variables: readonly string[];
     participants: number;
     sample: boolean;
   }
@@ -27,8 +26,6 @@
     `${participants.toLocaleString('en-US')} participants (${sample ? 'sample' : 'full dataset'})`,
   );
 
-  // Column orders follow HPDS: TimeseriesProcessor for time series, PfbWriter's
-  // DATA_DICTIONARY_FIELDS for the PFB data dictionary.
   const preview = $derived.by((): { sentence: string; tables: Table[] } => {
     if (resultType === 'DATAFRAME_TIMESERIES') {
       const names = variables.length > 0 ? variables : ['Variable'];
@@ -78,29 +75,32 @@
   });
 </script>
 
-<section class="{cardClass} bg-surface-50-950 overflow-hidden min-w-0" data-testid="format-preview">
+<section
+  class="{cardClass} bg-white dark:bg-surface-950 overflow-hidden min-w-0"
+  data-testid="format-preview"
+>
   <header class="px-4 py-2 font-semibold border-b border-surface-200 bg-surface-100-900">
     What you will receive
   </header>
   <div class="px-4 py-3">
     <p class="text-sm mb-2" data-testid="format-preview-sentence">{preview.sentence}</p>
-    {#each preview.tables as table, i (i)}
+    {#each preview.tables as table}
       {#if table.title}
         <h5 class="text-sm font-semibold mt-3 mb-1">{table.title}</h5>
       {/if}
-      <div class="overflow-x-auto" data-testid="format-preview-table-wrap">
+      <div class="overflow-x-auto">
         <table class="table text-sm">
           <thead>
             <tr>
-              {#each table.head as h, j (j)}
+              {#each table.head as h}
                 <th class="whitespace-nowrap">{h}</th>
               {/each}
             </tr>
           </thead>
           <tbody>
-            {#each table.rows as row, r (r)}
+            {#each table.rows as row}
               <tr>
-                {#each row as cell, c (c)}
+                {#each row as cell}
                   <td class="font-mono whitespace-nowrap">{cell}</td>
                 {/each}
               </tr>
