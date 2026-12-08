@@ -1,51 +1,106 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 
-const { getSignedUrl } = vi.hoisted(() => ({ getSignedUrl: vi.fn() }));
-
-vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('#lib/api/picsure/query.ts', () => ({ getSignedUrl, getQueryResult: vi.fn() }));
-vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
+const mocks = vi.hoisted(() => ({
+  getSignedUrl: vi.fn(),
   log: vi.fn(),
-}));
-vi.mock('#lib/config/config.svelte.ts', () => ({
-  config: {
-    features: { explorer: { allowDownload: false } },
-    branding: {
-      explorePage: {
-        pfbExportUrls: [
-          { title: 'Terra', url: 'https://terra.example/import?url=' },
-          { title: 'Seven Bridges', url: 'https://sb.example/import?url=' },
-        ],
-      },
-    },
+  toastError: vi.fn(),
+  features: { explorer: { allowDownload: true } },
+  explorePage: {
+    analysisSteps: { workspace: 'Create a workspace.' },
+    goTo: { links: [] as { title: string; url: string }[] },
+    pfbExportUrls: [] as { title: string; url: string }[],
   },
 }));
 
+vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('#lib/api/picsure/query.ts', () => ({ getSignedUrl: mocks.getSignedUrl }));
+vi.mock('#lib/ui/toaster.ts', () => ({ toaster: { error: mocks.toastError } }));
+vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
+  log: mocks.log,
+}));
+vi.mock('#lib/config/config.svelte.ts', () => ({
+  config: { features: mocks.features, branding: { explorePage: mocks.explorePage } },
+}));
+
 import PfbExport from '#lib/explorer/export/PfbExport.svelte';
+import { exportState } from '#lib/explorer/export/export.svelte.ts';
 
-const platforms = [
-  { clicked: 'Terra', other: 'Seven Bridges' },
-  { clicked: 'Seven Bridges', other: 'Terra' },
-];
+const SEND_TEXT =
+  'Send your PFB file to your workspace. The platform opens in a new tab and imports the file.';
 
-describe('PfbExport', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(window, 'open').mockReturnValue(null);
+const steps = () => screen.queryAllByTestId('analysis-step');
+const stepText = (step: HTMLElement) => step.firstElementChild?.textContent?.trim();
+
+beforeEach(() => {
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  mocks.features.explorer.allowDownload = true;
+  mocks.explorePage.analysisSteps.workspace = 'Create a workspace.';
+  mocks.explorePage.pfbExportUrls = [
+    { title: 'Terra', url: 'https://terra.example/import?url=' },
+    { title: 'Seven Bridges', url: 'https://sb.example/import?url=' },
+  ];
+  exportState.setDatasetId('dataset-1');
+});
+
+afterEach(() => {
+  cleanup();
+  exportState.resetStepper();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe('steps', () => {
+  it('numbers the workspace step, then the send step with the export buttons inside it', () => {
+    render(PfbExport);
+
+    expect(steps().map(stepText)).toEqual(['STEP 1: Create a workspace.', `STEP 2: ${SEND_TEXT}`]);
+    const send = steps()[1];
+    expect(within(send).getByRole('button', { name: 'Export to Terra' })).toBeTruthy();
+    expect(within(send).getByRole('button', { name: 'Export to Seven Bridges' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('makes the send step STEP 1 when there is no workspace step', () => {
+    mocks.explorePage.analysisSteps.workspace = '';
+    render(PfbExport);
+
+    expect(steps().map(stepText)).toEqual([`STEP 1: ${SEND_TEXT}`]);
   });
+
+  it('points to the download when no export platforms are configured', () => {
+    mocks.explorePage.pfbExportUrls = [];
+    render(PfbExport);
+
+    expect(steps().map(stepText)).toEqual([
+      'STEP 1: Create a workspace.',
+      'STEP 2: Download your PFB file with the button below, then upload it to your workspace.',
+    ]);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('drops the send step when there is neither a platform nor a download', () => {
+    mocks.explorePage.pfbExportUrls = [];
+    mocks.features.explorer.allowDownload = false;
+    render(PfbExport);
+
+    expect(steps().map(stepText)).toEqual(['STEP 1: Create a workspace.']);
+  });
+});
+
+describe('export buttons', () => {
+  const platforms = [
+    { clicked: 'Terra', other: 'Seven Bridges' },
+    { clicked: 'Seven Bridges', other: 'Terra' },
+  ];
 
   it.each(platforms)(
     'shows the loading state only on the clicked $clicked button',
     async ({ clicked, other }) => {
-      getSignedUrl.mockReturnValue(new Promise(() => {}));
+      mocks.getSignedUrl.mockReturnValue(new Promise(() => {}));
       render(PfbExport);
 
       await fireEvent.click(screen.getByRole('button', { name: `Export to ${clicked}` }));
@@ -62,19 +117,46 @@ describe('PfbExport', () => {
     },
   );
 
-  it('restores both buttons once the export finishes', async () => {
+  it('logs the export and opens the platform with the signed URL, then restores both buttons', async () => {
     let resolveSignedUrl: (value: string) => void = () => {};
-    getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
+    mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
     render(PfbExport);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
     expect(screen.getByRole('button', { name: 'Exporting to Terra' })).toBeDisabled();
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'export.pfb_signed_url',
+        metadata: { platform: 'Terra', datasetId: 'dataset-1' },
+      }),
+    );
+    expect(mocks.getSignedUrl).toHaveBeenCalledWith('dataset-1');
     resolveSignedUrl('https://signed.example/file.avro');
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Export to Terra' })).toBeEnabled(),
     );
+    expect(window.open).toHaveBeenCalledWith(
+      'https://terra.example/import?url=' + encodeURIComponent('https://signed.example/file.avro'),
+      '_blank',
+    );
     expect(screen.getByRole('button', { name: 'Export to Seven Bridges' })).toBeEnabled();
     expect(screen.queryByText('Exporting…')).not.toBeInTheDocument();
+  });
+
+  it('shows an error toast when the signed URL request fails', async () => {
+    mocks.getSignedUrl.mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(PfbExport);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith({
+        title: 'Export failed. Please try again.',
+        closable: true,
+      }),
+    );
+    expect(window.open).not.toHaveBeenCalled();
   });
 });
