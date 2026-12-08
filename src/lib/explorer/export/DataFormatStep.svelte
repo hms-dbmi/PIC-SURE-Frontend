@@ -70,8 +70,7 @@
   );
   const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
-  // The size of a cohort that a sample would take whole. Only a count that passed the size check is
-  // known; a failed or pending one isn't a small cohort, and an empty one has nobody to sample.
+  // The size of a cohort that a sample would take whole; an empty one has nobody to sample.
   const smallCohort = $derived.by(() => {
     const total = exportState.cohortTotal;
     const known = exportState.sizeCheck === 'ok' && typeof total === 'number';
