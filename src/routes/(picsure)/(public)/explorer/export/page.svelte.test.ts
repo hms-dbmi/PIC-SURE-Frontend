@@ -70,7 +70,7 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
       rows: ['\\_Patient ID\\', '\\_Topmed Study Accession with Subject ID\\', '\\height\\'],
     }),
   );
-  expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('a%2Fb');
+  expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('a%2Fb', expect.any(AbortSignal));
   expect(mocks.loadSavedExport).toHaveBeenCalledExactlyOnceWith(saved);
 
   await fireEvent.click(screen.getByRole('button', { name: 'Back to Dataset' }));
@@ -89,7 +89,7 @@ it('loads the dataset once the session signs in, as after a sign-in in another t
     session.setToken('a-token');
 
     await vi.waitFor(() => expect(mocks.stepper).toHaveBeenCalledOnce());
-    expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('ds-uuid');
+    expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('ds-uuid', expect.any(AbortSignal));
   } finally {
     session.setToken('a-token');
   }
@@ -197,6 +197,33 @@ it.each([
   expect(screen.getByText('Export unavailable')).toBeInTheDocument();
   expect(mocks.loadSavedExport).not.toHaveBeenCalled();
   expect(mocks.stepper).not.toHaveBeenCalled();
+});
+
+it("stops loading the first user's dataset when the session ends before it arrives", async () => {
+  let resolveDataset: (dataset: DataSet) => void = () => {};
+  mocks.getDataset.mockReturnValueOnce(new Promise((resolve) => (resolveDataset = resolve)));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'second user' }));
+  mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
+  try {
+    render(Page);
+    await vi.waitFor(() => expect(mocks.getDataset).toHaveBeenCalledOnce());
+    const firstSignal: AbortSignal | undefined = mocks.getDataset.mock.calls[0][1];
+
+    session.setToken(jwt('second'));
+    resolveDataset(makeDataSet({ name: 'first user' }));
+
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'second user' }),
+      ),
+    );
+    expect(mocks.loadSavedExport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'second user' }),
+    );
+    expect(firstSignal?.aborted).toBe(true);
+  } finally {
+    session.setToken('a-token');
+  }
 });
 
 it('shows an error when the dataset fails to load', async () => {

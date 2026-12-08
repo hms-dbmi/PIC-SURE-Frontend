@@ -1,7 +1,8 @@
 <script lang="ts">
   import { config } from '#lib/config/config.svelte.ts';
   import { ExportStatusError, getSignedUrl } from '#lib/api/picsure/query.ts';
-  import { userMessage } from '#lib/api/errors.ts';
+  import { isAbortError, userMessage } from '#lib/api/errors.ts';
+  import { session } from '#lib/auth/session.svelte.ts';
   import Loading from '#lib/ui/Loading.svelte';
   import { toaster } from '#lib/ui/toaster.ts';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
@@ -20,6 +21,8 @@
   const steps = $derived(pfbSteps());
   const exportLinks = $derived(config.branding.explorePage.pfbExportUrls ?? []);
   let exportingIndex: number | null = $state(null);
+  const destroyed = new AbortController();
+  $effect(() => () => destroyed.abort());
 
   async function exportSignedToUrl(index: number, url?: string) {
     if (!url) {
@@ -28,15 +31,17 @@
     }
 
     exportingIndex = index;
+    const signal = AbortSignal.any([destroyed.signal, session.endSignal]);
 
     try {
       const signedUrl = await getSignedUrl(exportState.datasetId ?? '');
       if (signedUrl) {
-        openExternal(url + encodeURIComponent(signedUrl), url);
+        openExternal(url + encodeURIComponent(signedUrl), url, signal);
       } else {
         toaster.error({ title: 'Failed to get signed URL for export.', closable: true });
       }
     } catch (error) {
+      if (isAbortError(error)) return;
       console.error('Error during export:', error);
       toaster.error({
         title:

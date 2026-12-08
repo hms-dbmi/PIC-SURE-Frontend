@@ -435,6 +435,20 @@ describe('saving the dataset', () => {
     expect(exportState.saving).toBeUndefined();
   });
 
+  it('does not submit again when a token removal cuts the save short', async () => {
+    let abort: (error: unknown) => void = () => {};
+    mocks.submitQuery.mockReturnValueOnce(new Promise((_, reject) => (abort = reject)));
+    const save = exportState.saveDataset();
+
+    // A token removal aborts the end signal without running the onEnd listeners.
+    mocks.ended.abort();
+    abort(new DOMException('The operation was aborted.', 'AbortError'));
+
+    expect(await save).toBe(false);
+    expect(mocks.submitQuery).toHaveBeenCalledOnce();
+    expect(exportState.saving).toBeUndefined();
+  });
+
   it('ignores a save from a visit that was left', async () => {
     let finish: (value: { picsureResultId: string }) => void = () => {};
     mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));

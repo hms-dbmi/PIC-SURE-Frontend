@@ -40,6 +40,7 @@ import PfbExport from '#lib/explorer/export/PfbExport.svelte';
 import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
 import { ExportStatusError } from '#lib/api/picsure/query.ts';
+import { session } from '#lib/auth/session.svelte.ts';
 
 const SEND_TEXT =
   'Send your PFB file to your workspace. The platform opens in a new tab and imports the file.';
@@ -204,6 +205,60 @@ describe('export buttons', () => {
       ]);
     });
 
+    it('closes the confirmation when the session ends, so OK can no longer send the signed URL', async () => {
+      mocks.getSignedUrl.mockResolvedValue(signedUrl);
+      render(PfbExport);
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+      await screen.findByRole('button', { name: 'OK' });
+
+      session.removeToken();
+
+      await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+      expect(window.open).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when the session ended while the signed URL was on its way', async () => {
+      let resolveSignedUrl: (value: string) => void = () => {};
+      mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
+      render(PfbExport);
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+      session.removeToken();
+      resolveSignedUrl(signedUrl);
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Export to Terra' })).toBeEnabled(),
+      );
+      expect(dialog()).not.toBeInTheDocument();
+    });
+
+    it('closes the confirmation when the export leaves the page', async () => {
+      mocks.getSignedUrl.mockResolvedValue(signedUrl);
+      const { unmount } = render(PfbExport);
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+      await screen.findByRole('button', { name: 'OK' });
+
+      unmount();
+
+      await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+    });
+
+    it('asks nothing on another page when the export left while the signed URL was on its way', async () => {
+      let resolveSignedUrl: (value: string) => void = () => {};
+      mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
+      const { unmount } = render(PfbExport);
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+      unmount();
+      resolveSignedUrl(signedUrl);
+
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(dialog()).not.toBeInTheDocument();
+      expect(mocks.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'external_link.warning_shown' }),
+      );
+    });
+
     it('opens nothing on Cancel', async () => {
       mocks.getSignedUrl.mockResolvedValue(signedUrl);
       render(PfbExport);
@@ -230,6 +285,20 @@ describe('export buttons', () => {
       }),
     );
     expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it('shows no error when the end of the session cut the request short', async () => {
+    mocks.getSignedUrl.mockRejectedValue(
+      new DOMException('The operation was aborted.', 'AbortError'),
+    );
+    render(PfbExport);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Export to Terra' })).toBeEnabled(),
+    );
+    expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
   it('says the export is not ready when the wait for it runs out', async () => {

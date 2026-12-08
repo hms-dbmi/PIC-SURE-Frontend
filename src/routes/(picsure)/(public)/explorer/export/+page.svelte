@@ -26,7 +26,9 @@
   class NotExportable extends Error {}
 
   async function loadSaved(uuid: string) {
-    const dataset = await getDataset(encodeURIComponent(uuid));
+    const ended = session.endSignal;
+    const dataset = await getDataset(encodeURIComponent(uuid), ended);
+    ended.throwIfAborted();
     if (dataset.archived) {
       throw new NotExportable(
         'This dataset is deleted. Restore it from Manage Datasets to export it again.',

@@ -4,23 +4,36 @@
   import { log, createLog } from '#lib/telemetry/logger.ts';
 
   let open = $state(false);
-  let pending: { url: string; logUrl: string } | null = $state(null);
+  let pending: { url: string; logUrl: string } | null = $state.raw(null);
   let openInNewTab = $state(false);
 
   function show(url: string, newTab: boolean, logUrl = url) {
-    pending = { url, logUrl };
+    const shown = { url, logUrl };
+    pending = shown;
     openInNewTab = newTab;
     open = true;
     log(createLog('NAVIGATION', 'external_link.warning_shown', { url: logUrl, newTab }));
+    return shown;
   }
 
   /**
    * Opens url in a new tab, behind the external-link confirmation when CONFIRM_EXTERNAL_NAVIGATION
    * is on. logUrl replaces url in telemetry when url carries something that shouldn't be logged.
+   * Once signal aborts, nothing opens: the confirmation, if still asking, closes.
    */
-  export function openExternal(url: string, logUrl = url) {
+  export function openExternal(url: string, logUrl = url, signal?: AbortSignal) {
+    if (signal?.aborted) return;
     if (config.features.confirmExternalNavigation) {
-      show(url, true, logUrl);
+      const shown = show(url, true, logUrl);
+      signal?.addEventListener(
+        'abort',
+        () => {
+          if (pending !== shown) return;
+          pending = null;
+          open = false;
+        },
+        { once: true },
+      );
     } else {
       window.open(url, '_blank', 'noopener,noreferrer');
     }

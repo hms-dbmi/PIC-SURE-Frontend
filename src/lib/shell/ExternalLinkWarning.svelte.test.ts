@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
+    features: { confirmExternalNavigation: true },
     branding: {
       applicationName: 'PIC-SURE-TEST',
       externalLinkWarning: {},
@@ -23,7 +24,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   })),
 }));
 
-import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
+import ExternalLinkWarning, { openExternal } from '#lib/shell/ExternalLinkWarning.svelte';
 import { config } from '#lib/config/config.svelte.ts';
 import { log } from '#lib/telemetry/logger.ts';
 
@@ -247,5 +248,59 @@ describe('ExternalLinkWarning', () => {
 
     expect(screen.getByText('Custom new-tab message')).toBeInTheDocument();
     expect(screen.queryByText(/Custom message/)).not.toBeInTheDocument();
+  });
+
+  describe('openExternal', () => {
+    const dialog = () => screen.queryByTestId('app-external-link-warning');
+
+    it('closes the confirmation when its signal aborts, so OK can no longer open the url', async () => {
+      render(ExternalLinkWarning);
+      const controller = new AbortController();
+      openExternal(EXTERNAL_URL, EXTERNAL_URL, controller.signal);
+      flushSync();
+      expect(dialog()).toBeInTheDocument();
+
+      controller.abort();
+
+      await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing for a signal that has already aborted', () => {
+      render(ExternalLinkWarning);
+      openExternal(EXTERNAL_URL, EXTERNAL_URL, AbortSignal.abort());
+      flushSync();
+
+      expect(dialog()).not.toBeInTheDocument();
+      expect(actionsLogged('warning_shown')).toHaveLength(0);
+    });
+
+    it('leaves a later confirmation open when an earlier signal aborts', async () => {
+      render(ExternalLinkWarning);
+      const controller = new AbortController();
+      openExternal(EXTERNAL_URL, EXTERNAL_URL, controller.signal);
+      openExternal('https://example.org/later');
+      controller.abort();
+      flushSync();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+      expect(openSpy).toHaveBeenCalledExactlyOnceWith(
+        'https://example.org/later',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    it('drops a pending confirmation when the warning unmounts', () => {
+      const { unmount } = render(ExternalLinkWarning);
+      openExternal(EXTERNAL_URL);
+      flushSync();
+      unmount();
+
+      render(ExternalLinkWarning);
+      flushSync();
+
+      expect(dialog()).not.toBeInTheDocument();
+    });
   });
 });

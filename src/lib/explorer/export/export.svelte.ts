@@ -1,3 +1,4 @@
+import { isAbortError } from '#lib/api/errors.ts';
 import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
 import type { LastRun } from '#lib/api/picsure/lastRun.ts';
 import { submitQuery, waitUntilReady } from '#lib/api/picsure/query.ts';
@@ -325,8 +326,8 @@ class ExportState {
       let id: string;
       try {
         id = await submit();
-      } catch {
-        if (!current()) return false;
+      } catch (error) {
+        if (!current() || isAbortError(error)) return false;
         this.#saving = 'retrying';
         id = await submit();
       }

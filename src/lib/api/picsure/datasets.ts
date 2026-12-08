@@ -134,8 +134,10 @@ export async function getDatasets(): Promise<DataSet[]> {
   return expectArray(records, 'dataset list').map(mapDataset);
 }
 
-export async function getDataset(uuid: string): Promise<DataSet> {
-  return mapDataset(await request<unknown>(PicsurePaths.namedDataSet(uuid), { auth: 'open' }));
+export async function getDataset(uuid: string, signal?: AbortSignal): Promise<DataSet> {
+  return mapDataset(
+    await request<unknown>(PicsurePaths.namedDataSet(uuid), { auth: 'open', signal }),
+  );
 }
 
 export async function updateDataset(uuid: string, update: DatasetUpdate): Promise<DataSet> {
