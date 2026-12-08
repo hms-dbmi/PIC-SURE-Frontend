@@ -1,12 +1,35 @@
-<script lang="ts">
+<script module lang="ts">
   import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
   import { config } from '#lib/config/config.svelte.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
 
   let open = $state(false);
   let pendingUrl: string | null = $state(null);
+  let pendingLogUrl: string | null = $state(null);
   let openInNewTab = $state(false);
 
+  function show(url: string, newTab: boolean, logUrl: string) {
+    pendingUrl = url;
+    pendingLogUrl = logUrl;
+    openInNewTab = newTab;
+    open = true;
+    log(createLog('NAVIGATION', 'external_link.warning_shown', { url: logUrl, newTab }));
+  }
+
+  /**
+   * Opens url in a new tab, behind the external-link confirmation when CONFIRM_EXTERNAL_NAVIGATION
+   * is on. logUrl replaces url in telemetry when url carries something that shouldn't be logged.
+   */
+  export function openExternal(url: string, logUrl = url) {
+    if (config.features.confirmExternalNavigation) {
+      show(url, true, logUrl);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+</script>
+
+<script lang="ts">
   const cfg = $derived(config.branding.externalLinkWarning);
   const title = $derived(cfg.title || `Leaving ${config.branding.applicationName}`);
   const message = $derived(
@@ -32,19 +55,14 @@
     // Capture-phase preventDefault stops navigation, but the anchor's own click
     // handlers still run — a cancelled navigation still emits link_click logs.
     event.preventDefault();
-    openInNewTab =
+    show(
+      url.href,
       anchor.target === '_blank' ||
-      event.type === 'auxclick' ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey;
-    pendingUrl = url.href;
-    open = true;
-    log(
-      createLog('NAVIGATION', 'external_link.warning_shown', {
-        url: pendingUrl,
-        newTab: openInNewTab,
-      }),
+        event.type === 'auxclick' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey,
+      url.href,
     );
   }
 
@@ -54,7 +72,7 @@
     pendingUrl = null;
     log(
       createLog('NAVIGATION', 'external_link.confirmed', {
-        url,
+        url: pendingLogUrl,
         newTab: openInNewTab,
       }),
       { keepalive: true },
@@ -68,7 +86,7 @@
 
   function cancel() {
     if (!pendingUrl) return;
-    log(createLog('NAVIGATION', 'external_link.cancelled', { url: pendingUrl }));
+    log(createLog('NAVIGATION', 'external_link.cancelled', { url: pendingLogUrl }));
     pendingUrl = null;
   }
 </script>

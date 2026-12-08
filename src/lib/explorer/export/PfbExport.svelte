@@ -7,6 +7,7 @@
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import Button from '#lib/ui/Button.svelte';
+  import { openExternal } from '#lib/shell/ExternalLinkWarning.svelte';
   import { pfbSteps } from './analysisSteps.ts';
   import AnalysisStep from './AnalysisStep.svelte';
   import WorkspaceStep from './WorkspaceStep.svelte';
@@ -31,7 +32,7 @@
     try {
       const signedUrl = await getSignedUrl(exportState.datasetId ?? '');
       if (signedUrl) {
-        window.open(url + encodeURIComponent(signedUrl), '_blank', 'noopener,noreferrer');
+        openExternal(url + encodeURIComponent(signedUrl), url);
       } else {
         toaster.error({ title: 'Failed to get signed URL for export.', closable: true });
       }
