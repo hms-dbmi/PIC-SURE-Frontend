@@ -68,10 +68,10 @@
       );
     } catch (error) {
       console.error('Error in onCompleteHandler', error);
-      const message = userMessage(error, '');
-      if (message) {
-        toaster.error({ title: message, closable: true });
-      }
+      toaster.error({
+        title: userMessage(error, 'The download failed. Please try again.'),
+        closable: true,
+      });
       log(
         createLog(
           'DOWNLOAD',
