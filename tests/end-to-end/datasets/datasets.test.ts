@@ -174,7 +174,7 @@ test.describe('dataset', () => {
     await expect(firstRow).toBeVisible();
 
     // When
-    await table.getByRole('button', { name: 'Created' }).focus();
+    await table.getByRole('button', { name: 'Dataset', exact: true }).focus();
     await page.keyboard.press('ArrowDown');
 
     // Then
@@ -200,6 +200,73 @@ test.describe('dataset', () => {
 
     // Then
     await expect(page.getByTestId(`dataset-action-restore-${mockData[0].uuid}`)).toBeVisible();
+  });
+  test('Rows show the exported formats', async ({ page }) => {
+    // Given
+    const exported = {
+      ...mockData[0],
+      queries: [
+        { queryId: 'q-full', sample: false, resultType: 'DATAFRAME' },
+        { queryId: 'q-sample', sample: true, resultType: 'DATAFRAME_PFB' },
+      ],
+    };
+    await mockApiSuccess(page, datasetPath, [exported, mockData[1]]);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    const formats = page.getByTestId('dataset-active-table').getByRole('list', { name: 'Formats' });
+    await expect(formats.getByRole('listitem')).toHaveText(['Data frame (CSV)', 'Sample · PFB']);
+  });
+  test('Rows without exports say so', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, mockData);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.getByTestId('dataset-active-table')).toContainText('Not exported yet');
+  });
+  test('Open button navigates to dataset detail page', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, mockData);
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // When
+    await expect(async () => {
+      await page.getByTestId(`dataset-action-open-${mockData[0].uuid}`).click();
+      await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`), { timeout: 1000 });
+    }).toPass();
+
+    // Then
+    await expect(page.getByTestId('dataset-summary-container')).toBeVisible();
+  });
+  test('Rows fit a 400px window: the table scrolls in its wrapper, the page does not', async ({
+    page,
+  }) => {
+    // Given
+    await page.setViewportSize({ width: 400, height: 800 });
+    await mockApiSuccess(page, datasetPath, mockData);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+    const table = page.getByTestId('dataset-active-table');
+    await expect(table).toBeVisible();
+
+    // Then
+    const wrapper = table.locator('xpath=..');
+    const box = await wrapper.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(400);
+    const appPage = page.locator('#app-page');
+    expect(await appPage.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    // When
+    const open = page.getByTestId(`dataset-action-open-${mockData[0].uuid}`);
+    await open.scrollIntoViewIfNeeded();
+
+    // Then
+    await expect(open).toBeInViewport();
   });
   test('Error message on api error', async ({ page }) => {
     // Given

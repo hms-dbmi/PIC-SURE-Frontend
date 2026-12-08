@@ -10,7 +10,9 @@
 </script>
 
 <div class="flex items-center">
-  <span class="monospace">{value}</span>
+  <span class="monospace rounded-sm border border-surface-300 px-1.5 py-0.5 whitespace-nowrap"
+    >{value}</span
+  >
   <CopyButton
     data-testid="dataset-query-copy-{value}"
     useIcon

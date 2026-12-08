@@ -10,16 +10,16 @@
   import Content from '#lib/shell/Content.svelte';
   import ClientTable from '#lib/ui/datatable/ClientTable.svelte';
   import type { Column } from '#lib/ui/datatable/types.ts';
-  import CopyButtonCell from '#lib/datasets/components/cells/CopyButtonCell.svelte';
+  import DatasetCell from '#lib/datasets/components/cells/DatasetCell.svelte';
+  import FormatsCell from '#lib/datasets/components/cells/FormatsCell.svelte';
   import Actions from '#lib/datasets/components/cells/Actions.svelte';
   import Loading from '#lib/ui/Loading.svelte';
   import Button from '#lib/ui/Button.svelte';
 
   const columns: Column<DataSet>[] = [
-    { dataElement: 'name', label: 'Dataset ID Name' },
-    { dataElement: 'startTime', label: 'Created', sort: true },
-    { dataElement: 'queryId', label: 'Dataset ID', cell: queryId },
-    { dataElement: 'uuid', label: 'Actions', class: 'text-center', cell: actions },
+    { dataElement: 'rawStartTime', label: 'Dataset', sort: true, cell: dataset },
+    { dataElement: 'variants', label: 'Formats', cell: formats },
+    { dataElement: 'uuid', label: 'Actions', class: 'text-right', cell: actions },
   ];
 
   const rowClickHandler = ({ uuid }: DataSet) => {
@@ -27,8 +27,12 @@
   };
 </script>
 
-{#snippet queryId(row: DataSet)}
-  <CopyButtonCell value={row.queryId} />
+{#snippet dataset(row: DataSet)}
+  <DatasetCell dataset={row} />
+{/snippet}
+
+{#snippet formats(row: DataSet)}
+  <FormatsCell variants={row.variants} />
 {/snippet}
 
 {#snippet actions(row: DataSet)}
