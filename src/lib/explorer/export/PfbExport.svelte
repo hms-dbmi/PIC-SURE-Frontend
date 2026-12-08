@@ -31,7 +31,7 @@
     try {
       const signedUrl = await getSignedUrl(exportState.datasetId ?? '');
       if (signedUrl) {
-        window.open(url + encodeURIComponent(signedUrl), '_blank');
+        window.open(url + encodeURIComponent(signedUrl), '_blank', 'noopener,noreferrer');
       } else {
         toaster.error({ title: 'Failed to get signed URL for export.', closable: true });
       }

@@ -139,6 +139,7 @@ describe('export buttons', () => {
     expect(window.open).toHaveBeenCalledWith(
       'https://terra.example/import?url=' + encodeURIComponent('https://signed.example/file.avro'),
       '_blank',
+      'noopener,noreferrer',
     );
     expect(screen.getByRole('button', { name: 'Export to Seven Bridges' })).toBeEnabled();
     expect(screen.queryByText('Exporting…')).not.toBeInTheDocument();
