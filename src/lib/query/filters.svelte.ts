@@ -245,7 +245,7 @@ export class FilterState {
     if (this.#phenotypic.length === 0) return;
 
     const consents = await session.ensureConsentsLoaded();
-    if (!consents) return;
+    if (!consents?.length) return;
 
     const count = this.#removeWhere(
       (filter) => !isGenomic(filter) && !hasConsentForFilter(filter, consents),
