@@ -47,7 +47,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
 }));
 
 import type { DictionaryFacetResult } from '#lib/api/picsure/dictionary.types.ts';
-import { searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
+import { conceptLookup, searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
 
 function facetResponse(categoryName: string, zeroCountFacet = 'empty'): DictionaryFacetResult[] {
   return [
@@ -207,5 +207,19 @@ describe('consents follow the explore mode', () => {
     } finally {
       mockState.accessUnavailable = false;
     }
+  });
+});
+
+describe('conceptLookup', () => {
+  it('reads an any-record-of filter back from its concept tree at full depth', async () => {
+    const conceptPath = '\\phs1\\visits\\';
+    mockState.requestSpy.mockResolvedValueOnce({ conceptPath, children: [] });
+
+    await conceptLookup.getConceptTree('phs1', conceptPath);
+
+    expect(mockState.requestSpy).toHaveBeenCalledWith(
+      expect.stringContaining('phs1'),
+      expect.objectContaining({ query: { depth: 100 }, body: conceptPath }),
+    );
   });
 });

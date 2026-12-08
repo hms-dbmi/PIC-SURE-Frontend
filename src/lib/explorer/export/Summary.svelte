@@ -5,7 +5,7 @@
 
   let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
 
-  const participantCount = $derived(participants ?? resultCountsState.total ?? 0);
+  const participantCount = $derived(participants ?? exportState.cohortTotal ?? 0);
   const dataPointCount = $derived(dataPoints ?? exportState.dataPoints ?? 0);
 
   /** Locale-formats numbers; obfuscated counts such as "< 10" arrive as strings and pass through. */
@@ -18,7 +18,7 @@
   }
 
   onMount(async () => {
-    await resultCountsState.ensureLoaded(() => false);
+    if (!exportState.savedDataset) await resultCountsState.ensureLoaded(() => false);
   });
 </script>
 

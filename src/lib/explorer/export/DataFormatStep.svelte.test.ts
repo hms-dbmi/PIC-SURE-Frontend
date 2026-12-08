@@ -41,6 +41,7 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 
 import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
+import { createQuery } from '#lib/query/query.ts';
 
 const smallCohort =
   /^Your cohort has 64 participants, so a sample would be your whole cohort\. You will receive the same data either way\.$/;
@@ -171,5 +172,24 @@ describe('DataFormatStep', () => {
         'An error occurred while getting the dataset ID. Please try again later.',
       ),
     ).toBeTruthy();
+  });
+
+  it('locks the name of a saved dataset and says the export joins it', () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Obese adults, diabetic markers',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      variants: [],
+      participants: 64,
+    });
+    render(DataFormatStep);
+
+    const name = screen.getByLabelText('Name your dataset');
+    expect(name).toHaveValue('Obese adults, diabetic markers');
+    expect(name).toHaveAttribute('readonly');
+    expect(name).toHaveAccessibleDescription('This export is added to your saved dataset.');
+    expect(
+      screen.queryByText('You will find it under this name on the Manage Datasets page.'),
+    ).toBeNull();
   });
 });

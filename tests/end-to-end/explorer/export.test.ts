@@ -4,6 +4,7 @@ import {
   mockApiSuccess,
   mockApiSuccessByMethod,
   mockApiConfig,
+  mockApiFail,
   mockQuerySync,
 } from '../custom-context';
 import {
@@ -21,6 +22,7 @@ import {
   availableDatasetResponse,
   picsureUser,
   mockDataWithChildren,
+  datasets,
 } from '../../support/mock-data';
 import {
   getOption,
@@ -942,5 +944,82 @@ test.describe('Export Page', () => {
     expect(request.postData()).toBeNull();
     expect(download).toBeTruthy();
     await expect(page.getByRole('dialog')).not.toBeVisible();
+  });
+});
+
+test.describe('Export from a saved dataset', () => {
+  const saved = datasets[0];
+  const storedQuery = JSON.parse(saved.query.query).query;
+  const namedDatasetPath = '*/**/picsure/operations/dataset/named';
+
+  test.beforeEach(async ({ page }) => {
+    await mockApiConfig(page, {
+      features: baseExportFeatures,
+      settings: baseExportSettings,
+    });
+  });
+
+  test('opens at Data Format with the name locked, submits only the stored query, and leaves Explore as it was', async ({
+    page,
+  }) => {
+    // Given: an Explore cohort with a filter, and a saved dataset with another one
+    await setupExportPageAndAddFilterAndExport(page);
+    const exploreFilters = await page.evaluate(() => sessionStorage.getItem('filterTree'));
+    expect(JSON.parse(exploreFilters ?? '{}').children[0].id).toBe(mockData.content[0].conceptPath);
+    await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
+    await mockApiFail(page, `${conceptsDetailPath}/STUDY123`, 'failed');
+    await mockDatasetSave(page);
+    const submitted: unknown[] = [];
+    await page.route(queryPath, async (route: Route) => {
+      submitted.push(route.request().postDataJSON());
+      await route.fulfill({ json: newDatasetResponse });
+    });
+    const namedDatasetWrites: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/dataset/named') && request.method() !== 'GET') {
+        namedDatasetWrites.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    await page.goto(`/dataset/${saved.uuid}`);
+    await userIsLoggedIn(page);
+
+    // When
+    await expect(async () => {
+      await page.getByTestId('dataset-export').click();
+      await expect(page).toHaveURL(new RegExp(`/explorer/export\\?dataset=${saved.uuid}$`));
+    }).toPass();
+
+    // Then: Data Format, with the dataset's name locked
+    const header = page.locator('header.step-header');
+    await expect(header).toHaveText('Choose a Data Format:');
+    const name = page.getByLabel('Name your dataset');
+    await expect(name).toHaveValue(saved.name);
+    await expect(name).toHaveAttribute('readonly');
+    await expect(page.getByText('This export is added to your saved dataset.')).toBeVisible();
+    await expect(page.getByTestId('ui-page-back')).toHaveText('Back to Dataset');
+
+    // Back reaches the saved cohort's details
+    await page.getByTestId('ui-stepper-back').click();
+    await expect(header).toHaveText('Review Cohort Details:');
+    await expect(page.getByTestId('export-sample-ids-checkbox')).toHaveCount(0);
+    await page.getByTestId('ui-stepper-next').click();
+    await expect(header).toHaveText('Choose a Data Format:');
+
+    await page.getByTestId('export-type-pfb').locator('..').click();
+    await page.getByTestId('ui-stepper-next').click();
+
+    await expect(header).toHaveText(
+      'Start Analysis: Follow these two steps to start your analysis.',
+    );
+    await expect(page.getByTestId('export-dataset-name')).toHaveText(saved.name);
+    await expect(page.getByTestId('export-dataset-id')).toContainText(
+      newDatasetResponse.picsureResultId,
+    );
+    expect(submitted).toEqual([{ query: { ...storedQuery, expectedResultType: 'DATAFRAME_PFB' } }]);
+    expect(namedDatasetWrites).toEqual([]);
+    expect(await page.evaluate(() => sessionStorage.getItem('filterTree'))).toBe(exploreFilters);
+
+    await page.getByTestId('ui-page-back').click();
+    await expect(page).toHaveURL(new RegExp(`/dataset/${saved.uuid}$`));
   });
 });

@@ -1,4 +1,8 @@
-import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
+import {
+  createDatasetName,
+  datasetNameError,
+  type QueryVariant,
+} from '#lib/api/picsure/datasets.ts';
 import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
@@ -16,7 +20,7 @@ import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
-import type { ExpectedResultType } from '#lib/query/query.ts';
+import { toQueryJson, type ExpectedResultType, type Query } from '#lib/query/query.ts';
 import { createLog, log } from '#lib/telemetry/logger.ts';
 import { withBackoff } from '#lib/utils/backoff.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
@@ -51,6 +55,20 @@ export type ExportResultType = Extract<
 >;
 
 /**
+ * A saved dataset exported again from View Dataset. Its stored query is submitted with another
+ * result type or amount, which the backend files as a variant of the same dataset, so no named
+ * dataset is created or updated.
+ */
+export interface SavedDatasetExport {
+  uuid: string;
+  name: string;
+  query: Query;
+  variants: readonly QueryVariant[];
+  /** The cohort's participants, or undefined when counting them failed. */
+  participants: number | undefined;
+}
+
+/**
  * Why saving the dataset failed: submitting its query, or saving it under its name. A refused
  * name's error is a message to show as it is.
  */
@@ -73,6 +91,7 @@ class ExportState {
   #saving: 'creating' | 'retrying' | undefined = $state();
   #saveFailure: SaveFailure | undefined = $state.raw();
   #downloadLocked = $state(true);
+  #saved: SavedDatasetExport | undefined = $state.raw();
   #visit = 0;
 
   get variables(): readonly ExportInterface[] {
@@ -123,17 +142,32 @@ class ExportState {
     if (variables.length !== 0) explorerPanel.show();
   }
 
+  /** The saved dataset being exported again, or undefined for an export of the Explore cohort. */
+  get savedDataset() {
+    return this.#saved;
+  }
+
+  /** A saved dataset's variables are its stored columns, less the system fields. */
   get variableCount(): number {
+    if (this.#saved) {
+      const systemFields = config.settings.exportSystemFields;
+      return new Set(this.#saved.query.select.filter((path) => !systemFields.includes(path))).size;
+    }
     return exportVariableCount(filterState.phenotypic, this.#variables.length);
   }
 
+  /** The cohort's participant count: the saved dataset's, or Explore's, which may be obfuscated. */
+  get cohortTotal(): number | string | undefined {
+    return this.#saved ? this.#saved.participants : resultCountsState.total;
+  }
+
   get dataPoints(): number | undefined {
-    return dataPoints(resultCountsState.total, this.variableCount);
+    return dataPoints(this.cohortTotal, this.variableCount);
   }
 
   /** The participants the export holds: the cohort, or at most the sample size for a sample. */
   get participants(): number {
-    const total = typeof resultCountsState.total === 'number' ? resultCountsState.total : 0;
+    const total = typeof this.cohortTotal === 'number' ? this.cohortTotal : 0;
     return this.sample ? Math.min(total, config.settings.sampleSize) : total;
   }
 
@@ -142,6 +176,10 @@ class ExportState {
   }
 
   get sizeCheck() {
+    if (this.#saved) {
+      const count = { pending: false, failed: this.#saved.participants === undefined };
+      return checkSize(count, this.dataPoints, this.maxDataPoints);
+    }
     const { loading, snapshot } = resultCountsState;
     // An empty descriptor key is the snapshot before any count. A failed count keeps its key and
     // stores a total of 0, so its error flag is what marks it.
@@ -221,16 +259,30 @@ class ExportState {
   }
 
   /**
+   * Exports a saved dataset again: its stored query and name stand in for the Explore cohort's,
+   * which stay as they are. `resetStepper` returns to exporting the Explore cohort.
+   */
+  openSavedDataset(saved: SavedDatasetExport) {
+    assertNoSsrWrite('exportState');
+    this.#saved = saved;
+    this.#datasetName = saved.name;
+    this.#request = { query: toQueryJson({ ...saved.query, sample: false }) };
+  }
+
+  /**
    * Checks the dataset name, submits the export with the chosen result type and amount, retrying
-   * once, then saves it under that name. Resolves false, with `saveFailure` set, when any step
-   * fails, or when the stepper was reset meanwhile.
+   * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
+   * export reuses the variant it already has, or submits the stored query, and saves nothing.
+   * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
+   * meanwhile.
    */
   async saveDataset(): Promise<boolean> {
     assertNoSsrWrite('exportState');
     const visit = this.#visit;
     const current = () => visit === this.#visit;
+    const saved = this.#saved;
     const name = this.#datasetName ?? '';
-    const nameError = datasetNameError(name);
+    const nameError = saved ? undefined : datasetNameError(name);
     if (nameError) {
       this.#saveFailure = { stage: 'name', error: nameError };
       return false;
@@ -239,12 +291,22 @@ class ExportState {
       ...this.#request,
       query: { ...this.#request.query, expectedResultType: this.#resultType },
     };
+    const variant = saved?.variants.find(
+      (v) => v.resultType === this.#resultType && v.sample === this.sample,
+    );
+    if (variant) {
+      this.setDatasetId(variant.queryId);
+      this.#saveFailure = undefined;
+      return true;
+    }
     const request = structuredClone(this.#request);
-    request.query.select = [
-      ...config.settings.exportSystemFields,
-      ...request.query.select,
-      ...this.#variables.map(({ conceptPath }) => conceptPath),
-    ];
+    if (!saved) {
+      request.query.select = [
+        ...config.settings.exportSystemFields,
+        ...request.query.select,
+        ...this.#variables.map(({ conceptPath }) => conceptPath),
+      ];
+    }
     if (this.sample) request.query.sample = true;
     const submit = async () => {
       const { picsureResultId } = await submitQuery(request);
@@ -267,6 +329,10 @@ class ExportState {
       }
       if (!current()) return false;
       this.setDatasetId(id);
+      if (saved) {
+        log(createLog('DATA', 'dataset.export', { uuid: saved.uuid, datasetId: id }));
+        return true;
+      }
       log(createLog('DATA', 'dataset.create', { name, datasetId: id }));
       stage = 'name';
       await createDatasetName(id, name);
@@ -316,6 +382,7 @@ class ExportState {
     this.#saving = undefined;
     this.#saveFailure = undefined;
     this.#downloadLocked = true;
+    this.#saved = undefined;
     this.#request = buildRequest(null);
   }
 }

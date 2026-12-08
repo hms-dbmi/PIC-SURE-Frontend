@@ -93,9 +93,11 @@ import {
   ExportStatusError,
   exportState,
   mapSearchResultAsExport,
+  type SavedDatasetExport,
 } from '#lib/explorer/export/export.svelte.ts';
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
+import { createQuery, toQueryJson } from '#lib/query/query.ts';
 
 const variable = (conceptPath: string, studyId?: string) => ({
   ...mapSearchResultAsExport({ conceptPath, name: conceptPath } as SearchResult),
@@ -324,6 +326,100 @@ describe('saving the dataset', () => {
     expect(exportState.datasetId).toBeUndefined();
     expect(exportState.saving).toBeUndefined();
     expect(mocks.createDatasetName).not.toHaveBeenCalled();
+  });
+});
+
+describe('exporting a saved dataset', () => {
+  const storedQuery = createQuery({
+    select: ['\\_consents\\', '\\phs1\\age\\', '\\phs1\\sex\\', '\\phs1\\age\\'],
+    phenotypicClause: {
+      type: 'PhenotypicFilter',
+      phenotypicFilterType: 'FILTER',
+      conceptPath: '\\phs1\\sex\\',
+      values: ['Female'],
+      not: false,
+    },
+    expectedResultType: 'DATAFRAME',
+  });
+  const savedDataset = (overrides: Partial<SavedDatasetExport> = {}): SavedDatasetExport => ({
+    uuid: 'dataset-uuid',
+    name: 'Obese adults, diabetic markers',
+    query: storedQuery,
+    variants: [{ queryId: 'csv-id', sample: false, resultType: 'DATAFRAME' }],
+    participants: 1861,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    mocks.submitQuery.mockResolvedValue({ picsureResultId: 'variant-id' });
+    exportState.add(variable('\\explore\\variable\\'));
+  });
+
+  it('counts the stored cohort and its columns, not the Explore cohort', () => {
+    mocks.total = 5;
+    mocks.countStatus = 'loading';
+    exportState.openSavedDataset(savedDataset());
+
+    expect(exportState.cohortTotal).toBe(1861);
+    expect(exportState.variableCount).toBe(2);
+    expect(exportState.dataPoints).toBe(3722);
+    expect(exportState.sizeCheck).toBe('ok');
+    expect(exportState.datasetName).toBe('Obese adults, diabetic markers');
+    expect(exportState.hasName).toBe(true);
+  });
+
+  it('holds the export when the stored cohort could not be counted', () => {
+    exportState.openSavedDataset(savedDataset({ participants: undefined }));
+
+    expect(exportState.sizeCheck).toBe('unknown');
+  });
+
+  it('submits the stored query with the chosen type and amount, and saves no name', async () => {
+    mocks.canSample = true;
+    exportState.openSavedDataset(savedDataset());
+    exportState.setResultType('DATAFRAME_PFB');
+    exportState.setSample(true);
+
+    expect(await exportState.saveDataset()).toBe(true);
+
+    expect(mocks.submitQuery).toHaveBeenCalledWith({
+      query: toQueryJson({ ...storedQuery, expectedResultType: 'DATAFRAME_PFB', sample: true }),
+    });
+    expect(mocks.createDatasetName).not.toHaveBeenCalled();
+    expect(exportState.datasetId).toBe('variant-id');
+    expect(exportState.datasetName).toBe('Obese adults, diabetic markers');
+    expect(exportState.saveFailure).toBeUndefined();
+    expect(exportState.variables.map((v) => v.conceptPath)).toEqual(['\\explore\\variable\\']);
+  });
+
+  it('reuses the variant the dataset already has without submitting', async () => {
+    exportState.openSavedDataset(savedDataset());
+
+    expect(await exportState.saveDataset()).toBe(true);
+
+    expect(mocks.submitQuery).not.toHaveBeenCalled();
+    expect(exportState.datasetId).toBe('csv-id');
+    expect(exportState.downloadLocked).toBe(true);
+  });
+
+  it('submits a full export of a variant stored only as a sample', async () => {
+    exportState.openSavedDataset(
+      savedDataset({ variants: [{ queryId: 'sample-id', sample: true, resultType: 'DATAFRAME' }] }),
+    );
+
+    expect(await exportState.saveDataset()).toBe(true);
+
+    expect(mocks.submitQuery.mock.calls[0][0].query).not.toHaveProperty('sample');
+    expect(exportState.datasetId).toBe('variant-id');
+  });
+
+  it('returns to the Explore cohort when the stepper resets', () => {
+    exportState.openSavedDataset(savedDataset());
+    exportState.resetStepper();
+
+    expect(exportState.savedDataset).toBeUndefined();
+    expect(exportState.cohortTotal).toBe(100);
+    expect(exportState.datasetName).toBeUndefined();
   });
 });
 
