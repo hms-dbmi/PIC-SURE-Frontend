@@ -1,0 +1,175 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+
+const mocks = vi.hoisted(() => ({
+  submitQuery: vi.fn(),
+  createDatasetName: vi.fn(),
+  log: vi.fn(),
+  canSample: true,
+  total: 1861,
+  explorer: { enablePfbExport: true, enableExportTimeseries: false },
+}));
+
+vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('#lib/api/picsure/query.ts', () => ({ submitQuery: mocks.submitQuery }));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  createDatasetName: mocks.createDatasetName,
+}));
+vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => mocks.canSample }));
+vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
+  log: mocks.log,
+}));
+vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
+  resultCountsState: {
+    get total() {
+      return mocks.total;
+    },
+    loading: false,
+    ensureLoaded: vi.fn(),
+    snapshot: { descriptorKey: 'key', summary: { hasError: false } },
+  },
+}));
+vi.mock('#lib/config/config.svelte.ts', () => ({
+  config: {
+    features: { explorer: mocks.explorer },
+    settings: { exportSystemFields: [], maxDataPointsForExport: 0, sampleSize: 100 },
+  },
+}));
+
+import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
+import { exportState } from '#lib/explorer/export/export.svelte.ts';
+
+const smallCohort =
+  /^Your cohort has 64 participants, so a sample would be your whole cohort\. You will receive the same data either way\.$/;
+
+afterEach(() => {
+  cleanup();
+  mocks.canSample = true;
+  mocks.total = 1861;
+  mocks.explorer.enablePfbExport = true;
+  mocks.explorer.enableExportTimeseries = false;
+  exportState.resetStepper();
+  vi.clearAllMocks();
+});
+
+describe('DataFormatStep', () => {
+  it('lays out the name, the formats with their preview, the amount and the hint in order', () => {
+    const { container } = render(DataFormatStep);
+
+    const name = screen.getByLabelText('Name your dataset');
+    const formats = screen.getByRole('radiogroup', { name: 'Data format' });
+    const preview = screen.getByTestId('format-preview');
+    const amount = screen.getByRole('radiogroup', { name: 'Amount of data' });
+    const hint = screen.getByRole('link', { name: 'Manage Datasets page' });
+    const order = [name, formats, preview, amount, hint];
+    const all = [...container.querySelectorAll('*')];
+    expect(order.map((element) => all.indexOf(element))).toEqual(
+      order.map((element) => all.indexOf(element)).toSorted((a, b) => a - b),
+    );
+    expect(hint.getAttribute('href')).toBe('/dataset');
+    expect(hint.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'You can change this later on the Manage Datasets page.',
+    );
+  });
+
+  it.each([
+    [{ enablePfbExport: true, enableExportTimeseries: true }, ['CSV', 'Time series', 'PFB']],
+    [{ enablePfbExport: false, enableExportTimeseries: false }, ['CSV']],
+  ])('offers the formats the flags allow (%o)', (flags, labels) => {
+    Object.assign(mocks.explorer, flags);
+    render(DataFormatStep);
+
+    const radios = screen.getAllByRole('radio', { name: /Data frame|Time series|PFB/ });
+    expect(
+      radios.map((radio) => radio.closest('label')?.querySelector('.font-bold')?.textContent),
+    ).toEqual(labels.map((label) => (label === 'CSV' ? 'Data frame (CSV)' : label)));
+    expect(screen.getByRole('radio', { name: /Data frame \(CSV\)/ })).toBeChecked();
+  });
+
+  it('previews and logs the chosen format', async () => {
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: /PFB/ }));
+
+    expect(exportState.resultType).toBe('DATAFRAME_PFB');
+    expect(screen.getByText('Data dictionary')).toBeTruthy();
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'export.select_type',
+        metadata: { type: 'DATAFRAME_PFB' },
+      }),
+    );
+  });
+
+  it('leaves out the amount of data when the user cannot sample', () => {
+    mocks.canSample = false;
+    render(DataFormatStep);
+
+    expect(screen.queryByText('Amount of data')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Sample Dataset' })).toBeNull();
+  });
+
+  it('logs the chosen amount and previews a sample', async () => {
+    render(DataFormatStep);
+    expect(screen.getByRole('radio', { name: 'Full Dataset' })).toBeChecked();
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    await waitFor(() => expect(exportState.sample).toBe(true));
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'export.select_amount', metadata: { sample: true } }),
+    );
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /100 participants \(sample\)\.$/,
+    );
+    expect(screen.getByText(/About 100 participants, drawn from each consent group/)).toBeTruthy();
+    expect(screen.queryByText(smallCohort)).toBeNull();
+  });
+
+  it('says a sample of a small cohort is the whole cohort', async () => {
+    mocks.total = 64;
+    render(DataFormatStep);
+    expect(screen.queryByText(smallCohort)).toBeNull();
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      smallCohort,
+    );
+  });
+
+  it('shows the timed loader and freezes the choices while the dataset saves', async () => {
+    let finish: (value: { picsureResultId: string }) => void = () => {};
+    mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    exportState.setDatasetName('mine');
+    render(DataFormatStep);
+
+    const saved = exportState.saveDataset();
+
+    expect(await screen.findByText('Creating dataset ID…')).toBeTruthy();
+    expect(screen.getByLabelText('Name your dataset')).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /PFB/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Sample Dataset' })).toBeDisabled();
+    finish({ picsureResultId: 'id' });
+    await saved;
+    await waitFor(() => expect(screen.queryByText('Creating dataset ID…')).toBeNull());
+    expect(screen.getByLabelText('Name your dataset')).toBeEnabled();
+  });
+
+  it('says when the dataset ID could not be created', async () => {
+    mocks.submitQuery.mockRejectedValue(new Error('unavailable'));
+    exportState.setDatasetName('mine');
+    render(DataFormatStep);
+
+    await exportState.saveDataset();
+
+    expect(
+      await screen.findByText(
+        'An error occurred while getting the dataset ID. Please try again later.',
+      ),
+    ).toBeTruthy();
+  });
+});

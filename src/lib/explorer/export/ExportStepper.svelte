@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { config } from '#lib/config/config.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
@@ -14,8 +14,7 @@
   // Steps
   import ReviewStep from './ReviewStep.svelte';
   import TreeStep from './TreeStep.svelte';
-  import TypeStep from './TypeStep.svelte';
-  import SaveDatasetStep from './SaveDatasetStep.svelte';
+  import DataFormatStep from './DataFormatStep.svelte';
   import TabbedAnalysisStep from './TabbedAnalysisStep.svelte';
   import PfbExport from './PfbExport.svelte';
   import AnalysisPlatformLinks from './AnalysisPlatformLinks.svelte';
@@ -25,7 +24,6 @@
   const { rows = [] }: { rows?: ExportRowInterface[] } = $props();
 
   let statusPromise: Promise<unknown> = $state(Promise.resolve());
-  let saveDatasetPromise: Promise<void> = $state(Promise.resolve());
 
   const resultType = $derived(exportState.request.query.expectedResultType);
   const isDataFrame = $derived(resultType === 'DATAFRAME' || resultType === 'DATAFRAME_TIMESERIES');
@@ -44,18 +42,16 @@
         return query;
       }),
     );
-    if (!config.features.explorer.enablePfbExport) {
-      exportState.setResultType('DATAFRAME');
-    }
   });
+  onDestroy(() => exportState.resetStepper());
 
-  function onNextHandler(step: number, stepName: string) {
-    log(createLog('EXPORT', 'export.stepper_next', { step, stepName }));
+  async function onNextHandler(step: number, stepName: string): Promise<boolean> {
     if (stepName === 'start') {
-      saveDatasetPromise = exportState.saveDataset().then(() => {
-        statusPromise = exportState.waitForExport();
-      });
+      if (!(await exportState.saveDataset())) return false;
+      statusPromise = exportState.waitForExport();
     }
+    log(createLog('EXPORT', 'export.stepper_next', { step, stepName }));
+    return true;
   }
 
   function onBackHandler(step: number, stepName: string) {
@@ -91,58 +87,35 @@
       <TreeStep />
     </Step>
   {/if}
-  {#if config.features.explorer.enablePfbExport}
-    <Step name="select-type" label="Data Format" locked={exportState.resultType === undefined}>
-      {#snippet header()}Review and Save Dataset:{/snippet}
-      <TypeStep />
-    </Step>
-  {/if}
-  <Step name="save-dataset" label="Save Dataset" locked={!exportState.canSave}>
-    {#snippet header()}Save Dataset ID:{/snippet}
-    <SaveDatasetStep />
+  <Step name="data-format" label="Data Format" locked={!exportState.hasName}>
+    {#snippet header()}Choose a Data Format:{/snippet}
+    <DataFormatStep {rows} />
   </Step>
   <Step name="start" label="Start Analysis" locked={exportState.downloadLocked}>
     {#snippet header()}Start Analysis:{/snippet}
     <section class="flex flex-col w-full h-full items-center">
-      {#await saveDatasetPromise}
-        <Loading ring size="medium" label="Saving" />
+      {#await statusPromise}
+        <Loading ring size="medium" label="Preparing" />
       {:then}
-        {#await statusPromise}
-          <Loading ring size="medium" label="Preparing" />
-        {:then}
-          {#if isDataFrame}
-            <TabbedAnalysisStep />
-          {:else if showPfbExportStep}
-            <PfbExport />
-          {/if}
-          {#if isDataFrame && config.features.analyzeApi}
-            <div class="flex justify-center">
-              <UserToken />
-            </div>
-          {/if}
-          <AnalysisPlatformLinks />
-        {:catch e}
+        {#if isDataFrame}
+          <TabbedAnalysisStep />
+        {:else if showPfbExportStep}
+          <PfbExport />
+        {/if}
+        {#if isDataFrame && config.features.analyzeApi}
           <div class="flex justify-center">
-            <ErrorAlert
-              title="An error occurred while preparing your dataset. Please try again. If this problem persists, please
-            contact an administrator."
-            >
-              {#if e instanceof ExportStatusError}
-                <p>{e.message}</p>
-              {/if}
-            </ErrorAlert>
-            <div class="hidden">{e}</div>
+            <UserToken />
           </div>
-        {/await}
+        {/if}
+        <AnalysisPlatformLinks />
       {:catch e}
         <div class="flex justify-center">
           <ErrorAlert
-            title="An error occurred while saving your dataset. Please try again. If this problem persists, please
-          contact an administrator."
+            title="An error occurred while preparing your dataset. Please try again. If this problem persists, please
+            contact an administrator."
           >
-            <!-- createDatasetName refuses an invalid name with a message to show as it is. -->
-            {#if typeof e === 'string'}
-              <p>{e}</p>
+            {#if e instanceof ExportStatusError}
+              <p>{e.message}</p>
             {/if}
           </ErrorAlert>
           <div class="hidden">{e}</div>

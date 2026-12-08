@@ -1,8 +1,9 @@
-import { createDatasetName } from '#lib/api/picsure/datasets.ts';
-import { getQueryStatus } from '#lib/api/picsure/query.ts';
+import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
+import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
+import { canSample } from '#lib/explorer/mode.ts';
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import {
   DEFAULT_MAX_DATA_POINTS,
@@ -16,6 +17,7 @@ import { buildRequest } from '#lib/query/build.ts';
 import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
 import type { ExpectedResultType } from '#lib/query/query.ts';
+import { createLog, log } from '#lib/telemetry/logger.ts';
 import { withBackoff } from '#lib/utils/backoff.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 import { objectUUID } from '#lib/utils/uuid.ts';
@@ -43,17 +45,35 @@ export class ExportStatusError extends Error {
   }
 }
 
+export type ExportResultType = Extract<
+  ExpectedResultType,
+  'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
+>;
+
+/**
+ * Why saving the dataset failed: submitting its query, or saving it under its name. A refused
+ * name's error is a message to show as it is.
+ */
+interface SaveFailure {
+  stage: 'submit' | 'name';
+  error: unknown;
+}
+
 /**
  * The variables added for export, and the export stepper's progress: the request it exports,
- * the result type, the dataset it saves and whether its download is ready.
+ * the result type and amount, the dataset it saves and whether its download is ready.
  */
 class ExportState {
   #variables: ExportInterface[] = $state.raw([]);
   #request: QueryRequest = $state.raw(buildRequest(null));
-  #resultType: ExpectedResultType | undefined = $state();
+  #resultType: ExportResultType = $state('DATAFRAME');
+  #sample = $state(false);
   #datasetId: string | undefined = $state();
   #datasetName: string | undefined = $state();
+  #saving: 'creating' | 'retrying' | undefined = $state();
+  #saveFailure: SaveFailure | undefined = $state.raw();
   #downloadLocked = $state(true);
+  #visit = 0;
 
   get variables(): readonly ExportInterface[] {
     return this.#variables;
@@ -134,6 +154,11 @@ class ExportState {
     return this.#resultType;
   }
 
+  /** Whether to export a sample; never while the user can't sample. */
+  get sample(): boolean {
+    return this.#sample && canSample();
+  }
+
   get datasetId() {
     return this.#datasetId;
   }
@@ -142,8 +167,16 @@ class ExportState {
     return this.#datasetName;
   }
 
-  get canSave(): boolean {
-    return (this.#datasetName?.length ?? 0) > 2 && (this.#datasetId?.length ?? 0) > 0;
+  get hasName(): boolean {
+    return Boolean(this.#datasetName?.trim());
+  }
+
+  get saving() {
+    return this.#saving;
+  }
+
+  get saveFailure() {
+    return this.#saveFailure;
   }
 
   get downloadLocked() {
@@ -155,16 +188,14 @@ class ExportState {
     this.#request = request;
   }
 
-  /** Sets the request's result type to the one chosen, or a data frame. */
-  useChosenResultType() {
-    assertNoSsrWrite('exportState');
-    const expectedResultType = this.#resultType || 'DATAFRAME';
-    this.#request = { ...this.#request, query: { ...this.#request.query, expectedResultType } };
-  }
-
-  setResultType(type: ExpectedResultType | undefined) {
+  setResultType(type: ExportResultType) {
     assertNoSsrWrite('exportState');
     this.#resultType = type;
+  }
+
+  setSample(sample: boolean) {
+    assertNoSsrWrite('exportState');
+    this.#sample = sample;
   }
 
   setDatasetId(id: string | undefined) {
@@ -183,9 +214,63 @@ class ExportState {
     this.#downloadLocked = locked;
   }
 
-  async saveDataset(): Promise<void> {
-    if (!this.#datasetId) throw new Error('No dataset ID provided');
-    await createDatasetName(this.#datasetId, this.#datasetName ?? '');
+  /**
+   * Checks the dataset name, submits the export with the chosen result type and amount, retrying
+   * once, then saves it under that name. Resolves false, with `saveFailure` set, when any step
+   * fails, or when the stepper was reset meanwhile.
+   */
+  async saveDataset(): Promise<boolean> {
+    assertNoSsrWrite('exportState');
+    const visit = this.#visit;
+    const current = () => visit === this.#visit;
+    const name = this.#datasetName ?? '';
+    const nameError = datasetNameError(name);
+    if (nameError) {
+      this.#saveFailure = { stage: 'name', error: nameError };
+      return false;
+    }
+    this.#request = {
+      ...this.#request,
+      query: { ...this.#request.query, expectedResultType: this.#resultType },
+    };
+    const request = structuredClone(this.#request);
+    request.query.select = [
+      ...config.settings.exportSystemFields,
+      ...request.query.select,
+      ...this.#variables.map(({ conceptPath }) => conceptPath),
+    ];
+    if (this.sample) request.query.sample = true;
+    const submit = async () => {
+      const { picsureResultId } = await submitQuery(request);
+      if (!picsureResultId) throw new Error('No dataset ID returned');
+      return picsureResultId;
+    };
+
+    this.setDatasetId(undefined);
+    this.#saveFailure = undefined;
+    this.#saving = 'creating';
+    let stage: SaveFailure['stage'] = 'submit';
+    try {
+      let id: string;
+      try {
+        id = await submit();
+      } catch {
+        if (!current()) return false;
+        this.#saving = 'retrying';
+        id = await submit();
+      }
+      if (!current()) return false;
+      this.setDatasetId(id);
+      log(createLog('DATA', 'dataset.create', { name, datasetId: id }));
+      stage = 'name';
+      await createDatasetName(id, name);
+      return current();
+    } catch (error) {
+      if (current()) this.#saveFailure = { stage, error };
+      return false;
+    } finally {
+      if (current()) this.#saving = undefined;
+    }
   }
 
   /**
@@ -217,9 +302,13 @@ class ExportState {
   /** Forgets the stepper's progress; the variables stay. */
   resetStepper() {
     assertNoSsrWrite('exportState');
-    this.#resultType = undefined;
+    this.#visit++;
+    this.#resultType = 'DATAFRAME';
+    this.#sample = false;
     this.#datasetId = undefined;
     this.#datasetName = undefined;
+    this.#saving = undefined;
+    this.#saveFailure = undefined;
     this.#downloadLocked = true;
     this.#request = buildRequest(null);
   }
