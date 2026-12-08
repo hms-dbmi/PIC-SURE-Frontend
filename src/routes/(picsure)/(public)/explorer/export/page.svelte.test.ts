@@ -61,7 +61,7 @@ function dataset(fields: Partial<DataSet> = {}): DataSet {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   mocks.url = new URL('http://localhost/explorer/export?dataset=ds-uuid');
   config.settings.exportSystemFields = [];
 });
@@ -104,6 +104,33 @@ it('loads the dataset once the session signs in, as after a sign-in in another t
 
     await vi.waitFor(() => expect(mocks.stepper).toHaveBeenCalledOnce());
     expect(mocks.getDataset).toHaveBeenCalledExactlyOnceWith('ds-uuid');
+  } finally {
+    session.setToken('a-token');
+  }
+});
+
+it('loads the dataset again for whoever signs in after a sign-out', async () => {
+  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
+  mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
+  try {
+    render(Page);
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'first user' }),
+      ),
+    );
+
+    session.setToken('');
+    expect(await screen.findByText(/You are not logged in/)).toBeInTheDocument();
+    session.setToken('b-token');
+
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'second user' }),
+      ),
+    );
+    expect(mocks.getDataset).toHaveBeenCalledTimes(2);
   } finally {
     session.setToken('a-token');
   }

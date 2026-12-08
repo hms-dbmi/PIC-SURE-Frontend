@@ -26,11 +26,12 @@
     return loadSavedExport(dataset);
   }
 
-  // Waits for a sign-in, which can happen in another tab while this page shows the sign-in prompt.
+  // Follows the session, which can change in another tab: each sign-in loads the dataset for that
+  // user, and a sign-out drops what the last one loaded.
   $effect(() => {
-    if (datasetUuid && session.isLoggedIn && !savedExport) {
-      savedExport = untrack(() => loadSaved(datasetUuid));
-    }
+    if (!datasetUuid) return;
+    if (!session.isLoggedIn) savedExport = undefined;
+    else if (!savedExport) savedExport = untrack(() => loadSaved(datasetUuid));
   });
 
   const exportRows: ExportRowInterface[] = $derived(
