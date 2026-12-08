@@ -10,6 +10,8 @@
   import Content from '#lib/shell/Content.svelte';
   import { config } from '#lib/config/config.svelte.ts';
   import { session } from '#lib/auth/session.svelte.ts';
+  import { loginRedirectPath } from '#lib/auth/loginRedirect.ts';
+  import { appPath } from '#lib/utils/appPath.ts';
   import { goto } from '$app/navigation';
   import { userMessage } from '#lib/api/errors.ts';
   import { getDataset } from '#lib/api/picsure/datasets.ts';
@@ -82,7 +84,7 @@
         <Button
           class="m-4"
           onclick={() => {
-            goto(resolve('login'));
+            goto(resolve(appPath(loginRedirectPath(page.url))));
           }}>Go to Login</Button
         >
       </div>

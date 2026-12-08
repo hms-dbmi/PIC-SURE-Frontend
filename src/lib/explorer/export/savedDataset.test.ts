@@ -64,6 +64,10 @@ describe('canExportAgain', () => {
   ])('is %s with a query: %#', (sourceVersion, stored, expected) => {
     expect(canExportAgain({ ...dataset, sourceVersion, query: stored })).toBe(expected);
   });
+
+  it('is false for a deleted dataset until it is restored', () => {
+    expect(canExportAgain({ ...dataset, archived: true })).toBe(false);
+  });
 });
 
 describe('loadSavedExport', () => {

@@ -72,6 +72,14 @@ it('puts Export and Restore Filters beside the Dataset ID Summary heading', asyn
   expect(screen.getByTestId('stub-component')).toBeInTheDocument();
 });
 
+it('offers no Export on a deleted dataset, which must be restored first', async () => {
+  show({ archived: true });
+
+  const header = await summaryHeader();
+  expect(await within(header).findByTestId('dataset-restore-filters-trigger')).toBeEnabled();
+  expect(within(header).queryByTestId('dataset-export')).toBeNull();
+});
+
 it('offers no Export for a V2 query, which would not resubmit unchanged', async () => {
   show({ sourceVersion: QueryVersion.V2 });
 

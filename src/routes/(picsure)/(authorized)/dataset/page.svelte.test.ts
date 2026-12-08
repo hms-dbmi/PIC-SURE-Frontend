@@ -7,12 +7,13 @@ import { goto } from '$app/navigation';
 import type { DataSet } from '#lib/api/picsure/datasets.ts';
 import Page from './+page.svelte';
 
-const store = vi.hoisted(() => ({
+// Reactive, so a test can change the lists under a rendered page. The mock's getters read it lazily.
+const store = $state({
   load: () => Promise.resolve(),
   active: [] as DataSet[],
   archived: [] as DataSet[],
   showArchived: false,
-}));
+});
 
 vi.mock('$app/paths', () => ({
   resolve: (id: string, params: Record<string, string> = {}) =>
@@ -221,11 +222,12 @@ describe('Manage Datasets first visit', () => {
     expect(screen.queryByTestId('dataset-archived-table')).not.toBeInTheDocument();
   });
 
-  it('still offers the deleted datasets', async () => {
+  it('says there are no active datasets, not the first-visit copy, when all are deleted', async () => {
     store.archived = [dataset({ uuid: 'gone-uuid', name: 'Asthma', archived: true })];
     render(Page);
 
-    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    expect(await screen.findByText('No active datasets.')).toBeInTheDocument();
+    expect(screen.queryByText(firstVisit)).not.toBeInTheDocument();
     expect(screen.getByTestId('dataset-toggle-archive')).toHaveTextContent('Show deleted datasets');
   });
 
@@ -234,9 +236,30 @@ describe('Manage Datasets first visit', () => {
     store.showArchived = true;
     render(Page);
 
-    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    expect(await screen.findByText('No active datasets.')).toBeInTheDocument();
     const table = within(screen.getByTestId('dataset-archived-table'));
     expect(table.getByRole('link', { name: 'Asthma' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the heading when the last active dataset is deleted', async () => {
+    const asthma = dataset({ uuid: 'asthma-uuid', name: 'Asthma' });
+    store.active = [asthma];
+    render(Page);
+    const remove = await screen.findByTestId('dataset-action-archive-asthma-uuid');
+    remove.focus();
+
+    store.active = [];
+    store.archived = [{ ...asthma, archived: true }];
+
+    expect(await screen.findByText('No active datasets.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Active Datasets' })).toHaveFocus();
+  });
+
+  it('leaves focus alone when the page opens with no active datasets', async () => {
+    store.archived = [dataset({ uuid: 'gone-uuid', name: 'Asthma', archived: true })];
+    render(Page);
+
+    expect(await screen.findByRole('heading', { name: 'Active Datasets' })).not.toHaveFocus();
   });
 
   it('waits for the datasets to load', async () => {

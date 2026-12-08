@@ -109,6 +109,21 @@ it('loads the dataset once the session signs in, as after a sign-in in another t
   }
 });
 
+it('sends Go to Login back to this export', async () => {
+  session.setToken('');
+  try {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Go to Login' }));
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      '/login?redirectTo=%2Fexplorer%2Fexport%3Fdataset%3Dds-uuid',
+    );
+  } finally {
+    session.setToken('a-token');
+  }
+});
+
 it('loads the dataset again for whoever signs in after a sign-out', async () => {
   mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
   mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
@@ -136,8 +151,11 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
   }
 });
 
-it('shows an error, not the stepper, for a dataset that cannot be exported again', async () => {
-  mocks.getDataset.mockResolvedValue(dataset({ sourceVersion: QueryVersion.V2 }));
+it.each([
+  ['a V2 dataset', { sourceVersion: QueryVersion.V2 }],
+  ['a deleted dataset', { archived: true }],
+])('shows an error, not the stepper, for %s, which cannot be exported again', async (_, fields) => {
+  mocks.getDataset.mockResolvedValue(dataset(fields));
   render(Page);
 
   expect(await screen.findByText('API Error')).toBeInTheDocument();

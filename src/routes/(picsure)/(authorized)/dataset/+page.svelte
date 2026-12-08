@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
+  import type { Attachment } from 'svelte/attachments';
 
   import { config } from '#lib/config/config.svelte.ts';
   import { datasets } from '#lib/datasets/datasets.svelte.ts';
@@ -25,6 +26,16 @@
   const rowClickHandler = ({ uuid }: DataSet) => {
     goto(resolve('/(picsure)/(authorized)/dataset/[uuid]', { uuid }));
   };
+
+  // Deleting the last active row removes the focused Delete button with the table, so focus moves
+  // to the heading that replaces it.
+  let hadActive = false;
+  $effect(() => {
+    if (datasets.active.length > 0) hadActive = true;
+  });
+  const focusAfterLastDelete: Attachment<HTMLElement> = (heading) => {
+    if (hadActive) heading.focus();
+  };
 </script>
 
 {#snippet dataset(row: DataSet)}
@@ -48,15 +59,19 @@
     <Loading />
   {:then}
     {#if datasets.active.length === 0}
-      <h2 class="my-2">Active Datasets</h2>
-      <section data-testid="dataset-first-visit" class="py-12 text-center">
-        <p class="mb-2 text-lg">You have not saved a dataset yet.</p>
-        <p class="mb-4">
-          Build a cohort in Explore, then choose Prepare for Analysis. You name the dataset as part
-          of the export.
-        </p>
-        <Button href={resolve('/(picsure)/(public)/explorer')}>Go to Explore</Button>
-      </section>
+      <h2 class="my-2" tabindex="-1" {@attach focusAfterLastDelete}>Active Datasets</h2>
+      {#if datasets.archived.length > 0}
+        <p data-testid="dataset-no-active" class="py-6 text-center">No active datasets.</p>
+      {:else}
+        <section data-testid="dataset-first-visit" class="py-12 text-center">
+          <p class="mb-2 text-lg">You have not saved a dataset yet.</p>
+          <p class="mb-4">
+            Build a cohort in Explore, then choose Prepare for Analysis. You name the dataset as
+            part of the export.
+          </p>
+          <Button href={resolve('/(picsure)/(public)/explorer')}>Go to Explore</Button>
+        </section>
+      {/if}
     {:else}
       <ClientTable
         isClickable
