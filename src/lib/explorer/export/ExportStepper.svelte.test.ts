@@ -271,6 +271,44 @@ it('counts only the PFB steps that show', async () => {
   expect(heading()).toBe('Start Analysis: Follow this step to start your analysis.');
 });
 
+describe('an export that ran under changed access', () => {
+  const startAnalysis = async (status: object) => {
+    mocks.getQueryStatus.mockResolvedValue({ status: 'AVAILABLE', ...status });
+    await openDataFormat();
+    await fireEvent.input(screen.getByLabelText('Name your dataset'), {
+      target: { value: 'mine' },
+    });
+    await fireEvent.click(next());
+    await fireEvent.click(next());
+    await screen.findByRole('button', { name: 'Download as CSV' });
+  };
+
+  it('warns above the steps with the date of the run before', async () => {
+    const previousRunAt = new Date(2026, 10, 4, 12).getTime();
+    await startAnalysis({ lastRunTrigger: 'CONSENT_CHANGE', previousRunAt });
+
+    const alert = screen.getByRole('status');
+    expect(alert.textContent).toContain('Your data access has changed since 4 November 2026');
+    expect(alert.textContent).toContain('Files you downloaded before are unchanged.');
+    expect(
+      alert.compareDocumentPosition(screen.getAllByTestId('analysis-step')[0]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('warns without a date when the backend has none', async () => {
+    await startAnalysis({ lastRunTrigger: 'CONSENT_CHANGE' });
+    expect(screen.getByTestId('export-access-changed').textContent).toContain(
+      'Your data access has changed since your last export',
+    );
+  });
+
+  it('says nothing for any other run', async () => {
+    await startAnalysis({ lastRunTrigger: 'RESUBMIT', previousRunAt: 1793750400000 });
+    expect(screen.queryByTestId('export-access-changed')).toBeNull();
+  });
+});
+
 describe('exporting a saved dataset again', () => {
   const saved = (fields: { participants?: number } = { participants: 10 }) => ({
     uuid: 'ds-uuid',
@@ -310,6 +348,21 @@ describe('exporting a saved dataset again', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith('/dataset/ds-uuid');
     expect(exportState.savedDataset).toBeUndefined();
+  });
+
+  it('replaces the steps with an explanation when the cohort now matches nobody', async () => {
+    render(ExportStepper, { saved: saved({ participants: 0 }) });
+    await screen.findByText('Choose a Data Format:');
+
+    await fireEvent.click(next());
+
+    const info = await screen.findByTestId('export-no-participants');
+    within(info).getByText(
+      'No participants matched. You no longer have access to the studies this cohort was built from.',
+    );
+    expect(heading()).toBe('Start Analysis:');
+    expect(screen.queryAllByTestId('analysis-step')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Download as CSV' })).toBeNull();
   });
 
   it("goes Back to the dataset when its participants can't be counted", async () => {

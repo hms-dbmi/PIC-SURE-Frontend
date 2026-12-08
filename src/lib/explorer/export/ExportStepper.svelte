@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import { accessChanged } from '#lib/api/picsure/lastRun.ts';
   import { config } from '#lib/config/config.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
   import {
@@ -26,6 +27,8 @@
   import { dataFrameSteps, followStepsText, pfbSteps } from './analysisSteps.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
+  import { cardClass, tones } from '#lib/ui/surface.ts';
+  import AccessChangedAlert from './AccessChangedAlert.svelte';
 
   const { rows = [], saved }: { rows?: ExportRowInterface[]; saved?: SavedDatasetExport } =
     $props();
@@ -39,12 +42,17 @@
   const showPfbExportStep = $derived(
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
+  // A saved cohort that now counts nobody: the user lost access to the studies it was built from.
+  // An Explore cohort is counted as it is built, so an empty one isn't a loss of access.
+  const noParticipants = $derived(exportState.savedDataset?.participants === 0);
   const followSteps = $derived(
-    isDataFrame
-      ? followStepsText(dataFrameSteps().length)
-      : showPfbExportStep
-        ? followStepsText(pfbSteps().length)
-        : '',
+    noParticipants
+      ? ''
+      : isDataFrame
+        ? followStepsText(dataFrameSteps().length)
+        : showPfbExportStep
+          ? followStepsText(pfbSteps().length)
+          : '',
   );
 
   if (savedDataset) {
@@ -136,16 +144,36 @@
       {#await statusPromise}
         <Loading ring size="medium" label="Preparing" />
       {:then}
-        {#if isDataFrame || showPfbExportStep}
-          {#if isDataFrame}
-            <DataFrameSteps />
-          {:else}
-            <PfbExport />
-          {/if}
-          {#if config.features.explorer.allowDownload}
-            <div class="flex justify-center pt-4">
-              <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
+        {#if noParticipants}
+          <div
+            data-testid="export-no-participants"
+            class="{cardClass} {tones['tonal-secondary']} flex gap-3 px-4 py-3"
+          >
+            <i class="fa-solid fa-circle-info mt-1" aria-hidden="true"></i>
+            <div>
+              <b class="block"
+                >No participants matched. You no longer have access to the studies this cohort was
+                built from.</b
+              >
+              The cohort ran against the data you can access today and found nobody. This is not an error
+              in your cohort. If you expect access to these studies, check your dbGaP approvals.
             </div>
+          </div>
+        {:else}
+          {#if accessChanged(exportState.lastRun)}
+            <AccessChangedAlert previousRunAt={exportState.lastRun?.previousRunAt} />
+          {/if}
+          {#if isDataFrame || showPfbExportStep}
+            {#if isDataFrame}
+              <DataFrameSteps />
+            {:else}
+              <PfbExport />
+            {/if}
+            {#if config.features.explorer.allowDownload}
+              <div class="flex justify-center pt-4">
+                <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
+              </div>
+            {/if}
           {/if}
         {/if}
       {:catch e}

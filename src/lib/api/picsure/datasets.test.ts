@@ -473,6 +473,48 @@ describe('mapDataset variants', () => {
     ]);
   });
 
+  it("maps each variant's last run, absent when the backend leaves it null", () => {
+    const data = makeData(singleEncode(V2_INNER_QUERY), {
+      queries: [
+        {
+          queryId: 'q-changed',
+          sample: false,
+          resultType: 'DATAFRAME',
+          lastRunTrigger: 'CONSENT_CHANGE',
+          lastRunAt: 1796700000000,
+          previousRunAt: 1793750400000,
+        },
+        {
+          queryId: 'q-legacy',
+          sample: false,
+          resultType: 'DATAFRAME',
+          lastRunTrigger: null,
+          lastRunAt: null,
+          previousRunAt: null,
+        },
+      ],
+    });
+
+    expect(mapDataset(data).variants).toStrictEqual([
+      {
+        queryId: 'q-changed',
+        sample: false,
+        resultType: 'DATAFRAME',
+        lastRunTrigger: 'CONSENT_CHANGE',
+        lastRunAt: 1796700000000,
+        previousRunAt: 1793750400000,
+      },
+      {
+        queryId: 'q-legacy',
+        sample: false,
+        resultType: 'DATAFRAME',
+        lastRunTrigger: undefined,
+        lastRunAt: undefined,
+        previousRunAt: undefined,
+      },
+    ]);
+  });
+
   it('gives no variants when an older backend sends no queries', () => {
     expect(mapDataset(makeData(singleEncode(V2_INNER_QUERY))).variants).toEqual([]);
   });

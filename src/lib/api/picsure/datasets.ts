@@ -1,6 +1,7 @@
 import { request } from '#lib/api/client.ts';
 import { Picsure, PicsurePaths } from '#lib/api/paths.ts';
 import { expectArray, isRecord } from '#lib/api/picsure/guards.ts';
+import { toLastRun, type LastRun } from '#lib/api/picsure/lastRun.ts';
 import { parseQuery, type Query, type SavedQuery } from '#lib/query/query.ts';
 import { parseQueryV2, queryFromV2 } from '#lib/query/v2.ts';
 
@@ -9,7 +10,7 @@ export const QueryVersion = { UNKNOWN: 'UNKNOWN', V2: 'V2', V3: 'V3' } as const;
 export type QueryVersion = (typeof QueryVersion)[keyof typeof QueryVersion];
 
 /** One stored variant of a dataset's query: the same cohort with one sample flag and result type. */
-export interface QueryVariant {
+export interface QueryVariant extends LastRun {
   queryId: string;
   sample: boolean;
   /** Null when the backend recorded no result type for the stored query. */
@@ -98,10 +99,11 @@ function mapQuery(rawQuery: unknown): Pick<DataSet, 'query' | 'sourceVersion' | 
 
 function mapVariants(queries: unknown): QueryVariant[] {
   if (!Array.isArray(queries)) return [];
-  return queries.filter(isRecord).map(({ queryId, sample, resultType }) => ({
-    queryId: text(queryId),
-    sample: sample === true,
-    resultType: typeof resultType === 'string' ? resultType : null,
+  return queries.filter(isRecord).map((variant) => ({
+    queryId: text(variant.queryId),
+    sample: variant.sample === true,
+    resultType: typeof variant.resultType === 'string' ? variant.resultType : null,
+    ...toLastRun(variant),
   }));
 }
 

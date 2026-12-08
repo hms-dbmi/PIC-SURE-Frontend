@@ -86,6 +86,35 @@ describe('export queries', () => {
     expect(respond).toHaveBeenCalledWith('picsure/hpds/auth/query/r1/status', { auth: 'open' });
   });
 
+  it("maps the last run's trigger and times, leaving out what it doesn't recognise", async () => {
+    respond.mockResolvedValueOnce({
+      status: 'AVAILABLE',
+      lastRunTrigger: 'CONSENT_CHANGE',
+      lastRunAt: 1796700000000,
+      previousRunAt: 1793750400000,
+    });
+    await expect(getQueryStatus('r1')).resolves.toStrictEqual({
+      picsureResultId: undefined,
+      status: 'AVAILABLE',
+      lastRunTrigger: 'CONSENT_CHANGE',
+      lastRunAt: 1796700000000,
+      previousRunAt: 1793750400000,
+    });
+
+    respond.mockResolvedValueOnce({
+      status: 'AVAILABLE',
+      lastRunTrigger: 'SOMETHING_NEW',
+      lastRunAt: null,
+      previousRunAt: '2026-11-04',
+    });
+    const status = await getQueryStatus('r1');
+    expect([status.lastRunTrigger, status.lastRunAt, status.previousRunAt]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('fetches the result and the signed URL with GET and no body', async () => {
     respond.mockResolvedValue({ signedUrl: 'https://signed' });
     await getQueryResult('r1');

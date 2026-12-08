@@ -450,6 +450,18 @@ describe('waiting for the export', () => {
     expect(exportState.downloadLocked).toBe(false);
   });
 
+  it('keeps the last run of the status that unlocked the download until the next export', async () => {
+    const lastRun = { lastRunTrigger: 'CONSENT_CHANGE', previousRunAt: 1793750400000 } as const;
+    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'QUEUED', lastRunTrigger: 'RESUBMIT' });
+    mocks.getQueryStatus.mockResolvedValueOnce({ status: 'AVAILABLE', ...lastRun });
+
+    await exportState.waitForExport();
+    expect(exportState.lastRun).toEqual(lastRun);
+
+    exportState.setDatasetId('next');
+    expect(exportState.lastRun).toBeUndefined();
+  });
+
   it('stops at a failed export and keeps the download locked', async () => {
     mocks.getQueryStatus.mockResolvedValue({ status: 'ERROR' });
 

@@ -1,6 +1,7 @@
 import { request } from '#lib/api/client.ts';
 import { Picsure, PicsurePaths } from '#lib/api/paths.ts';
 import type { QueryRequest, QueryStatus } from '#lib/api/picsure/query.types.ts';
+import { toLastRun } from '#lib/api/picsure/lastRun.ts';
 import { isRecord } from '#lib/api/picsure/guards.ts';
 import { ApiError } from '#lib/api/errors.ts';
 import { withBackoff } from '#lib/utils/backoff.ts';
@@ -155,5 +156,6 @@ function toQueryStatus(response: unknown): QueryStatus {
   return {
     picsureResultId: typeof picsureResultId === 'string' ? picsureResultId : undefined,
     status: typeof status === 'string' ? status : undefined,
+    ...toLastRun(response),
   };
 }

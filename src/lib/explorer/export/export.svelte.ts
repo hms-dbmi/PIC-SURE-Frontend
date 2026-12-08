@@ -1,4 +1,5 @@
 import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
+import type { LastRun } from '#lib/api/picsure/lastRun.ts';
 import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
@@ -87,6 +88,7 @@ class ExportState {
   #saving: 'creating' | 'retrying' | undefined = $state();
   #saveFailure: SaveFailure | undefined = $state.raw();
   #downloadLocked = $state(true);
+  #lastRun: LastRun | undefined = $state.raw();
   #saved: SavedDatasetExport | undefined = $state.raw();
   #visit = 0;
 
@@ -223,6 +225,11 @@ class ExportState {
     return this.#downloadLocked;
   }
 
+  /** When and why the export last ran, from the status that unlocked its download. */
+  get lastRun() {
+    return this.#lastRun;
+  }
+
   setRequest(request: QueryRequest) {
     assertNoSsrWrite('exportState');
     this.#request = request;
@@ -242,6 +249,7 @@ class ExportState {
     assertNoSsrWrite('exportState');
     this.#datasetId = id;
     this.#downloadLocked = true;
+    this.#lastRun = undefined;
   }
 
   setDatasetName(name: string | undefined) {
@@ -343,13 +351,14 @@ class ExportState {
     await withBackoff(
       async () => {
         if (id !== this.#datasetId) return;
-        const { status } = await getQueryStatus(id);
+        const { status, ...lastRun } = await getQueryStatus(id);
         if (id !== this.#datasetId) return;
         if (status === 'ERROR') {
           this.setDownloadLocked(true);
           throw new ExportStatusError(status);
         }
         if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new ExportStatusError(status);
+        this.#lastRun = lastRun;
         this.setDownloadLocked(false);
       },
       15,
@@ -370,6 +379,7 @@ class ExportState {
     this.#saving = undefined;
     this.#saveFailure = undefined;
     this.#downloadLocked = true;
+    this.#lastRun = undefined;
     this.#saved = undefined;
     this.#request = buildRequest(null);
   }
