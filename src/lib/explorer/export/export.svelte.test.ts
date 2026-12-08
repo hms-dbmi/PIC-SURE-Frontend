@@ -325,10 +325,8 @@ describe('saving the dataset', () => {
       ],
       ['variables', () => exportState.add(variable('\\height\\'))],
       ['name', () => exportState.setDatasetName('other set')],
-      ['visit', () => exportState.resetStepper()],
     ])('names the dataset again after the %s changed', async (_kind, change) => {
       change();
-      exportState.setDatasetName(exportState.datasetName ?? 'my set');
 
       expect(await exportState.saveDataset()).toBe(true);
 
@@ -337,6 +335,28 @@ describe('saving the dataset', () => {
         'variant-id',
         exportState.datasetName,
       );
+    });
+
+    it('names the same query again in a new visit', async () => {
+      exportState.resetStepper();
+      exportState.setRequest(
+        buildRequest(null, 'COUNT', (q) => ({ ...q, select: ['\\filter\\'] })),
+      );
+      exportState.setDatasetName('my set');
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not name a query again after going back to it', async () => {
+      exportState.add(variable('\\height\\'));
+      await exportState.saveDataset();
+      exportState.remove(variable('\\height\\'));
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
     });
 
     it('names the dataset when the first name was refused', async () => {

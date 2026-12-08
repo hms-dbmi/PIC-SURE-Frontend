@@ -75,16 +75,11 @@ interface SaveFailure {
 }
 
 /**
- * What the dataset was named for: its query, less the result type and amount that only pick a
- * variant, and the name it was saved under.
+ * A dataset's name and its query, less the result type and amount that only pick a variant: what
+ * saving a name records.
  */
-interface Named {
-  key: string;
-  name: string;
-}
-
-function namingKey(query: QueryRequest['query']) {
-  return JSON.stringify({ ...query, expectedResultType: undefined, sample: undefined });
+function namingKey(name: string, query: QueryRequest['query']) {
+  return JSON.stringify([name, { ...query, expectedResultType: undefined, sample: undefined }]);
 }
 
 /**
@@ -103,7 +98,7 @@ class ExportState {
   #downloadLocked = $state(true);
   #lastRun: LastRun | undefined = $state.raw();
   #saved: SavedDatasetExport | undefined = $state.raw();
-  #named: Named | undefined;
+  #named = new Set<string>();
   #visit = 0;
 
   get variables(): readonly ExportInterface[] {
@@ -302,8 +297,8 @@ class ExportState {
   /**
    * Checks the dataset name, submits the export with the chosen result type and amount, retrying
    * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
-   * stored query is submitted and nothing is saved. Once this visit has saved the name, a later
-   * export of the same query under the same name only submits its variant.
+   * stored query is submitted and nothing is saved. A query this visit already saved under the
+   * same name only has its variant submitted.
    * Resolves false, with `saveFailure` set, when any step fails, or when the stepper was reset
    * meanwhile.
    */
@@ -356,8 +351,8 @@ class ExportState {
         log(createLog('DATA', 'dataset.export', { uuid: saved.uuid, datasetId: id }));
         return true;
       }
-      const key = namingKey(request.query);
-      if (this.#named?.key === key && this.#named.name === name) {
+      const key = namingKey(name, request.query);
+      if (this.#named.has(key)) {
         log(createLog('DATA', 'dataset.export', { name, datasetId: id }));
         return true;
       }
@@ -365,7 +360,7 @@ class ExportState {
       stage = 'name';
       await createDatasetName(id, name);
       if (!current()) return false;
-      this.#named = { key, name };
+      this.#named.add(key);
       return true;
     } catch (error) {
       if (current()) this.#saveFailure = { stage, error };
@@ -419,7 +414,7 @@ class ExportState {
     this.#downloadLocked = true;
     this.#lastRun = undefined;
     this.#saved = undefined;
-    this.#named = undefined;
+    this.#named.clear();
     this.#request = buildRequest(null);
   }
 }
