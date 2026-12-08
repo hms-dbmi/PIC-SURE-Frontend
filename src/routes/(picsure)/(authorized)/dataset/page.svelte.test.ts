@@ -73,8 +73,8 @@ async function activeTable() {
   return within(await screen.findByTestId('dataset-active-table'));
 }
 
-const rowNames = (table: ReturnType<typeof within>) =>
-  table
+const rowNames = () =>
+  screen
     .getAllByRole('row')
     .slice(1)
     .map((row) => within(row).getAllByRole('link')[0]?.textContent);
@@ -134,22 +134,22 @@ describe('Manage Datasets rows', () => {
 
   it('sorts by the saved date from the Dataset header', async () => {
     const table = await activeTable();
-    const sort = table.getByRole('button', { name: 'Dataset', exact: true });
+    const sort = table.getByRole('button', { name: 'Dataset' });
 
     await fireEvent.click(sort);
-    await waitFor(() => expect(rowNames(table)).toEqual(['Women 40 to 65', 'Obese adults']));
+    await waitFor(() => expect(rowNames()).toEqual(['Women 40 to 65', 'Obese adults']));
     await fireEvent.click(sort);
-    await waitFor(() => expect(rowNames(table)).toEqual(['Obese adults', 'Women 40 to 65']));
+    await waitFor(() => expect(rowNames()).toEqual(['Obese adults', 'Women 40 to 65']));
   });
 
   it('searches by name and by Dataset ID', async () => {
-    const table = await activeTable();
+    await activeTable();
     const search = screen.getByLabelText('Search table');
 
     await fireEvent.input(search, { target: { value: 'women' } });
-    await waitFor(() => expect(rowNames(table)).toEqual(['Women 40 to 65']));
+    await waitFor(() => expect(rowNames()).toEqual(['Women 40 to 65']));
     await fireEvent.input(search, { target: { value: '1f94184c' } });
-    await waitFor(() => expect(rowNames(table)).toEqual(['Obese adults']));
+    await waitFor(() => expect(rowNames()).toEqual(['Obese adults']));
   });
 
   it('offers Restore instead of Open and Delete on deleted datasets', async () => {
