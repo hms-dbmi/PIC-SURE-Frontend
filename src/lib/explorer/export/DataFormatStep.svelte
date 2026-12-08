@@ -61,12 +61,15 @@
   });
 
   const variables = $derived(rows.flatMap((row) => (row.ref && row.name ? [row.name] : [])));
-  const participants = $derived(
-    typeof exportState.cohortTotal === 'number' ? exportState.cohortTotal : 0,
-  );
   const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
-  const smallCohort = $derived(exportState.sample && participants <= sampleSize);
+  // Only a count that passed the size check is known; a failed or pending one isn't a small cohort.
+  const smallCohort = $derived(
+    exportState.sample &&
+      exportState.sizeCheck === 'ok' &&
+      typeof exportState.cohortTotal === 'number' &&
+      exportState.cohortTotal <= sampleSize,
+  );
 
   function selectFormat(type: ExportResultType) {
     log(createLog('EXPORT', 'export.select_type', { type }));
@@ -179,8 +182,8 @@
             ]} flex items-center gap-2 mx-0 mb-0 mt-3 px-3 py-2"
           >
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            Your cohort has {participants.toLocaleString('en-US')} participants, so a sample would be
-            your whole cohort. You will receive the same data either way.
+            Your cohort has {exportState.participants.toLocaleString('en-US')} participants, so a sample
+            would be your whole cohort. You will receive the same data either way.
           </p>
         {/if}
       </div>

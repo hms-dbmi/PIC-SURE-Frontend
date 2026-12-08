@@ -205,4 +205,35 @@ describe('DataFormatStep', () => {
       "We couldn't count the participants in your cohort",
     );
   });
+
+  it("doesn't call a cohort it couldn't count small when sampling it", async () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: undefined,
+    });
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    await waitFor(() => expect(exportState.sample).toBe(true));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says a sample of a small saved dataset is the whole dataset', async () => {
+    exportState.openSavedDataset({
+      uuid: 'dataset-uuid',
+      name: 'Adults',
+      query: createQuery({ select: ['\\phs1\\age\\'] }),
+      participants: 64,
+    });
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      smallCohort,
+    );
+  });
 });
