@@ -31,7 +31,10 @@ vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
   log: mocks.log,
 }));
-vi.mock('#lib/api/picsure/datasets.ts', () => ({ createDatasetName: mocks.createDatasetName }));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  createDatasetName: mocks.createDatasetName,
+}));
 // No waiting between attempts; the attempt count and the retry rule are the real ones.
 vi.mock('#lib/utils/backoff.ts', () => ({
   async withBackoff<T>(
@@ -216,7 +219,7 @@ describe('saving the dataset', () => {
     return JSON.stringify(mocks.submitQuery.mock.calls[0][0]);
   }
 
-  // Captured from SaveDatasetStep's submit on the base before the steps merged.
+  // The exact bodies the old Save Dataset step sent; a full export must keep sending them.
   it.each([
     [
       'DATAFRAME',
@@ -285,7 +288,20 @@ describe('saving the dataset', () => {
     expect(exportState.saving).toBeUndefined();
   });
 
-  it('reports a refused name', async () => {
+  it('refuses an invalid name without submitting the export', async () => {
+    exportState.setDatasetName('Obese adults, diabetic markers');
+
+    expect(await exportState.saveDataset()).toBe(false);
+
+    expect(exportState.saveFailure).toEqual({
+      stage: 'name',
+      error: expect.stringMatching(/^Name can only contain letters/),
+    });
+    expect(mocks.submitQuery).not.toHaveBeenCalled();
+    expect(exportState.saving).toBeUndefined();
+  });
+
+  it('reports a name the backend refused', async () => {
     mocks.createDatasetName.mockRejectedValueOnce('Name can only contain letters');
 
     expect(await exportState.saveDataset()).toBe(false);

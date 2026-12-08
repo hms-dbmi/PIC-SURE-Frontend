@@ -17,7 +17,10 @@ vi.mock('#lib/api/picsure/query.ts', () => ({
   submitQuery: mocks.submitQuery,
   getQueryStatus: mocks.getQueryStatus,
 }));
-vi.mock('#lib/api/picsure/datasets.ts', () => ({ createDatasetName: mocks.createDatasetName }));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  createDatasetName: mocks.createDatasetName,
+}));
 vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => false }));
 vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
@@ -119,6 +122,23 @@ it('saves the named dataset once and opens Start Analysis', async () => {
       metadata: { step: 2, stepName: 'start' },
     }),
   );
+});
+
+it('ignores a save that finishes after the export page was left', async () => {
+  let finish: (value: { picsureResultId: string }) => void = () => {};
+  mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.click(next());
+  await vi.waitFor(() => expect(mocks.submitQuery).toHaveBeenCalled());
+
+  cleanup();
+  finish({ picsureResultId: 'id' });
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(exportState.datasetId).toBeUndefined();
+  expect(mocks.createDatasetName).not.toHaveBeenCalled();
+  expect(mocks.getQueryStatus).not.toHaveBeenCalled();
 });
 
 it('stays on Data Format with the error when the save fails', async () => {

@@ -90,7 +90,7 @@
         type="text"
         id="export-dataset-name"
         class="input w-full"
-        placeholder="e.g. Obese adults, diabetic markers"
+        placeholder="e.g. Obese adults with diabetic markers"
         autocomplete="off"
         aria-describedby="export-dataset-name-hint"
         required

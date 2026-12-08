@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$app/env', () => ({ browser: true }));
 vi.mock('#lib/api/picsure/query.ts', () => ({ submitQuery: mocks.submitQuery }));
-vi.mock('#lib/api/picsure/datasets.ts', () => ({ createDatasetName: mocks.createDatasetName }));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  createDatasetName: mocks.createDatasetName,
+}));
 vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => mocks.canSample }));
 vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
@@ -149,6 +152,7 @@ describe('DataFormatStep', () => {
     expect(await screen.findByText('Creating dataset ID…')).toBeTruthy();
     expect(screen.getByLabelText('Name your dataset')).toBeDisabled();
     expect(screen.getByRole('radio', { name: /PFB/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Sample Dataset' })).toBeDisabled();
     finish({ picsureResultId: 'id' });
     await saved;
     await waitFor(() => expect(screen.queryByText('Creating dataset ID…')).toBeNull());
@@ -157,6 +161,7 @@ describe('DataFormatStep', () => {
 
   it('says when the dataset ID could not be created', async () => {
     mocks.submitQuery.mockRejectedValue(new Error('unavailable'));
+    exportState.setDatasetName('mine');
     render(DataFormatStep);
 
     await exportState.saveDataset();

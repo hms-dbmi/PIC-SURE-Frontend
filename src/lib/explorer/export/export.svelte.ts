@@ -1,4 +1,4 @@
-import { createDatasetName } from '#lib/api/picsure/datasets.ts';
+import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
 import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
@@ -50,8 +50,11 @@ export type ExportResultType = Extract<
   'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
 >;
 
-/** Why saving the dataset failed: submitting its query, or saving it under its name. */
-export interface SaveFailure {
+/**
+ * Why saving the dataset failed: submitting its query, or saving it under its name. A refused
+ * name's error is a message to show as it is.
+ */
+interface SaveFailure {
   stage: 'submit' | 'name';
   error: unknown;
 }
@@ -212,15 +215,20 @@ class ExportState {
   }
 
   /**
-   * Submits the export with the chosen result type and amount, retrying once, then saves it under
-   * the dataset name. Resolves false, with `saveFailure` set, when either step fails, or when the
-   * stepper was reset meanwhile.
+   * Checks the dataset name, submits the export with the chosen result type and amount, retrying
+   * once, then saves it under that name. Resolves false, with `saveFailure` set, when any step
+   * fails, or when the stepper was reset meanwhile.
    */
   async saveDataset(): Promise<boolean> {
     assertNoSsrWrite('exportState');
     const visit = this.#visit;
     const current = () => visit === this.#visit;
     const name = this.#datasetName ?? '';
+    const nameError = datasetNameError(name);
+    if (nameError) {
+      this.#saveFailure = { stage: 'name', error: nameError };
+      return false;
+    }
     this.#request = {
       ...this.#request,
       query: { ...this.#request.query, expectedResultType: this.#resultType },

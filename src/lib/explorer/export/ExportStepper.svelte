@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { config } from '#lib/config/config.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
@@ -43,6 +43,7 @@
       }),
     );
   });
+  onDestroy(() => exportState.resetStepper());
 
   async function onNextHandler(step: number, stepName: string): Promise<boolean> {
     if (stepName === 'start') {
