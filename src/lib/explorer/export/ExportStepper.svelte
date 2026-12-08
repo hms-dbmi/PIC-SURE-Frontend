@@ -8,16 +8,19 @@
   import { filterState } from '#lib/query/filters.svelte.ts';
   import Stepper from '#lib/ui/stepper/Stepper.svelte';
   import Step from '#lib/ui/stepper/Step.svelte';
-  import UserToken from '#lib/auth/components/UserToken.svelte';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import Loading from '#lib/ui/Loading.svelte';
   // Steps
   import ReviewStep from './ReviewStep.svelte';
   import TreeStep from './TreeStep.svelte';
   import DataFormatStep from './DataFormatStep.svelte';
-  import TabbedAnalysisStep from './TabbedAnalysisStep.svelte';
+  import DataFrameSteps from './DataFrameSteps.svelte';
   import PfbExport from './PfbExport.svelte';
   import AnalysisPlatformLinks from './AnalysisPlatformLinks.svelte';
+  import DownloadButton from './DownloadButton.svelte';
+  import Summary from './Summary.svelte';
+  import DatasetIdSummary from './DatasetIdSummary.svelte';
+  import { dataFrameSteps, followStepsText } from './analysisSteps.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
@@ -30,6 +33,7 @@
   const showPfbExportStep = $derived(
     resultType === 'DATAFRAME_PFB' && config.features.explorer.enablePfbExport,
   );
+  const followSteps = $derived(isDataFrame ? followStepsText(dataFrameSteps().length) : '');
 
   onMount(() => {
     exportState.resetStepper();
@@ -92,22 +96,31 @@
     <DataFormatStep {rows} />
   </Step>
   <Step name="start" label="Start Analysis" locked={exportState.downloadLocked}>
-    {#snippet header()}Start Analysis:{/snippet}
-    <section class="flex flex-col w-full h-full items-center">
+    {#snippet header()}{`Start Analysis: ${followSteps}`.trim()}{/snippet}
+    <section class="flex flex-col w-full h-full">
+      {#if exportState.sample}
+        <Summary
+          participants={exportState.participants}
+          dataPoints={exportState.participants * exportState.variableCount}
+        />
+      {:else}
+        <Summary />
+      {/if}
+      <DatasetIdSummary />
       {#await statusPromise}
         <Loading ring size="medium" label="Preparing" />
       {:then}
         {#if isDataFrame}
-          <TabbedAnalysisStep />
+          <DataFrameSteps />
+          {#if config.features.explorer.allowDownload}
+            <div class="flex justify-center pt-4">
+              <DownloadButton query={exportState.request} datasetId={exportState.datasetId} />
+            </div>
+          {/if}
         {:else if showPfbExportStep}
           <PfbExport />
+          <AnalysisPlatformLinks />
         {/if}
-        {#if isDataFrame && config.features.analyzeApi}
-          <div class="flex justify-center">
-            <UserToken />
-          </div>
-        {/if}
-        <AnalysisPlatformLinks />
       {:catch e}
         <div class="flex justify-center">
           <ErrorAlert
