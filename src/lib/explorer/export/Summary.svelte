@@ -3,33 +3,30 @@
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 
+  let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
+
+  const participantCount = $derived(participants ?? resultCountsState.total ?? 0);
+  const dataPointCount = $derived(dataPoints ?? exportState.dataPoints ?? 0);
+
+  /** Locale-formats numbers; obfuscated counts such as "< 10" arrive as strings and pass through. */
+  function format(count: string | number): string {
+    return typeof count === 'number' ? count.toLocaleString() : count;
+  }
+
+  function noun(count: string | number, singular: string, plural: string): string {
+    return count === 1 ? singular : plural;
+  }
+
   onMount(async () => {
     await resultCountsState.ensureLoaded(() => false);
   });
 </script>
 
-<div id="export-summary-stats" class="w-full flex justify-evenly mb-5 pb-2">
-  <div id="export-summary" class="w-full grid grid-flow-col auto-cols-auto">
-    <div class="text-xl">
-      <label for="export-summary" class="mr-8 font-bold">Summary:</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-participants" class="mr-2">{resultCountsState.total}</span>
-      <label for="export-summary-participants">Participants</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-variables" class="mr-2">{exportState.variableCount}</span>
-      <label for="export-summary-variables">Variables</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-data-points" class="mr-2">{exportState.dataPoints ?? 0}</span>
-      <label for="export-summary-data-points">Data Points</label>
-    </div>
-  </div>
+<div id="export-summary-stats" class="mb-5 text-base text-surface-600">
+  <span id="export-summary-participants">{format(participantCount)}</span>
+  {noun(participantCount, 'participant', 'participants')} ·
+  <span id="export-summary-variables">{format(exportState.variableCount)}</span>
+  {noun(exportState.variableCount, 'variable', 'variables')} selected ·
+  <span id="export-summary-data-points">{format(dataPointCount)}</span>
+  {noun(dataPointCount, 'data point', 'data points')}
 </div>
-
-<style>
-  #export-summary-stats {
-    border-bottom: 1px solid #888888;
-  }
-</style>
