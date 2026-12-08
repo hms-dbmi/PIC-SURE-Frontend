@@ -16,11 +16,15 @@ export interface SessionHooks {
    */
   onTermsRefusal(token: string): boolean;
   /**
-   * A 403 that is neither a consent denial nor the terms: end the session. `openAccess` when the
+   * A 403 that is neither a consent denial nor the terms, on a request sent with the token that is
+   * still current: end the session. `openAccess` when the
    * request was for open-access data, so nothing the user asked for was refused.
    */
   onForbidden(openAccess: boolean): void;
-  /** A successful response carried a refreshed token in its Authorization header. */
+  /**
+   * A successful response to a request sent with the token that is still current carried a
+   * refreshed token in its Authorization header.
+   */
   onTokenRefreshed(token: string): void;
   /**
    * Aborts when this session ends or another user's token replaces it (`Session.onEnd`), so work
