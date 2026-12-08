@@ -6,17 +6,11 @@ import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
 import { canSample } from '#lib/explorer/mode.ts';
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
-import {
-  DEFAULT_MAX_DATA_POINTS,
-  checkSize,
-  dataPoints,
-  exportVariableCount,
-} from '#lib/explorer/export/dataPoints.ts';
+import { DEFAULT_MAX_DATA_POINTS, checkSize, dataPoints } from '#lib/explorer/export/dataPoints.ts';
 import type { ExportInterface } from '#lib/explorer/export/types.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
-import { filterState } from '#lib/query/filters.svelte.ts';
 import { toQueryJson, type ExportResultType, type Query } from '#lib/query/query.ts';
 import { createLog, log } from '#lib/telemetry/logger.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
@@ -135,13 +129,17 @@ class ExportState {
     return this.#saved;
   }
 
-  /** A saved dataset's variables are its stored columns, less the system fields. */
+  /**
+   * The export's columns the user chose: each concept path it selects once, less the system
+   * fields. What the preview lists and the data limit counts.
+   */
+  get columns(): string[] {
+    const systemFields = config.settings.exportSystemFields;
+    return [...new Set(this.select)].filter((path) => !systemFields.includes(path));
+  }
+
   get variableCount(): number {
-    if (this.#saved) {
-      const systemFields = config.settings.exportSystemFields;
-      return new Set(this.#saved.query.select.filter((path) => !systemFields.includes(path))).size;
-    }
-    return exportVariableCount(filterState.phenotypic, this.#variables.length);
+    return this.columns.length;
   }
 
   /** The cohort's participant count: the saved dataset's, or Explore's, which may be obfuscated. */

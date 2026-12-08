@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   log: vi.fn(),
   total: 100 as unknown,
   countStatus: 'loaded',
-  filters: [] as unknown[],
   settings: { maxDataPointsForExport: 0, exportSystemFields: ['\\_consents\\'] },
   discardListeners: [] as Array<() => (() => void) | void>,
   endListeners: [] as Array<() => void>,
@@ -61,13 +60,6 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
     },
   },
 }));
-vi.mock('#lib/query/filters.svelte.ts', () => ({
-  filterState: {
-    get phenotypic() {
-      return mocks.filters;
-    },
-  },
-}));
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
     get settings() {
@@ -102,7 +94,6 @@ const variable = (conceptPath: string, studyId?: string) => ({
 beforeEach(() => {
   mocks.total = 100;
   mocks.countStatus = 'loaded';
-  mocks.filters = [];
   mocks.settings.maxDataPointsForExport = 0;
   mocks.canSample = false;
 });
@@ -166,10 +157,37 @@ describe('the variables to export after a logout that discards the query', () =>
   });
 });
 
+/** Sets the request as the stepper does: the cohort's filters with their concepts selected. */
+function filterOn(...concepts: string[]) {
+  exportState.setRequest(buildRequest(null, 'COUNT', (q) => ({ ...q, select: concepts })));
+}
+
+describe('the variable count', () => {
+  it('counts a concept that is both a filter and an added variable once', () => {
+    filterOn('\\a\\');
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.variableCount).toBe(1);
+  });
+
+  it('counts each concept of an any-record-of filter', () => {
+    filterOn('\\b\\', '\\c\\');
+
+    expect(exportState.variableCount).toBe(2);
+  });
+
+  it('leaves out the system fields every export has', () => {
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.select).toContain('\\_consents\\');
+    expect(exportState.variableCount).toBe(1);
+  });
+});
+
 describe('the data limit', () => {
-  it('compares participants times variables with the configured maximum', () => {
+  it('compares participants times distinct variables with the configured maximum', () => {
     mocks.settings.maxDataPointsForExport = 300;
-    mocks.filters = [{ filterType: 'Categorical' }, { filterType: 'numeric' }];
+    filterOn('\\f1\\', '\\f2\\', '\\a\\');
     exportState.add(variable('\\a\\'));
 
     expect(exportState.variableCount).toBe(3);
@@ -179,6 +197,14 @@ describe('the data limit', () => {
     exportState.add(variable('\\b\\'));
 
     expect(exportState.sizeCheck).toBe('over');
+  });
+
+  it('does not count a filter that is also an added variable twice against it', () => {
+    mocks.settings.maxDataPointsForExport = 100;
+    filterOn('\\a\\');
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.sizeCheck).toBe('ok');
   });
 
   it('is a million when not configured', () => {

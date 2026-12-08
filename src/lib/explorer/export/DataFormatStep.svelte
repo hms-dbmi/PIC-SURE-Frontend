@@ -65,9 +65,9 @@
     ),
   );
   const variables = $derived(
-    [...new Set(exportState.select)]
-      .filter((path) => !config.settings.exportSystemFields.includes(path))
-      .map((path) => names.get(path) ?? path.split('\\').filter(Boolean).at(-1) ?? path),
+    exportState.columns.map(
+      (path) => names.get(path) ?? path.split('\\').filter(Boolean).at(-1) ?? path,
+    ),
   );
   const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
