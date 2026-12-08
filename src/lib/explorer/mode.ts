@@ -39,3 +39,8 @@ export function useOpenAccess(isOpen?: boolean) {
   }
   return openAccess && !isExploreWithoutLogin();
 }
+
+/** Whether the user may export a sample: the backend refuses samples from open-access requests. */
+export function canSample(): boolean {
+  return config.features.explorer.enableSampleDataset && !isOpenAccess();
+}

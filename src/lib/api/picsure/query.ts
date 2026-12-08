@@ -2,6 +2,8 @@ import { request } from '#lib/api/client.ts';
 import { Picsure, PicsurePaths } from '#lib/api/paths.ts';
 import type { QueryRequest, QueryStatus } from '#lib/api/picsure/query.types.ts';
 import { isRecord } from '#lib/api/picsure/guards.ts';
+import { ApiError } from '#lib/api/errors.ts';
+import { withBackoff } from '#lib/utils/backoff.ts';
 
 /**
  * Runs a query and resolves with HPDS's answer, whose shape depends on the expected result
@@ -64,7 +66,11 @@ export async function getVariantExcerpt(query: QueryRequest): Promise<string> {
 
 /** Starts an asynchronous query, the first step of an export. */
 export async function submitQuery(query: QueryRequest): Promise<QueryStatus> {
-  return toQueryStatus(await request(Picsure.Query, { method: 'POST', body: query, auth: 'open' }));
+  return toQueryStatus(
+    await retryUnavailable(() =>
+      request(Picsure.Query, { method: 'POST', body: query, auth: 'open' }),
+    ),
+  );
 }
 
 export async function getQueryStatus(queryId: string): Promise<QueryStatus> {
@@ -73,14 +79,74 @@ export async function getQueryStatus(queryId: string): Promise<QueryStatus> {
 
 /** The finished query's data file: CSV text, or the raw bytes of a binary format. */
 export function getQueryResult(queryId: string): Promise<ArrayBuffer | string> {
-  return request(PicsurePaths.queryResult(queryId), { auth: 'open' });
+  return readWhenReady(queryId, () =>
+    request<ArrayBuffer | string>(PicsurePaths.queryResult(queryId), { auth: 'open' }),
+  );
 }
 
 /** A signed URL that lets an external platform fetch the result, or null without one. */
 export async function getSignedUrl(queryId: string): Promise<string | null> {
-  const response = await request(PicsurePaths.querySignedUrl(queryId), { auth: 'open' });
+  const response = await readWhenReady(queryId, () =>
+    request(PicsurePaths.querySignedUrl(queryId), { auth: 'open' }),
+  );
   const signedUrl = isRecord(response) ? response.signedUrl : undefined;
   return typeof signedUrl === 'string' && signedUrl ? signedUrl : null;
+}
+
+const RETRY_ATTEMPTS = 5;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 8000;
+
+function isErrorType(e: unknown, status: number, errorType: string): boolean {
+  return (
+    e instanceof ApiError &&
+    e.status === status &&
+    isRecord(e.body) &&
+    e.body.errorType === errorType
+  );
+}
+
+const isUnavailable = (e: unknown) => isErrorType(e, 503, 'service_unavailable');
+const isNotReady = (e: unknown) => isErrorType(e, 409, 'result_not_ready');
+
+/** Retries a call the backend answered 503 `service_unavailable`, a few times with backoff. */
+function retryUnavailable<T>(call: () => Promise<T>): Promise<T> {
+  return withBackoff(call, RETRY_ATTEMPTS, RETRY_BASE_MS, RETRY_MAX_MS, isUnavailable);
+}
+
+class ResultNotReadyError extends Error {}
+
+/** Polls the status, as the export wizard does, until the query's result is ready. */
+function waitUntilReady(queryId: string): Promise<void> {
+  return withBackoff(
+    async () => {
+      const { status } = await getQueryStatus(queryId);
+      if (status === 'ERROR') throw new Error(`Query ${queryId} failed`);
+      if (status !== 'SUCCESS' && status !== 'AVAILABLE') {
+        throw new ResultNotReadyError(`Query ${queryId} is ${status}`);
+      }
+    },
+    15,
+    500,
+    60000,
+    (e) => e instanceof ResultNotReadyError || isUnavailable(e),
+  );
+}
+
+/**
+ * Reads a query's result. A 409 `result_not_ready` (the export is queued or re-running) waits for
+ * the status to report the result ready, then reads again; a 503 `service_unavailable` retries.
+ */
+function readWhenReady<T>(queryId: string, read: () => Promise<T>): Promise<T> {
+  return retryUnavailable(async () => {
+    try {
+      return await read();
+    } catch (e) {
+      if (!isNotReady(e)) throw e;
+    }
+    await waitUntilReady(queryId);
+    return read();
+  });
 }
 
 function toQueryStatus(response: unknown): QueryStatus {

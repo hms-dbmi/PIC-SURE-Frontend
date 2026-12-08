@@ -25,6 +25,7 @@
     startTime: '',
     rawStartTime: 0,
     status: 'UNDEFINED',
+    variants: [],
   });
 
   async function loadDataset() {

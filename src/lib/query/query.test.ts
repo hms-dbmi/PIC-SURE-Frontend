@@ -46,6 +46,13 @@ describe('query wire form', () => {
     expect(JSON.stringify(toQueryJson(parseQuery(json)))).toBe(JSON.stringify(json));
   });
 
+  it('keeps the sample flag of a saved sample query', () => {
+    const json = toQueryJson({ ...query, sample: true });
+
+    expect(json.sample).toBe(true);
+    expect(JSON.stringify(toQueryJson(parseQuery(json)))).toBe(JSON.stringify(json));
+  });
+
   it('reads the explicit nulls the API echoes back as unset', () => {
     const parsed = parseQuery({
       phenotypicClause: { ...filter('\\a\\'), values: null, min: null, max: null },

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/api/client.ts', () => ({ request: vi.fn() }));
 
 import { request } from '#lib/api/client.ts';
+import { ApiError } from '#lib/api/errors.ts';
 import {
   countVariants,
   getQueryResult,
@@ -12,13 +13,17 @@ import {
   runCount,
   runCrossCount,
   runSyncQuery,
+  submitQuery,
 } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 
 const respond = vi.mocked(request);
 const query = { query: { expectedResultType: 'COUNT' } } as QueryRequest;
 
-beforeEach(() => respond.mockReset());
+// A braced body: a returned function would run as a teardown, calling the mock after the test.
+beforeEach(() => {
+  respond.mockReset();
+});
 
 describe('runSyncQuery', () => {
   it('sends open-access queries to the aggregate endpoint', async () => {
@@ -94,5 +99,79 @@ describe('export queries', () => {
   it('answers null when the backend has no signed URL', async () => {
     respond.mockResolvedValue({ signedUrl: '' });
     await expect(getSignedUrl('r1')).resolves.toBeNull();
+  });
+});
+
+describe('retries', () => {
+  const notReady = new ApiError(409, 'http', { errorType: 'result_not_ready' }, '');
+  const unavailable = new ApiError(503, 'http', { errorType: 'service_unavailable' }, '');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function settle<T>(promise: Promise<T>): Promise<T> {
+    promise.catch(() => {});
+    await vi.runAllTimersAsync();
+    return promise;
+  }
+
+  it('polls the status until a result that is not ready is ready, then reads it', async () => {
+    respond
+      .mockRejectedValueOnce(notReady)
+      .mockResolvedValueOnce({ status: 'RUNNING' })
+      .mockResolvedValueOnce({ status: 'AVAILABLE' })
+      .mockResolvedValueOnce('a,b');
+    await expect(settle(getQueryResult('r1'))).resolves.toBe('a,b');
+    expect(respond.mock.calls.map(([path]) => path)).toEqual([
+      'picsure/hpds/auth/query/r1/result',
+      'picsure/hpds/auth/query/r1/status',
+      'picsure/hpds/auth/query/r1/status',
+      'picsure/hpds/auth/query/r1/result',
+    ]);
+  });
+
+  it('stops waiting once the status says the query failed', async () => {
+    respond.mockRejectedValueOnce(notReady).mockResolvedValueOnce({ status: 'ERROR' });
+    await expect(settle(getSignedUrl('r1'))).rejects.toThrow('Query r1 failed');
+    expect(respond).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops waiting when the status request itself fails', async () => {
+    const forbidden = new ApiError(403, 'http', {}, '');
+    respond.mockRejectedValueOnce(notReady).mockRejectedValueOnce(forbidden);
+    await expect(settle(getQueryResult('r1'))).rejects.toBe(forbidden);
+    expect(respond).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a signed URL the backend could not serve', async () => {
+    respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ signedUrl: 'https://s' });
+    await expect(settle(getSignedUrl('r1'))).resolves.toBe('https://s');
+  });
+
+  it('retries a submit the backend could not serve', async () => {
+    respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ picsureResultId: 'r2' });
+    await expect(settle(submitQuery(query))).resolves.toEqual({
+      picsureResultId: 'r2',
+      status: undefined,
+    });
+  });
+
+  it('gives up after a few attempts', async () => {
+    respond.mockRejectedValue(unavailable);
+    await expect(settle(getQueryResult('r1'))).rejects.toBe(unavailable);
+    expect(respond).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not retry other failures', async () => {
+    const notFound = new ApiError(404, 'http', {}, '');
+    respond.mockRejectedValue(notFound);
+    await expect(settle(getQueryResult('r1'))).rejects.toBe(notFound);
+    expect(respond).toHaveBeenCalledTimes(1);
   });
 });
