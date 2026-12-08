@@ -351,14 +351,14 @@ class ExportState {
     await withBackoff(
       async () => {
         if (id !== this.#datasetId) return;
-        const { status, ...lastRun } = await getQueryStatus(id);
+        const { status, lastRunTrigger, lastRunAt, previousRunAt } = await getQueryStatus(id);
         if (id !== this.#datasetId) return;
         if (status === 'ERROR') {
           this.setDownloadLocked(true);
           throw new ExportStatusError(status);
         }
         if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new ExportStatusError(status);
-        this.#lastRun = lastRun;
+        this.#lastRun = { lastRunTrigger, lastRunAt, previousRunAt };
         this.setDownloadLocked(false);
       },
       15,

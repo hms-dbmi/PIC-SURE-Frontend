@@ -12,6 +12,7 @@ export interface LastRun {
   previousRunAt?: number;
 }
 
+// Widened to unknown so `includes` can check an unparsed value.
 const runTriggers: readonly unknown[] = [
   'FIRST_SUBMIT',
   'RESUBMIT',

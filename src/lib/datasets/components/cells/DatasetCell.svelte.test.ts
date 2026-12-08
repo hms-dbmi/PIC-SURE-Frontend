@@ -6,14 +6,20 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 import type { DataSet, QueryVariant } from '#lib/api/picsure/datasets.ts';
 import DatasetCell from '#lib/datasets/components/cells/DatasetCell.svelte';
 
-const dataset = (variants: QueryVariant[]) =>
-  ({
-    uuid: 'ds-1',
-    name: 'Women 40 to 65',
-    queryId: 'q-1',
-    rawStartTime: new Date(2026, 10, 18, 12).getTime(),
-    variants,
-  }) as DataSet;
+const dataset = (variants: QueryVariant[]): DataSet => ({
+  uuid: 'ds-1',
+  user: 'user',
+  name: 'Women 40 to 65',
+  archived: false,
+  metadata: {},
+  query: null,
+  sourceVersion: 'V3',
+  queryId: 'q-1',
+  startTime: '2026-11-18',
+  rawStartTime: new Date(2026, 10, 18, 12).getTime(),
+  status: 'AVAILABLE',
+  variants,
+});
 
 const variant = (fields: Partial<QueryVariant>): QueryVariant => ({
   queryId: 'q-1',
