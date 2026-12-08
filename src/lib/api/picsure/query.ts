@@ -114,28 +114,37 @@ function retryUnavailable<T>(call: () => Promise<T>): Promise<T> {
   return withBackoff(call, RETRY_ATTEMPTS, RETRY_BASE_MS, RETRY_MAX_MS, isUnavailable);
 }
 
-/**
- * Reads a query's result, retrying with backoff while the backend answers 409
- * `result_not_ready` (the export is queued or re-running) or 503 `service_unavailable`. On a 409
- * it checks the status first, and stops at once if the query failed.
- */
-function readWhenReady<T>(queryId: string, read: () => Promise<T>): Promise<T> {
+class QueryFailedError extends Error {}
+
+/** Polls the status, as the export wizard does, until the query's result is ready. */
+function waitUntilReady(queryId: string): Promise<void> {
   return withBackoff(
     async () => {
-      try {
-        return await read();
-      } catch (e) {
-        if (isNotReady(e) && (await getQueryStatus(queryId)).status === 'ERROR') {
-          throw new Error(`Query ${queryId} failed`, { cause: e });
-        }
-        throw e;
-      }
+      const { status } = await getQueryStatus(queryId);
+      if (status === 'ERROR') throw new QueryFailedError(`Query ${queryId} failed`);
+      if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new Error(`Query ${status}`);
     },
-    RETRY_ATTEMPTS,
-    RETRY_BASE_MS,
-    RETRY_MAX_MS,
-    (e) => isNotReady(e) || isUnavailable(e),
+    15,
+    500,
+    60000,
+    (e) => !(e instanceof QueryFailedError),
   );
+}
+
+/**
+ * Reads a query's result. A 409 `result_not_ready` (the export is queued or re-running) waits for
+ * the status to report the result ready, then reads again; a 503 `service_unavailable` retries.
+ */
+function readWhenReady<T>(queryId: string, read: () => Promise<T>): Promise<T> {
+  return retryUnavailable(async () => {
+    try {
+      return await read();
+    } catch (e) {
+      if (!isNotReady(e)) throw e;
+    }
+    await waitUntilReady(queryId);
+    return read();
+  });
 }
 
 function toQueryStatus(response: unknown): QueryStatus {

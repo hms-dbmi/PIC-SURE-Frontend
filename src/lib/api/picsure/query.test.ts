@@ -121,30 +121,33 @@ describe('retries', () => {
     return promise;
   }
 
-  it('checks the status and retries a result that is not ready yet', async () => {
+  it('polls the status until a result that is not ready is ready, then reads it', async () => {
     respond
       .mockRejectedValueOnce(notReady)
       .mockResolvedValueOnce({ status: 'RUNNING' })
+      .mockResolvedValueOnce({ status: 'AVAILABLE' })
       .mockResolvedValueOnce('a,b');
     await expect(settle(getQueryResult('r1'))).resolves.toBe('a,b');
     expect(respond.mock.calls.map(([path]) => path)).toEqual([
       'picsure/hpds/auth/query/r1/result',
       'picsure/hpds/auth/query/r1/status',
+      'picsure/hpds/auth/query/r1/status',
       'picsure/hpds/auth/query/r1/result',
     ]);
   });
 
-  it('stops retrying a result once the status says the query failed', async () => {
+  it('stops waiting once the status says the query failed', async () => {
     respond.mockRejectedValueOnce(notReady).mockResolvedValueOnce({ status: 'ERROR' });
-    const result = settle(getSignedUrl('r1'));
-    await expect(result).rejects.toThrow('Query r1 failed');
+    await expect(settle(getSignedUrl('r1'))).rejects.toThrow('Query r1 failed');
     expect(respond).toHaveBeenCalledTimes(2);
   });
 
-  it('retries a signed URL and a submit the backend could not serve', async () => {
+  it('retries a signed URL the backend could not serve', async () => {
     respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ signedUrl: 'https://s' });
     await expect(settle(getSignedUrl('r1'))).resolves.toBe('https://s');
+  });
 
+  it('retries a submit the backend could not serve', async () => {
     respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ picsureResultId: 'r2' });
     await expect(settle(submitQuery(query))).resolves.toEqual({
       picsureResultId: 'r2',

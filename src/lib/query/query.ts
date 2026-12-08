@@ -183,6 +183,6 @@ export function parseQuery(data: SavedQuery): Query {
     expectedResultType: data.expectedResultType || 'COUNT',
     picsureId: data.picsureId ?? null,
     id: data.id ?? null,
-    sample: data.sample === true,
+    sample: data.sample,
   });
 }
