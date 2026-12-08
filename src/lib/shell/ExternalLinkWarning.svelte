@@ -4,13 +4,11 @@
   import { log, createLog } from '#lib/telemetry/logger.ts';
 
   let open = $state(false);
-  let pendingUrl: string | null = $state(null);
-  let pendingLogUrl: string | null = $state(null);
+  let pending: { url: string; logUrl: string } | null = $state(null);
   let openInNewTab = $state(false);
 
-  function show(url: string, newTab: boolean, logUrl: string) {
-    pendingUrl = url;
-    pendingLogUrl = logUrl;
+  function show(url: string, newTab: boolean, logUrl = url) {
+    pending = { url, logUrl };
     openInNewTab = newTab;
     open = true;
     log(createLog('NAVIGATION', 'external_link.warning_shown', { url: logUrl, newTab }));
@@ -30,6 +28,11 @@
 </script>
 
 <script lang="ts">
+  $effect(() => () => {
+    open = false;
+    pending = null;
+  });
+
   const cfg = $derived(config.branding.externalLinkWarning);
   const title = $derived(cfg.title || `Leaving ${config.branding.applicationName}`);
   const message = $derived(
@@ -55,24 +58,22 @@
     // Capture-phase preventDefault stops navigation, but the anchor's own click
     // handlers still run — a cancelled navigation still emits link_click logs.
     event.preventDefault();
-    show(
-      url.href,
+    const newTab =
       anchor.target === '_blank' ||
-        event.type === 'auxclick' ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey,
-      url.href,
-    );
+      event.type === 'auxclick' ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey;
+    show(url.href, newTab);
   }
 
   function proceed() {
-    const url = pendingUrl;
-    if (!url) return;
-    pendingUrl = null;
+    if (!pending) return;
+    const { url, logUrl } = pending;
+    pending = null;
     log(
       createLog('NAVIGATION', 'external_link.confirmed', {
-        url: pendingLogUrl,
+        url: logUrl,
         newTab: openInNewTab,
       }),
       { keepalive: true },
@@ -85,9 +86,9 @@
   }
 
   function cancel() {
-    if (!pendingUrl) return;
-    log(createLog('NAVIGATION', 'external_link.cancelled', { url: pendingLogUrl }));
-    pendingUrl = null;
+    if (!pending) return;
+    log(createLog('NAVIGATION', 'external_link.cancelled', { url: pending.logUrl }));
+    pending = null;
   }
 </script>
 

@@ -181,7 +181,6 @@ describe('export buttons', () => {
       await waitFor(() => expect(dialog()).toHaveTextContent('Opens in a new tab.'));
       expect(window.open).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Export to Terra' })).toBeEnabled();
-      await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     });
 
     it('opens the platform with the signed URL on OK, logging the platform without the signed URL', async () => {
