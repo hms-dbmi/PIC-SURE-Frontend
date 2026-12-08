@@ -394,6 +394,24 @@ describe('request', () => {
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
 
+    // another user signed in, here or in another tab, before the 401 came back
+    it.each([
+      ['a signed-in user', 'user-a-token'],
+      ['nobody', null],
+    ])('leaves the next user signed in on a 401 for a request %s sent', async (_, sentWith) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = rejection(request('picsure/test'));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = 'user-b-token';
+      respond(mockFetchResponse({ ok: false, status: 401, body: 'expired' }));
+
+      await expect(pending).resolves.toMatchObject({ status: 401, code: 'unauthorized' });
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
     it('leaves the session alone on a 401 for an anonymous open request', async () => {
       mockOpenSessionToken.mockResolvedValue(SESSION);
       fetchMock.mockResolvedValue(mockFetchResponse({ ok: false, status: 401, body: 'nope' }));

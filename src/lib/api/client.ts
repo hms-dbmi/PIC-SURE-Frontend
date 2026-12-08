@@ -236,9 +236,12 @@ async function handleResponse(
   // a WAF challenge comes from the WAF, not the backend, so it says nothing about the session
   if (!wafCaptcha && res.status === 401 && !openRequest) {
     // not for an anonymous open request: it has no login to end, and logging out would only
-    // bounce the visitor to the login page
-    log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
-    sessionHooks().onUnauthorized();
+    // bounce the visitor to the login page. Nor for a request sent with a token that has since
+    // been replaced or removed: the 401 is for that one, not for whoever is signed in now.
+    if (userToken === (sessionHooks().getToken() || null)) {
+      log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
+      sessionHooks().onUnauthorized();
+    }
     const text = await res.text();
     throw new ApiError(401, 'unauthorized', parseBody(text), text);
   }

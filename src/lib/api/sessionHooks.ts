@@ -5,7 +5,10 @@
 export interface SessionHooks {
   /** The signed-in user's bearer token; empty or null when nobody is signed in. */
   getToken(): string | null;
-  /** A 401 rejected the user's token: end the session and send them back to log in. */
+  /**
+   * A 401 rejected the token that is still current, or a keyless request while nobody is signed
+   * in: end the session and send them back to log in.
+   */
   onUnauthorized(): void;
   /**
    * PSAMA refused a request sent with `token` in a way that may mean the user has yet to accept the
