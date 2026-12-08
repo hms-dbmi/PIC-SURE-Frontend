@@ -213,6 +213,14 @@ describe('Manage Datasets first visit', () => {
     expect(screen.queryByTestId('dataset-toggle-archive')).not.toBeInTheDocument();
   });
 
+  it('keeps a left-over deleted-datasets view closed when there is nothing to show', async () => {
+    store.showArchived = true;
+    render(Page);
+
+    expect(await screen.findByText(firstVisit)).toBeInTheDocument();
+    expect(screen.queryByTestId('dataset-archived-table')).not.toBeInTheDocument();
+  });
+
   it('still offers the deleted datasets', async () => {
     store.archived = [dataset({ uuid: 'gone-uuid', name: 'Asthma', archived: true })];
     render(Page);

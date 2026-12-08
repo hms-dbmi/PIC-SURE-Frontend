@@ -48,6 +48,7 @@
     <Loading />
   {:then}
     {#if datasets.active.length === 0}
+      <h2 class="my-2">Active Datasets</h2>
       <section data-testid="dataset-first-visit" class="py-12 text-center">
         <p class="mb-2 text-lg">You have not saved a dataset yet.</p>
         <p class="mb-4">
@@ -70,21 +71,21 @@
         {columns}
       />
     {/if}
-    {#if datasets.showArchived}
-      <ClientTable
-        isClickable
-        searchable
-        tableName="ArchivedDatasets"
-        data-testid="dataset-archived-table"
-        id="dataset-archived-table"
-        title="Deleted Datasets"
-        rows={datasets.archived}
-        {rowClickHandler}
-        rowClickKeys={['v']}
-        {columns}
-      />
-    {/if}
     {#if datasets.active.length > 0 || datasets.archived.length > 0}
+      {#if datasets.showArchived}
+        <ClientTable
+          isClickable
+          searchable
+          tableName="ArchivedDatasets"
+          data-testid="dataset-archived-table"
+          id="dataset-archived-table"
+          title="Deleted Datasets"
+          rows={datasets.archived}
+          {rowClickHandler}
+          rowClickKeys={['v']}
+          {columns}
+        />
+      {/if}
       <Button
         data-testid="dataset-toggle-archive"
         variant="filled-secondary"
