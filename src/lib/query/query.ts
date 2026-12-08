@@ -27,6 +27,8 @@ export interface Query {
   expectedResultType: ExpectedResultType;
   picsureId: UUID;
   id: UUID;
+  /** Asks for a sample of the matching participants instead of all of them; sent only when true. */
+  sample?: boolean;
 }
 
 export interface AuthorizationFilter {
@@ -78,6 +80,7 @@ export function createQuery(fields: Partial<Query> = {}): Query {
     expectedResultType: fields.expectedResultType || 'COUNT',
     picsureId: fields.picsureId || null,
     id: fields.id || null,
+    ...(fields.sample && { sample: true }),
   };
 }
 
@@ -110,8 +113,13 @@ export function appendClauses(
   }, root);
 }
 
+/** A full export's body never carries `sample`, so only a sample changes what is sent. */
 export function toQueryJson(query: Query): QueryJson {
-  return JSON.parse(JSON.stringify(query, (key, value) => (key === 'type' ? undefined : value)));
+  return JSON.parse(
+    JSON.stringify(query, (key, value) =>
+      key === 'type' || (key === 'sample' && value !== true) ? undefined : value,
+    ),
+  );
 }
 
 // The API echoes saved queries back with every field present, so unset bounds and
@@ -160,6 +168,7 @@ export interface SavedQuery {
   expectedResultType?: ExpectedResultType;
   picsureId?: UUID;
   id?: UUID;
+  sample?: boolean;
 }
 
 /** Restores the `type` tags of a query that went over the wire (a saved dataset's query). */
@@ -174,5 +183,6 @@ export function parseQuery(data: SavedQuery): Query {
     expectedResultType: data.expectedResultType || 'COUNT',
     picsureId: data.picsureId ?? null,
     id: data.id ?? null,
+    sample: data.sample === true,
   });
 }
