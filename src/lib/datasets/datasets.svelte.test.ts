@@ -40,6 +40,14 @@ describe('the datasets list', () => {
     expect(api.getDataset).toHaveBeenCalledWith('a');
   });
 
+  it('stops showing deleted datasets when the session ends', () => {
+    datasets.toggleShowArchived();
+
+    session.clear();
+
+    expect(datasets.showArchived).toBe(false);
+  });
+
   it('drops a list that arrives after the session ended', async () => {
     let respond: (list: DataSet[]) => void = () => {};
     vi.mocked(api.getDatasets).mockReturnValue(new Promise((resolve) => (respond = resolve)));
