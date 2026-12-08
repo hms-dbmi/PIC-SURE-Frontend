@@ -22,7 +22,6 @@
   interface Props {
     query: QueryRequest;
     rows: ExportRowInterface[];
-    /** True while sample identifiers the user asked for are looked up. */
     loadingSampleIds?: boolean;
   }
 
@@ -38,7 +37,6 @@
   // The sample identifiers the box added, so unticking it removes them.
   let lastExports: ExportInterface[] = $state.raw([]);
   let checkingSampleIds = $state(false);
-  // A lookup that finishes after the export page was left (logging out leaves it too) changes nothing.
   let gone = false;
   onDestroy(() => (gone = true));
 
