@@ -115,7 +115,7 @@ async function checkStepRenderedCorrectly(
   showSummary: boolean = true,
 ) {
   // Check that the step header is rendered with correct text and number
-  const stepHeader = page.locator('div.stepper-header-step').nth(stepNumber - 1);
+  const stepHeader = page.locator('li.stepper-header-step').nth(stepNumber - 1);
   const step = stepHeader.locator('span');
   await expect(step).toContainClass(tones['filled-primary']);
   await expect(page.locator('header.step-header')).toHaveText(headerText);
@@ -159,6 +159,23 @@ test.describe('Export Page', () => {
       features: baseExportFeatures,
       settings: baseExportSettings,
     });
+  });
+
+  test('named step badges fit a 400px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 900 });
+    await page.goto('/explorer/export');
+    const rail = page.getByRole('list', { name: 'Steps' });
+    await expect(rail.getByRole('listitem')).toHaveText([
+      'Cohort Details',
+      'Select Variables',
+      'Data Format',
+      'Save Dataset',
+      'Start Analysis',
+    ]);
+    await expect(rail.locator('[aria-current="step"]')).toHaveText('Cohort Details');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      400,
+    );
   });
 
   test('Empty Export page renders', async ({ page }) => {
