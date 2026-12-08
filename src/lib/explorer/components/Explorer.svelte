@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '#lib/ui/Button.svelte';
   import { resolve } from '$app/paths';
-  import { onMount, onDestroy, tick } from 'svelte';
+  import { onMount, onDestroy, tick, type Snippet } from 'svelte';
 
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -25,7 +25,13 @@
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { exploreMode } from '#lib/explorer/mode.ts';
 
-  let { tourConfig }: { tourConfig: TourDataType } = $props();
+  interface Props {
+    tourConfig: TourDataType;
+    /** Sits beside the Reset button; given a way to set the search the way a typed one is set. */
+    searchActions?: Snippet<[(term: string) => void]>;
+  }
+
+  let { tourConfig, searchActions }: Props = $props();
 
   const initialSearch = page.url.searchParams.get('search') || search.term;
   let searchInput = $state(initialSearch);
@@ -50,13 +56,20 @@
         : 'autostart',
   );
 
+  function syncUrl(term: string) {
+    goto(term ? `${path}?search=${encodeURIComponent(term)}` : path, { replace: true });
+  }
+
   function update() {
     search.clearError();
     search.setTerm(searchInput);
+    syncUrl(searchInput);
+  }
 
-    goto(searchInput ? `${path}?search=${encodeURIComponent(searchInput)}` : path, {
-      replace: true,
-    });
+  // A search set from outside, such as by the assistant, goes in the URL like a typed one.
+  function applySearch(term: string) {
+    searchInput = term;
+    syncUrl(term);
   }
 
   function reset() {
@@ -93,7 +106,9 @@
     }
   });
 
-  onDestroy(() => releaseHandler?.());
+  onDestroy(() => {
+    releaseHandler?.();
+  });
 </script>
 
 {#snippet expandedRow(row: SearchResult)}
@@ -133,6 +148,7 @@
         >
           Reset
         </Button>
+        {@render searchActions?.(applySearch)}
       </div>
     </div>
     {#if search.error}

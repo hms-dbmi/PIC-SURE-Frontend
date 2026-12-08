@@ -16,6 +16,12 @@
   import SidePanel from '#lib/explorer/components/results/SidePanel.svelte';
   import Footer from '#lib/shell/Footer.svelte';
   import FilterWarning from '#lib/explorer/components/FilterWarning.svelte';
+  import {
+    chat,
+    AssistedSearch,
+    ClearNote,
+    assistedSearchEnabled,
+  } from '#lib/assistedSearch/index.ts';
 
   let { children }: { children?: Snippet } = $props();
   let filterWarningModal: boolean = $state(false);
@@ -36,6 +42,12 @@
       !page.url.pathname.includes('/export') &&
       !page.url.pathname.includes('/distributions'),
   );
+
+  let showAssistedSearch = $derived.by(() => {
+    // Only the page itself, not its sub pages (the sidebar's `showSidebar` handles those the same way).
+    const mode = showSidebar ? exploreMode() : undefined;
+    return chat.open && mode !== undefined && assistedSearchEnabled(mode === 'discover');
+  });
 
   beforeNavigate(({ to, cancel }) => {
     const toMode = routeMode(to?.route.id);
@@ -68,8 +80,17 @@
   {#snippet sidebarRight()}
     {#if showSidebar}
       <div id="results-sidebar" class="flex overflow-auto">
-        <SidePanel />
+        <SidePanel>
+          {#snippet clearNote()}
+            <ClearNote />
+          {/snippet}
+        </SidePanel>
       </div>
+    {/if}
+  {/snippet}
+  {#snippet pageTop()}
+    {#if showAssistedSearch}
+      <AssistedSearch session={chat} />
     {/if}
   {/snippet}
   {@render children?.()}
