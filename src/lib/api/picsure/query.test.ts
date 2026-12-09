@@ -8,12 +8,14 @@ import {
   countVariants,
   getQueryResult,
   getQueryStatus,
+  ExportStatusError,
   getSignedUrl,
   getVariantExcerpt,
   runCount,
   runCrossCount,
   runSyncQuery,
   submitQuery,
+  waitUntilReady,
 } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 
@@ -136,22 +138,19 @@ describe('retries', () => {
     ]);
   });
 
-  it('stops waiting once the status says the query failed', async () => {
-    respond.mockRejectedValueOnce(notReady).mockResolvedValueOnce({ status: 'ERROR' });
-    await expect(settle(getSignedUrl('r1'))).rejects.toThrow('Query r1 failed');
-    expect(respond).toHaveBeenCalledTimes(2);
-  });
-
-  it('stops waiting when the status request itself fails', async () => {
-    const forbidden = new ApiError(403, 'http', {}, '');
-    respond.mockRejectedValueOnce(notReady).mockRejectedValueOnce(forbidden);
-    await expect(settle(getQueryResult('r1'))).rejects.toBe(forbidden);
-    expect(respond).toHaveBeenCalledTimes(2);
-  });
-
-  it('retries a signed URL the backend could not serve', async () => {
-    respond.mockRejectedValueOnce(unavailable).mockResolvedValueOnce({ signedUrl: 'https://s' });
+  it('waits for the status once more when the result could not be served, then reads it', async () => {
+    respond
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce({ status: 'AVAILABLE' })
+      .mockResolvedValueOnce({ signedUrl: 'https://s' });
     await expect(settle(getSignedUrl('r1'))).resolves.toBe('https://s');
+  });
+
+  it('gives up on a result still not ready after about 30 s of status polls', async () => {
+    respond.mockRejectedValueOnce(notReady).mockResolvedValue({ status: 'RUNNING' });
+    await expect(settle(getQueryResult('r1'))).rejects.toThrow(new ExportStatusError('RUNNING'));
+    // 7 polls back off 0.5 + 1 + 2 + 4 + 8 + 16 s between them, less jitter
+    expect(respond).toHaveBeenCalledTimes(8);
   });
 
   it('retries a submit the backend could not serve', async () => {
@@ -162,9 +161,9 @@ describe('retries', () => {
     });
   });
 
-  it('gives up after a few attempts', async () => {
+  it('gives up on a submit after a few attempts', async () => {
     respond.mockRejectedValue(unavailable);
-    await expect(settle(getQueryResult('r1'))).rejects.toBe(unavailable);
+    await expect(settle(submitQuery(query))).rejects.toBe(unavailable);
     expect(respond).toHaveBeenCalledTimes(5);
   });
 
@@ -173,5 +172,59 @@ describe('retries', () => {
     respond.mockRejectedValue(notFound);
     await expect(settle(getQueryResult('r1'))).rejects.toBe(notFound);
     expect(respond).toHaveBeenCalledTimes(1);
+  });
+
+  describe('waiting for a result to be ready', () => {
+    it('polls past statuses that are not ready and 503s, and resolves with the ready status', async () => {
+      respond
+        .mockResolvedValueOnce({ status: 'QUEUED' })
+        .mockRejectedValueOnce(unavailable)
+        .mockResolvedValueOnce({ status: 'SUCCESS' });
+      await expect(settle(waitUntilReady('r1'))).resolves.toEqual({
+        picsureResultId: undefined,
+        status: 'SUCCESS',
+      });
+      expect(respond).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops at once at a failed query', async () => {
+      respond.mockResolvedValue({ status: 'ERROR' });
+      await expect(settle(waitUntilReady('r1'))).rejects.toThrow(new ExportStatusError('ERROR'));
+      expect(respond).toHaveBeenCalledOnce();
+    });
+
+    it('stops at once when the status request fails other than with a 503', async () => {
+      const forbidden = new ApiError(403, 'http', {}, '');
+      respond.mockResolvedValueOnce({ status: 'RUNNING' }).mockRejectedValue(forbidden);
+      await expect(settle(waitUntilReady('r1'))).rejects.toBe(forbidden);
+      expect(respond).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up with the last status after 15 polls by default', async () => {
+      respond.mockResolvedValue({ status: 'RUNNING' });
+      await expect(settle(waitUntilReady('r1'))).rejects.toThrow(
+        'Export not ready. Status: RUNNING',
+      );
+      expect(respond).toHaveBeenCalledTimes(15);
+    });
+
+    it('gives up as not ready when its last poll is a 503', async () => {
+      respond.mockRejectedValue(unavailable);
+      await expect(settle(waitUntilReady('r1', { attempts: 2 }))).rejects.toThrow(
+        new ExportStatusError(undefined),
+      );
+    });
+
+    it('stops before the next poll once it is no longer current', async () => {
+      let current = true;
+      respond.mockResolvedValue({ status: 'RUNNING' });
+      const waiting = waitUntilReady('r1', { current: () => current });
+      await vi.advanceTimersByTimeAsync(0);
+
+      current = false;
+
+      await expect(settle(waiting)).rejects.toThrow('Stopped waiting for query r1');
+      expect(respond).toHaveBeenCalledOnce();
+    });
   });
 });

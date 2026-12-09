@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 const mocks = vi.hoisted(() => ({
   submitQuery: vi.fn(),
   goto: vi.fn(),
-  getQueryStatus: vi.fn(),
+  waitUntilReady: vi.fn(),
   createDatasetName: vi.fn(),
   log: vi.fn(),
   canSample: false,
@@ -23,9 +23,10 @@ vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('#lib/explorer/export/ReviewStep.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/explorer/export/AnalysisPlatformLinks.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/auth/components/UserToken.svelte', () => ({ default: () => {} }));
-vi.mock('#lib/api/picsure/query.ts', () => ({
+vi.mock('#lib/api/picsure/query.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/query.ts')>()),
   submitQuery: mocks.submitQuery,
-  getQueryStatus: mocks.getQueryStatus,
+  waitUntilReady: mocks.waitUntilReady,
 }));
 vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
@@ -61,7 +62,7 @@ import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts'
 beforeEach(() => {
   exportState.add(mapSearchResultAsExport({ conceptPath: 'age', name: 'Age' } as SearchResult));
   mocks.submitQuery.mockResolvedValue({ picsureResultId: 'id' });
-  mocks.getQueryStatus.mockResolvedValue({ status: 'AVAILABLE' });
+  mocks.waitUntilReady.mockResolvedValue({ status: 'AVAILABLE' });
   mocks.createDatasetName.mockResolvedValue(undefined);
 });
 
@@ -180,7 +181,7 @@ it('ignores a save that finishes after the export page was left', async () => {
 
   expect(exportState.datasetId).toBeUndefined();
   expect(mocks.createDatasetName).not.toHaveBeenCalled();
-  expect(mocks.getQueryStatus).not.toHaveBeenCalled();
+  expect(mocks.waitUntilReady).not.toHaveBeenCalled();
 });
 
 it('stays on Data Format with the error when the save fails', async () => {
@@ -194,7 +195,7 @@ it('stays on Data Format with the error when the save fails', async () => {
   expect(screen.getByText('Choose a Data Format:')).toBeTruthy();
   expect(screen.queryByText(/^Start Analysis:/)).toBeNull();
   expect(next()).toBeEnabled();
-  expect(mocks.getQueryStatus).not.toHaveBeenCalled();
+  expect(mocks.waitUntilReady).not.toHaveBeenCalled();
 });
 
 async function openStartAnalysis({ sample = false } = {}) {

@@ -35,11 +35,15 @@ vi.mock('#lib/explorer/export/ExportStepper.svelte', () => ({
 
 import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
+import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
+import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
 import { makeDataSet, makeSavedExport } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 session.setToken('a-token');
+
+const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
 
 afterEach(() => {
   cleanup();
@@ -129,6 +133,51 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
     );
     expect(mocks.getDataset).toHaveBeenCalledTimes(2);
   } finally {
+    session.setToken('a-token');
+  }
+});
+
+it('loads the dataset again for another user who signs in over the first', async () => {
+  session.setToken(jwt('first'));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'second user' }));
+  mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
+  try {
+    render(Page);
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'first user' }),
+      ),
+    );
+
+    session.setToken(jwt('second'));
+
+    await vi.waitFor(() =>
+      expect(mocks.stepper).toHaveBeenLastCalledWith(
+        expect.objectContaining({ saved: 'second user' }),
+      ),
+    );
+    expect(mocks.getDataset).toHaveBeenCalledTimes(2);
+  } finally {
+    cleanup();
+    session.setToken('a-token');
+  }
+});
+
+it('restarts an Explore export for another user who signs in over the first', async () => {
+  mocks.url = new URL('http://localhost/explorer/export');
+  exportState.add(mapSearchResultAsExport({ conceptPath: '\\age\\' } as SearchResult));
+  session.setToken(jwt('first'));
+  try {
+    render(Page);
+    expect(mocks.stepper).toHaveBeenCalledOnce();
+
+    session.setToken(jwt('second'));
+
+    await vi.waitFor(() => expect(mocks.stepper).toHaveBeenCalledTimes(2));
+  } finally {
+    cleanup();
+    exportState.clear();
     session.setToken('a-token');
   }
 });

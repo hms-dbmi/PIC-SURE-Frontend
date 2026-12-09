@@ -22,9 +22,6 @@
     { afterMs: 0, text: 'Creating dataset ID…' },
     { afterMs: 7000, text: 'Hang tight. We are still working on it…' },
   ];
-  const RETRYING_MESSAGES: TimedMessage[] = [
-    { afterMs: 0, text: "Something's taking longer than usual. We are still working on it…" },
-  ];
 
   const boxClass = `${cardClass} bg-white dark:bg-surface-950 border border-surface-300-700 p-4`;
 
@@ -101,7 +98,7 @@
       your cohort. If you expect access to these studies, check your dbGaP approvals.
     </Notice>
   {/if}
-  <fieldset class="contents" disabled={exportState.saving !== undefined}>
+  <fieldset class="contents" disabled={exportState.saving}>
     <div class={boxClass}>
       <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>
       {#if !saved}
@@ -206,10 +203,7 @@
   </p>
 
   {#if exportState.saving}
-    <TimedLoading
-      size="micro"
-      messages={exportState.saving === 'retrying' ? RETRYING_MESSAGES : CREATING_MESSAGES}
-    />
+    <TimedLoading size="micro" messages={CREATING_MESSAGES} />
   {:else if exportState.saveFailure?.stage === 'submit'}
     <ErrorAlert title="An error occurred while getting the dataset ID. Please try again later." />
   {:else if exportState.saveFailure}
