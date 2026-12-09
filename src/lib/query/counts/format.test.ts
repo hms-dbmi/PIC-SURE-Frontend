@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  countOf,
   countResult,
+  formatCount,
   isCountValueEqual,
   isObfuscatedBelowThreshold,
+  pluralize,
 } from '#lib/query/counts/format.ts';
 
 describe('countResult', () => {
@@ -77,5 +80,20 @@ describe('isObfuscatedBelowThreshold', () => {
 
   it('is false for non-obfuscated strings', () => {
     expect(isObfuscatedBelowThreshold('9,999')).toBe(false);
+  });
+});
+
+describe('countOf', () => {
+  it('formats the count with separators and uses the singular only for exactly 1', () => {
+    expect(countOf(1, 'participant')).toBe('1 participant');
+    expect(countOf(0, 'participant')).toBe('0 participants');
+    expect(countOf(1861, 'participant')).toBe('1,861 participants');
+    expect(countOf(2, 'data point')).toBe('2 data points');
+  });
+
+  it('passes an obfuscated count through with the plural', () => {
+    expect(formatCount('< 10')).toBe('< 10');
+    expect(pluralize('< 10', 'participant')).toBe('participants');
+    expect(countOf('< 10', 'variable', 'variables')).toBe('< 10 variables');
   });
 });

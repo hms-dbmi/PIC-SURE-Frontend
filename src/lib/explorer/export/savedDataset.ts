@@ -12,10 +12,11 @@ import { getExports } from '#lib/query/restore.ts';
 
 /**
  * Whether a saved dataset can be exported again. Only a V3 query resubmits unchanged; a converted
- * V2 query would differ from the stored one, so its export would not join the dataset.
+ * V2 query would differ from the stored one, so its export would not join the dataset. A deleted
+ * dataset must be restored first, so no new export is filed under it.
  */
 export function canExportAgain(dataset: DataSet): dataset is DataSet & { query: Query } {
-  return dataset.sourceVersion === QueryVersion.V3 && dataset.query !== null;
+  return !dataset.archived && dataset.sourceVersion === QueryVersion.V3 && dataset.query !== null;
 }
 
 /**
