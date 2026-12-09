@@ -39,7 +39,6 @@ const dataset: DataSet & { query: typeof query } = {
   query,
   sourceVersion: QueryVersion.V3,
   queryId: 'query-id',
-  startTime: '2026-12-07',
   rawStartTime: 0,
   status: 'AVAILABLE',
   variants: [],

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
+
+  import Button from '#lib/ui/Button.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { toaster } from '#lib/ui/toaster.ts';
 
@@ -33,22 +36,30 @@
   }
 </script>
 
-{#if archived}
-  <IconButton
-    icon="fa-solid fa-trash-arrow-up fa-xl"
-    label="Restore (r)"
-    disabled={pending}
-    data-testid={`dataset-action-restore-${uuid}`}
-    shortcut="r"
-    onclick={toggleArchive}
-  />
-{:else}
-  <IconButton
-    icon="fa-solid fa-trash fa-xl"
-    label="Delete (d)"
-    disabled={pending}
-    data-testid={`dataset-action-archive-${uuid}`}
-    shortcut="d"
-    onclick={toggleArchive}
-  />
-{/if}
+<div class="flex items-center justify-end gap-2">
+  {#if archived}
+    <IconButton
+      icon="fa-solid fa-trash-arrow-up fa-xl"
+      label="Restore (r)"
+      disabled={pending}
+      data-testid={`dataset-action-restore-${uuid}`}
+      shortcut="r"
+      onclick={toggleArchive}
+    />
+  {:else}
+    <Button
+      href={resolve('/(picsure)/(authorized)/dataset/[uuid]', { uuid })}
+      size="sm"
+      class="rounded-full"
+      data-testid={`dataset-action-open-${uuid}`}>Open</Button
+    >
+    <IconButton
+      icon="fa-solid fa-trash fa-xl"
+      label="Delete (d)"
+      disabled={pending}
+      data-testid={`dataset-action-archive-${uuid}`}
+      shortcut="d"
+      onclick={toggleArchive}
+    />
+  {/if}
+</div>

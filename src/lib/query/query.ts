@@ -10,6 +10,19 @@ export type ExpectedResultType =
   | 'VARIANT_COUNT_FOR_QUERY'
   | 'SECRET_ADMIN_DATAFRAME';
 
+/** The result types a user can export. */
+export type ExportResultType = Extract<
+  ExpectedResultType,
+  'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
+>;
+
+/** Each export format's name, in the order Manage Datasets lists a dataset's formats. */
+export const resultTypeLabels: Record<ExportResultType, string> = {
+  DATAFRAME: 'Data frame (CSV)',
+  DATAFRAME_TIMESERIES: 'Time series',
+  DATAFRAME_PFB: 'PFB',
+};
+
 type UUID = `${string}-${string}-${string}-${string}-${string}` | null;
 export type PhenotypicFilterType = 'REQUIRED' | 'FILTER' | 'ANY_RECORD_OF';
 export type PhenotypicClause = PhenotypicSubquery | PhenotypicFilter;

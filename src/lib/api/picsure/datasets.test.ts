@@ -305,7 +305,7 @@ describe('mapDataset', () => {
   });
 
   describe('other fields', () => {
-    it('maps top-level dataset fields and derives startTime', () => {
+    it('maps top-level dataset fields', () => {
       // Given
       const data = makeData(singleEncode(V2_INNER_QUERY));
 

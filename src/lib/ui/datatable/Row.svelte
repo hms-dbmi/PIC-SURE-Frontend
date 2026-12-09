@@ -15,6 +15,12 @@
   let rowElement: HTMLTableRowElement | undefined = $state();
   let active = $derived(table.isExpanded(row));
 
+  /** A link in the row navigates itself, so the row doesn't also activate. */
+  function onClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('a[href]')) return;
+    table.activate(row);
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (!table.clickable || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
       return;
@@ -44,7 +50,7 @@
 <tr
   bind:this={rowElement}
   id="{table.id}-row-{index.toString()}"
-  onclick={() => table.activate(row)}
+  onclick={onClick}
   onkeydown={onKeydown}
   class={table.clickable ? 'cursor-pointer' : ''}
   aria-expanded={table.expandedRow ? active : undefined}
