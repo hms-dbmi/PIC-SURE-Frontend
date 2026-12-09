@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { config } from '#lib/config/config.svelte.ts';
-  import { getSignedUrl } from '#lib/api/picsure/query.ts';
+  import { ExportStatusError, getSignedUrl } from '#lib/api/picsure/query.ts';
   import { userMessage } from '#lib/api/errors.ts';
   import Loading from '#lib/ui/Loading.svelte';
   import { toaster } from '#lib/ui/toaster.ts';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import Button from '#lib/ui/Button.svelte';
+  import { openExternal } from '#lib/shell/ExternalLinkWarning.svelte';
   import { pfbSteps } from './analysisSteps.ts';
   import AnalysisStep from './AnalysisStep.svelte';
   import WorkspaceStep from './WorkspaceStep.svelte';
@@ -19,6 +21,10 @@
   const steps = $derived(pfbSteps());
   const exportLinks = $derived(config.branding.explorePage.pfbExportUrls ?? []);
   let exportingIndex: number | null = $state(null);
+  // The page remounts the stepper when the session ends, so a signed URL that arrives after this
+  // unmounts belongs to a page or user that is gone.
+  let mounted = true;
+  onDestroy(() => (mounted = false));
 
   async function exportSignedToUrl(index: number, url?: string) {
     if (!url) {
@@ -30,15 +36,20 @@
 
     try {
       const signedUrl = await getSignedUrl(exportState.datasetId ?? '');
+      if (!mounted) return;
       if (signedUrl) {
-        window.open(url + encodeURIComponent(signedUrl), '_blank');
+        openExternal(url + encodeURIComponent(signedUrl), url);
       } else {
         toaster.error({ title: 'Failed to get signed URL for export.', closable: true });
       }
     } catch (error) {
+      if (!mounted) return;
       console.error('Error during export:', error);
       toaster.error({
-        title: userMessage(error, 'Export failed. Please try again.'),
+        title:
+          error instanceof ExportStatusError
+            ? error.message
+            : userMessage(error, 'Export failed. Please try again.'),
         closable: true,
       });
     } finally {
