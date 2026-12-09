@@ -55,6 +55,8 @@ import ExportStepper from './ExportStepper.svelte';
 import { exportState, mapSearchResultAsExport } from './export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { createQuery } from '#lib/query/query.ts';
+import type { SavedDatasetExport } from '#lib/explorer/export/export.svelte.ts';
+import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts';
 
 beforeEach(() => {
   exportState.add(mapSearchResultAsExport({ conceptPath: 'age', name: 'Age' } as SearchResult));
@@ -141,6 +143,27 @@ it('saves the named dataset once and opens Start Analysis', async () => {
       metadata: { step: 2, stepName: 'start' },
     }),
   );
+});
+
+it('names the dataset once when Back changes only the format', async () => {
+  mocks.features.explorer.enablePfbExport = true;
+  mocks.submitQuery.mockImplementation(async ({ query }) => ({
+    picsureResultId: query.expectedResultType === 'DATAFRAME_PFB' ? 'pfb-id' : 'csv-id',
+  }));
+  await openDataFormat();
+  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.click(next());
+  await screen.findByText('Start Analysis: Follow these three steps to start your analysis.');
+
+  await fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  await fireEvent.click(screen.getByRole('radio', { name: /PFB/ }));
+  await fireEvent.click(next());
+
+  await vi.waitFor(() => expect(exportState.datasetId).toBe('pfb-id'));
+  expect(mocks.submitQuery).toHaveBeenCalledTimes(2);
+  expect(mocks.submitQuery.mock.calls[1][0].query.expectedResultType).toBe('DATAFRAME_PFB');
+  expect(mocks.createDatasetName).toHaveBeenCalledTimes(1);
+  expect(mocks.createDatasetName).toHaveBeenCalledWith('csv-id', 'mine');
 });
 
 it('ignores a save that finishes after the export page was left', async () => {
@@ -272,12 +295,12 @@ it('counts only the PFB steps that show', async () => {
 });
 
 describe('exporting a saved dataset again', () => {
-  const saved = (fields: { participants?: number } = { participants: 10 }) => ({
-    uuid: 'ds-uuid',
-    name: 'saved cohort',
-    query: createQuery({ select: ['\\height\\'] }),
-    participants: fields.participants,
-  });
+  const saved = (fields: Partial<SavedDatasetExport> = {}) =>
+    makeSavedExport({
+      query: createQuery({ select: ['\\height\\'] }),
+      participants: 10,
+      ...fields,
+    });
 
   it('opens at Data Format with the saved name, without Select Variables', async () => {
     mocks.features.explorer.showTreeStep = true;
@@ -312,8 +335,20 @@ describe('exporting a saved dataset again', () => {
     expect(exportState.savedDataset).toBeUndefined();
   });
 
+  it('explains on Data Format and holds Next when the cohort now matches nobody', async () => {
+    render(ExportStepper, { saved: saved({ participants: 0 }) });
+    await screen.findByText('Choose a Data Format:');
+
+    const info = screen.getByTestId('export-no-participants');
+    within(info).getByText(
+      'No participants matched. You no longer have access to the studies this cohort was built from.',
+    );
+    expect(next()).toBeDisabled();
+    expect(mocks.submitQuery).not.toHaveBeenCalled();
+  });
+
   it("goes Back to the dataset when its participants can't be counted", async () => {
-    render(ExportStepper, { saved: saved({}) });
+    render(ExportStepper, { saved: saved({ participants: undefined }) });
 
     const warning = await screen.findByTestId('export-format-error');
     expect(warning.textContent).toContain("We couldn't count the participants in your cohort");

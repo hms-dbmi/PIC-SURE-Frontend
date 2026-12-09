@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkSize, dataPoints, exportVariableCount } from '#lib/explorer/export/dataPoints.ts';
-import type { Filter } from '#lib/query/filter.svelte.ts';
-
-const filter = (filterType: string, concepts?: string[]) =>
-  ({ filterType, concepts }) as unknown as Filter;
-
-describe('exportVariableCount', () => {
-  it('counts a filter once, an any-record-of filter once per concept, and each added variable', () => {
-    const filters = [
-      filter('Categorical'),
-      filter('numeric'),
-      filter('AnyRecordOf', ['\\a\\', '\\b\\', '\\c\\']),
-    ];
-
-    expect(exportVariableCount(filters, 2)).toBe(1 + 1 + 3 + 2);
-  });
-});
+import { checkSize, dataPoints } from '#lib/explorer/export/dataPoints.ts';
 
 describe('dataPoints', () => {
   it('is participants times variables', () => {

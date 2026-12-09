@@ -12,6 +12,9 @@ const mockState = vi.hoisted(() => ({
   total: 100 as number | string | undefined,
   variableCount: 4,
   dataPoints: 400 as number | undefined,
+  pending: false,
+  failed: false,
+  saved: false,
 }));
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
@@ -34,23 +37,37 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
     get total() {
       return mockState.total;
     },
+    get snapshot() {
+      return { summary: { hasError: mockState.failed } };
+    },
     ensureLoaded: mockState.ensureLoadedSpy,
   },
 }));
 
-vi.mock('#lib/explorer/export/export.svelte.ts', () => ({
-  exportState: {
-    get cohortTotal() {
-      return mockState.total;
+vi.mock('#lib/explorer/export/export.svelte.ts', async () => {
+  const { checkSize } = await import('#lib/explorer/export/dataPoints.ts');
+  return {
+    exportState: {
+      get savedDataset() {
+        return mockState.saved ? {} : undefined;
+      },
+      get cohortTotal() {
+        return mockState.total;
+      },
+      get variableCount() {
+        return mockState.variableCount;
+      },
+      get dataPoints() {
+        return mockState.dataPoints;
+      },
+      get sizeCheck() {
+        const failed = mockState.saved ? mockState.total === undefined : mockState.failed;
+        const count = { pending: mockState.pending, failed };
+        return checkSize(count, mockState.dataPoints, 1000000);
+      },
     },
-    get variableCount() {
-      return mockState.variableCount;
-    },
-    get dataPoints() {
-      return mockState.dataPoints;
-    },
-  },
-}));
+  };
+});
 
 import Summary from '#lib/explorer/export/Summary.svelte';
 
@@ -73,6 +90,9 @@ beforeEach(() => {
   mockState.total = 100;
   mockState.variableCount = 4;
   mockState.dataPoints = 400;
+  mockState.pending = false;
+  mockState.failed = false;
+  mockState.saved = false;
 });
 
 describe('export Summary.svelte access selection', () => {
@@ -113,14 +133,51 @@ describe('export Summary.svelte line', () => {
     expect(summaryText(container)).toBe('1 participant · 1 variable selected · 1 data point');
   });
 
-  it('shows an obfuscated participant count as-is', () => {
+  it('shows placeholders rather than stale counts while the count loads', () => {
+    mockState.pending = true;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe('… participants · 4 variables selected · … data points');
+  });
+
+  it('shows the counts as unavailable when the count fails', () => {
+    mockState.failed = true;
+    mockState.total = 0;
+    mockState.dataPoints = 0;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe(
+      'participants unavailable · 4 variables selected · data points unavailable',
+    );
+  });
+
+  it('shows an obfuscated participant count as-is, with data points unavailable', () => {
     mockState.total = '< 10';
     mockState.dataPoints = undefined;
     const { container } = render(Summary);
-    expect(summaryText(container)).toBe('< 10 participants · 4 variables selected · 0 data points');
+    expect(summaryText(container)).toBe(
+      '< 10 participants · 4 variables selected · data points unavailable',
+    );
+  });
+
+  it("shows a saved dataset's stored counts despite a failed Explore count", () => {
+    mockState.saved = true;
+    mockState.failed = true;
+    mockState.total = 250;
+    mockState.dataPoints = 1000;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe(
+      '250 participants · 4 variables selected · 1,000 data points',
+    );
   });
 
   it('shows the participant and data point overrides in place of the cohort counts', () => {
+    const { container } = render(Summary, { props: { participants: 1000, dataPoints: 4000 } });
+    expect(summaryText(container)).toBe(
+      '1,000 participants · 4 variables selected · 4,000 data points',
+    );
+  });
+
+  it('shows the overrides while the cohort count is still loading', () => {
+    mockState.pending = true;
     const { container } = render(Summary, { props: { participants: 1000, dataPoints: 4000 } });
     expect(summaryText(container)).toBe(
       '1,000 participants · 4 variables selected · 4,000 data points',

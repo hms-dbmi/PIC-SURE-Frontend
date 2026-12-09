@@ -251,7 +251,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       group: 'export',
       type: 'boolean',
       default: true,
-      description: "Shows the 'Export as Timeseries' option in the export type selection step.",
+      description: "Offers the Time series format in the export's Data Format step.",
     },
     DOWNLOAD_AS_PFB: {
       group: 'export',

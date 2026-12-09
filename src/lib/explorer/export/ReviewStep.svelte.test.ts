@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 
 const mocks = vi.hoisted(() => ({
   searchDictionary: vi.fn(),
   runCrossCount: vi.fn(),
   total: 10,
-  explorer: { enableSampleIdCheckbox: true },
+  explorer: { enableSampleIdCheckbox: true, showTreeStep: false },
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -34,11 +34,12 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
     features: { explorer: mocks.explorer },
-    settings: { maxDataPointsForExport: 1000 },
+    settings: { maxDataPointsForExport: 1000, exportSystemFields: [] },
   },
 }));
 
 import ReviewStep from '#lib/explorer/export/ReviewStep.svelte';
+import ExportStepper from '#lib/explorer/export/ExportStepper.svelte';
 import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { buildRequest } from '#lib/query/build.ts';
@@ -51,6 +52,7 @@ function exportedPaths() {
 }
 
 afterEach(() => {
+  cleanup();
   mocks.total = 10;
   mocks.explorer.enableSampleIdCheckbox = true;
   exportState.clear();
@@ -161,5 +163,41 @@ describe('ReviewStep', () => {
 
     await vi.waitFor(() => expect(exportedPaths()).not.toContain(sampleId.conceptPath));
     expect(checkbox).not.toBeChecked();
+  });
+
+  it('drops a lookup that finishes after the export page was left', async () => {
+    mocks.searchDictionary.mockResolvedValue({ content: [sampleId] });
+    let resolveCount: (counts: Record<string, number>) => void = () => {};
+    mocks.runCrossCount.mockReturnValue(new Promise((resolve) => (resolveCount = resolve)));
+    render(ReviewStep, { query: buildRequest(null), rows: [] });
+    await fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Include sample identifiers' }),
+    );
+    await vi.waitFor(() => expect(mocks.runCrossCount).toHaveBeenCalled());
+
+    cleanup();
+    exportState.clear();
+    resolveCount({ [sampleId.conceptPath]: 5 });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(exportedPaths()).toEqual([]);
+  });
+
+  it('locks Next until the sample identifiers it looks up are added', async () => {
+    mocks.searchDictionary.mockResolvedValue({ content: [sampleId] });
+    let resolveCount: (counts: Record<string, number>) => void = () => {};
+    mocks.runCrossCount.mockReturnValue(new Promise((resolve) => (resolveCount = resolve)));
+    render(ExportStepper);
+    const next = screen.getByTestId('ui-stepper-next');
+    expect(next).toBeEnabled();
+
+    await fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Include sample identifiers' }),
+    );
+
+    await vi.waitFor(() => expect(next).toBeDisabled());
+    resolveCount({ [sampleId.conceptPath]: 5 });
+    await vi.waitFor(() => expect(next).toBeEnabled());
+    expect(exportedPaths()).toContain(sampleId.conceptPath);
   });
 });

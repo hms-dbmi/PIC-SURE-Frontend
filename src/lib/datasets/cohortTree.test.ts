@@ -9,7 +9,7 @@ import {
   createRequiredFilter,
   createSnpsFilter,
 } from '#lib/query/filter.svelte.ts';
-import type { PhenotypicClause, PhenotypicFilter } from '#lib/query/query.ts';
+import type { PhenotypicClause } from '#lib/query/query.ts';
 import { createQuery } from '#lib/query/query.ts';
 import { queryToFilterTree, type ConceptLookup } from '#lib/query/restore.ts';
 import {
@@ -18,20 +18,11 @@ import {
   genomicChips,
   type TreeBranch,
 } from '#lib/datasets/cohortTree.ts';
-
-function searchResult(conceptPath: string): SearchResult {
-  const parts = conceptPath.split('\\').filter(Boolean);
-  return {
-    conceptPath,
-    dataset: parts[0],
-    name: parts.at(-1) ?? conceptPath,
-    display: parts.at(-1) ?? conceptPath,
-    studyAcronym: '',
-    description: '',
-    allowFiltering: true,
-    type: 'Categorical',
-  };
-}
+import {
+  phenotypicFilter as filter,
+  phenotypicGroup as group,
+  searchResult,
+} from '../../../tests/support/fixtures/cohort.ts';
 
 /** Dictionary fields that differ from the path-derived defaults, by concept path. */
 const concepts: Record<string, Partial<SearchResult>> = {};
@@ -47,21 +38,6 @@ const lookup: ConceptLookup = {
   }),
   bypassConceptLookup: [],
 };
-
-const filter = (conceptPath: string, fields: Partial<PhenotypicFilter> = {}): PhenotypicFilter => ({
-  type: 'PhenotypicFilter',
-  phenotypicFilterType: 'FILTER',
-  conceptPath,
-  not: false,
-  ...fields,
-});
-
-const group = (operator: 'AND' | 'OR', ...phenotypicClauses: PhenotypicClause[]) => ({
-  type: 'PhenotypicSubquery' as const,
-  not: false,
-  operator,
-  phenotypicClauses,
-});
 
 async function tree(
   phenotypicClause: PhenotypicClause | null,
