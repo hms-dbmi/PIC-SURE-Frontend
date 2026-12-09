@@ -202,7 +202,7 @@ async function handleResponse(
   },
 ): Promise<unknown> {
   if (res.ok) {
-    if (!softFail) refreshToken(res);
+    if (!softFail && sentWithCurrentToken(userToken)) refreshToken(res);
     const contentType = res.headers.get('Content-Type') || '';
     if (contentType.includes('application/octet-stream')) {
       return await res.arrayBuffer();
@@ -236,9 +236,11 @@ async function handleResponse(
   // a WAF challenge comes from the WAF, not the backend, so it says nothing about the session
   if (!wafCaptcha && res.status === 401 && !openRequest) {
     // not for an anonymous open request: it has no login to end, and logging out would only
-    // bounce the visitor to the login page
-    log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
-    sessionHooks().onUnauthorized();
+    // bounce the visitor to the login page.
+    if (sentWithCurrentToken(userToken)) {
+      log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
+      sessionHooks().onUnauthorized();
+    }
     const text = await res.text();
     throw new ApiError(401, 'unauthorized', parseBody(text), text);
   }
@@ -251,11 +253,24 @@ async function handleResponse(
       log(createLog('AUTH', 'session.terms_required', undefined, { status: 403 }));
       throw new ApiError(403, 'terms_not_accepted', body, text);
     }
-    log(createLog('AUTH', 'session.forbidden', undefined, { status: 403 }));
-    sessionHooks().onForbidden(openRequest || openAccess);
+    // not for a request sent with a token other than the current one, which would end someone
+    // else's session. A 403 for a token since removed still ends what is left of that session.
+    if (!sessionHooks().getToken() || sentWithCurrentToken(userToken)) {
+      log(createLog('AUTH', 'session.forbidden', undefined, { status: 403 }));
+      sessionHooks().onForbidden(openRequest || openAccess);
+    }
     throw failure(403, 'forbidden', text);
   }
   throw failure(res.status, 'http', text);
+}
+
+/**
+ * Whether the request went with the token that is current now. A response to a token that has
+ * since been replaced (by another user, or even a refresh) or removed speaks for that token, so it
+ * must not end, or refresh, the session of whoever holds the current one.
+ */
+function sentWithCurrentToken(userToken: string | null): boolean {
+  return userToken === (sessionHooks().getToken() || null);
 }
 
 function failure(status: number, code: ApiErrorCode, text: string): ApiError {

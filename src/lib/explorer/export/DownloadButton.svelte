@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Button from '#lib/ui/Button.svelte';
   import { ApiError, userMessage } from '#lib/api/errors.ts';
   import { config } from '#lib/config/config.svelte.ts';
   import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
-  import { getQueryResult } from '#lib/api/picsure/query.ts';
+  import { ExportStatusError, getQueryResult } from '#lib/api/picsure/query.ts';
   import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
   import { toaster } from '#lib/ui/toaster.ts';
   import Loading from '#lib/ui/Loading.svelte';
@@ -16,6 +17,10 @@
   let { query, datasetId }: Props = $props();
   let modalOpen: boolean = $state(false);
   let isDownloading: boolean = $state(false);
+  // The page remounts the stepper when the session ends, so a file or failure that arrives after
+  // this unmounts belongs to a page or user that is gone.
+  let mounted = true;
+  onDestroy(() => (mounted = false));
 
   const resultType = $derived(query.query.expectedResultType);
   const format = $derived(
@@ -46,6 +51,7 @@
       );
       const startTime = performance.now();
       const res = await getQueryResult(datasetId);
+      if (!mounted) return;
       const duration = Math.round(performance.now() - startTime);
       const blob = new Blob([res], { type: 'octet/stream' });
 
@@ -65,9 +71,14 @@
       );
     } catch (error) {
       console.error('Error in onCompleteHandler', error);
-      const message = userMessage(error, '');
-      if (message) {
-        toaster.error({ title: message, closable: true });
+      if (mounted) {
+        toaster.error({
+          title:
+            error instanceof ExportStatusError
+              ? error.message
+              : userMessage(error, 'The download failed. Please try again.'),
+          closable: true,
+        });
       }
       log(
         createLog(

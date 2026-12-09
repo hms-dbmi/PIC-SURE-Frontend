@@ -317,12 +317,32 @@ describe('request', () => {
       await expect(request('picsure/test')).resolves.toBe(buffer);
     });
 
-    it('hands a refreshed token to the session', async () => {
+    // the token changed, here or in another tab, before the response came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+      ['the token is removed after a signed-in request', 'user-a-token', ''],
+    ])('ignores a refreshed token when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = request('picsure/test');
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ headers: { Authorization: 'Bearer user-a-refreshed' } }));
+
+      await pending;
+      expect(onTokenRefreshed).not.toHaveBeenCalled();
+    });
+
+    it('hands a refreshed token to the session for a signed-in request', async () => {
+      token = 'my-token';
       fetchMock.mockResolvedValue(
-        mockFetchResponse({ headers: { Authorization: 'Bearer new-token-123' } }),
+        mockFetchResponse({ headers: { Authorization: 'Bearer my-token-refreshed' } }),
       );
       await request('picsure/test');
-      expect(onTokenRefreshed).toHaveBeenCalledWith('new-token-123');
+      expect(onTokenRefreshed).toHaveBeenCalledExactlyOnceWith('my-token-refreshed');
     });
 
     it('leaves the session alone without a refreshed token', async () => {
@@ -386,11 +406,32 @@ describe('request', () => {
     });
 
     it('ends the session on a 401 for a keyless request', async () => {
+      // what the session reports while nobody is signed in
+      token = '';
       fetchMock.mockResolvedValue(mockFetchResponse({ ok: false, status: 401, body: '' }));
 
       await rejection(request('psama/user/me'));
 
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    });
+
+    // the token changed, here or in another tab, before the 401 came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+      ['the token is removed after a signed-in request', 'user-a-token', ''],
+    ])('leaves the session alone on a 401 when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = rejection(request('picsure/test'));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ ok: false, status: 401, body: 'expired' }));
+
+      await expect(pending).resolves.toMatchObject({ status: 401, code: 'unauthorized' });
+      expect(onUnauthorized).not.toHaveBeenCalled();
     });
 
     it('leaves the session alone on a 401 for an anonymous open request', async () => {
@@ -419,6 +460,24 @@ describe('request', () => {
         status: 403,
         error: { message: 'Forbidden' },
       });
+    });
+
+    // another token became current, here or in another tab, before the 403 came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+    ])('leaves the session alone on a 403 when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = rejection(request('picsure/test'));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ ok: false, status: 403, body: 'Forbidden' }));
+
+      await expect(pending).resolves.toMatchObject({ status: 403, code: 'forbidden' });
+      expect(onForbidden).not.toHaveBeenCalled();
     });
 
     it('tells the session no login was refused when a 403 answers an anonymous request', async () => {

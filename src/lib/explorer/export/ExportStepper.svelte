@@ -4,11 +4,8 @@
   import { goto } from '$app/navigation';
   import { config } from '#lib/config/config.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
-  import {
-    ExportStatusError,
-    exportState,
-    type SavedDatasetExport,
-  } from '#lib/explorer/export/export.svelte.ts';
+  import { ExportStatusError } from '#lib/api/picsure/query.ts';
+  import { exportState, type SavedDatasetExport } from '#lib/explorer/export/export.svelte.ts';
   import { filterState } from '#lib/query/filters.svelte.ts';
   import Stepper from '#lib/ui/stepper/Stepper.svelte';
   import Step from '#lib/ui/stepper/Step.svelte';
