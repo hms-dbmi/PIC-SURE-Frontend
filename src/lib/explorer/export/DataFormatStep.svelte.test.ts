@@ -187,6 +187,28 @@ describe('DataFormatStep', () => {
     ).toBeTruthy();
   });
 
+  it('flags a missing name once the user leaves it or picks a format, and clears it once named', async () => {
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name your dataset');
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+
+    await fireEvent.click(screen.getByRole('radio', { name: /PFB/ }));
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(/A dataset name is required\.$/);
+
+    await fireEvent.input(name, { target: { value: 'Obese adults' } });
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('A dataset name is required.')).toBeNull();
+  });
+
+  it('flags a name left empty when the field loses focus', async () => {
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name your dataset');
+
+    await fireEvent.blur(name);
+    expect(screen.getByText('A dataset name is required.')).toBeTruthy();
+  });
+
   it('locks the name of a saved dataset and says the export joins it', () => {
     exportState.openSavedDataset(
       makeSavedExport({ name: 'Obese adults, diabetic markers', participants: 64 }),
