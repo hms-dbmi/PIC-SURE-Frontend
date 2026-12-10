@@ -1,16 +1,10 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import type { ComponentProps, Snippet } from 'svelte';
   import Button from '#lib/ui/Button.svelte';
 
-  interface Props {
-    /** Resolve internal paths first. */
-    href?: string;
+  interface Props extends Omit<ComponentProps<typeof Button>, 'variant' | 'size' | 'children'> {
     angle?: 'right' | 'left';
     variant?: 'tonal' | 'filled';
-    disabled?: boolean;
-    'data-testid'?: string;
-    class?: string;
-    onclick?: () => void;
     children?: Snippet;
   }
 

@@ -4,17 +4,28 @@
 
   import { getStepper } from '#lib/ui/stepper/stepper.svelte.ts';
   import AngleButton from '#lib/ui/AngleButton.svelte';
+  import Popover from '#lib/ui/popover/Popover.svelte';
 
   interface Props {
     name: string;
     label?: string;
     locked?: boolean;
+    /** Shown on the locked Next button, so the user knows what to do first. */
+    lockedReason?: string;
     header?: Snippet;
     children?: Snippet;
     navigation?: Snippet;
   }
 
-  const { name, label, locked = false, header, children, navigation }: Props = $props();
+  const {
+    name,
+    label,
+    locked = false,
+    lockedReason,
+    header,
+    children,
+    navigation,
+  }: Props = $props();
 
   const stepper = getStepper();
   const stepperState = stepper.state;
@@ -53,7 +64,20 @@
         {:else}
           <div></div>
         {/if}
-        {#if stepIndex < stepperState.total - 1}
+        {#if stepIndex < stepperState.total - 1 && locked && lockedReason}
+          <Popover data-testid="ui-stepper-next-reason" triggerTypes={['hover', 'focus', 'click']}>
+            {#snippet trigger(props)}
+              <AngleButton
+                {...props}
+                data-testid="ui-stepper-next"
+                angle="right"
+                variant="filled"
+                aria-disabled="true">Next</AngleButton
+              >
+            {/snippet}
+            {lockedReason}
+          </Popover>
+        {:else if stepIndex < stepperState.total - 1}
           <AngleButton
             data-testid="ui-stepper-next"
             angle="right"

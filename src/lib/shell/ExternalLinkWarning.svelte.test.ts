@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
+    features: { confirmExternalNavigation: true },
     branding: {
       applicationName: 'PIC-SURE-TEST',
       externalLinkWarning: {},
@@ -23,7 +24,12 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   })),
 }));
 
-import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
+const sessionEnd = vi.hoisted(() => ({ listeners: [] as (() => void)[] }));
+vi.mock('#lib/auth/session.svelte.ts', () => ({
+  session: { onEnd: (listener: () => void) => sessionEnd.listeners.push(listener) },
+}));
+
+import ExternalLinkWarning, { openExternal } from '#lib/shell/ExternalLinkWarning.svelte';
 import { config } from '#lib/config/config.svelte.ts';
 import { log } from '#lib/telemetry/logger.ts';
 
@@ -247,5 +253,30 @@ describe('ExternalLinkWarning', () => {
 
     expect(screen.getByText('Custom new-tab message')).toBeInTheDocument();
     expect(screen.queryByText(/Custom message/)).not.toBeInTheDocument();
+  });
+
+  it('drops a pending confirmation when the warning unmounts', () => {
+    const { unmount } = render(ExternalLinkWarning);
+    openExternal(EXTERNAL_URL);
+    flushSync();
+    unmount();
+
+    render(ExternalLinkWarning);
+    flushSync();
+
+    expect(screen.queryByTestId('app-external-link-warning')).not.toBeInTheDocument();
+  });
+
+  it('closes a pending confirmation when the session ends', async () => {
+    render(ExternalLinkWarning);
+    openExternal(EXTERNAL_URL);
+    flushSync();
+    expect(screen.getByTestId('app-external-link-warning')).toBeInTheDocument();
+
+    sessionEnd.listeners.forEach((listener) => listener());
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('app-external-link-warning')).not.toBeInTheDocument(),
+    );
   });
 });

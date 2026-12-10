@@ -115,15 +115,19 @@ it('goes from Cohort Details to Data Format to Start Analysis', () => {
   ]);
 });
 
-it('locks Next until the dataset has a name', async () => {
+it('locks Next until the dataset has a name, and says so', async () => {
   await openDataFormat();
-  expect(next()).toBeDisabled();
+  expect(next()).toHaveAttribute('aria-disabled', 'true');
+  await fireEvent.click(next());
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Name your dataset to continue.');
+  expect(mocks.submitQuery).not.toHaveBeenCalled();
 
   await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: '  ' } });
-  expect(next()).toBeDisabled();
+  expect(next()).toHaveAttribute('aria-disabled', 'true');
 
   await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
   expect(next()).toBeEnabled();
+  expect(next()).not.toHaveAttribute('aria-disabled');
 });
 
 it('saves the named dataset once and opens Start Analysis', async () => {

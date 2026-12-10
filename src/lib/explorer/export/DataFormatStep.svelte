@@ -75,12 +75,18 @@
     return exportState.sample && known && total > 0 && total <= sampleSize ? total : undefined;
   });
 
+  // An empty name is flagged only once the user moves on from it, not while they start typing.
+  let nameTouched = $state(false);
+  const nameMissing = $derived(!saved && nameTouched && !exportState.hasName);
+
   function selectFormat(type: ExportResultType) {
+    nameTouched = true;
     log(createLog('EXPORT', 'export.select_type', { type }));
     exportState.setResultType(type);
   }
 
   function selectAmount(sample: boolean) {
+    nameTouched = true;
     log(createLog('EXPORT', 'export.select_amount', { sample }));
     exportState.setSample(sample);
   }
@@ -100,7 +106,9 @@
   {/if}
   <fieldset class="contents" disabled={exportState.saving}>
     <div class={boxClass}>
-      <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>
+      <label for="export-dataset-name" class={['block text-lg font-bold', !saved && 'required']}
+        ><span>Name your dataset</span></label
+      >
       {#if !saved}
         <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
           You will find it under this name on the Manage Datasets page.
@@ -109,14 +117,27 @@
       <input
         type="text"
         id="export-dataset-name"
-        class="input w-full read-only:bg-surface-100-900 {saved ? 'mt-1' : ''}"
+        class={[
+          'input w-full read-only:bg-surface-100-900',
+          saved && 'mt-1',
+          nameMissing && 'ring-error-500',
+        ]}
         placeholder="e.g. Obese adults with diabetic markers"
         autocomplete="off"
-        aria-describedby="export-dataset-name-hint"
+        aria-describedby={nameMissing
+          ? 'export-dataset-name-hint export-dataset-name-error'
+          : 'export-dataset-name-hint'}
+        aria-invalid={nameMissing}
         required
         readonly={saved}
+        onblur={() => (nameTouched = true)}
         bind:value={() => exportState.datasetName ?? '', (name) => exportState.setDatasetName(name)}
       />
+      {#if nameMissing}
+        <p id="export-dataset-name-error" class="text-sm text-error-500 mx-0 mt-2 mb-0">
+          A dataset name is required.
+        </p>
+      {/if}
       {#if saved}
         <p id="export-dataset-name-hint" class="text-sm mx-0 mt-2 mb-0">
           This export is added to your saved dataset.
