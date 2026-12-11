@@ -114,7 +114,7 @@
         ><span>Name Your Dataset</span></label
       >
       {#if !saved}
-        <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
+        <p id="export-dataset-name-hint" class="text-sm mx-0 mt-1 mb-3">
           You will find it under this name on the Manage Datasets page.
         </p>
       {/if}
@@ -152,7 +152,7 @@
     <div>
       <h3 id="export-format-title" class="text-lg font-bold">Choose a Data Format</h3>
       {#if !saved}
-        <p class="text-sm mx-0">
+        <p class="text-sm mx-0 mt-1 mb-0">
           You can change the data format later on the {@render manageDatasetsLink()}.
         </p>
       {/if}
@@ -198,7 +198,7 @@
           Select the Full Dataset or Sample Dataset
         </h3>
         {#if !saved}
-          <p class="text-sm mx-0 mb-2">
+          <p class="text-sm mx-0 mt-1 mb-2">
             You can switch between the Full and Sample Dataset later on the {@render manageDatasetsLink()}.
           </p>
         {/if}

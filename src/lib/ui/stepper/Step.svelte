@@ -42,7 +42,7 @@
 {#if stepIndex === stepperState.current}
   <div class="step space-y-4" data-testid="ui-stepper-step-{stepIndex + 1}">
     {#if header}<header class="step-header text-2xl font-bold">{@render header()}</header>{/if}
-    <div class="step-content space-y-4 px-2">
+    <div class="step-content space-y-4">
       {#if children}{@render children()}{:else}(Step {stepIndex + 1} Content){/if}
     </div>
     {#if stepperState.total > 1}
