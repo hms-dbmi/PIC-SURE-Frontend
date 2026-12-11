@@ -84,7 +84,7 @@ const next = () => screen.getByRole('button', { name: /Next/ });
 async function openDataFormat() {
   render(ExportStepper);
   await fireEvent.click(next());
-  await screen.findByText('Choose a Data Format:');
+  await screen.findByText('Prepare Your Dataset:');
 }
 
 it('cleans unfinished progress on each entry while keeping variables and the CSV default', () => {
@@ -105,12 +105,12 @@ it('cleans unfinished progress on each entry while keeping variables and the CSV
   }
 });
 
-it('goes from Cohort Details to Data Format to Start Analysis', () => {
+it('goes from Cohort Details to Prepare Dataset to Start Analysis', () => {
   render(ExportStepper);
   const steps = within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
   expect(steps.map((step) => step.textContent?.trim())).toEqual([
     'Cohort Details',
-    'Data Format',
+    'Prepare Dataset',
     'Start Analysis',
   ]);
 });
@@ -122,17 +122,17 @@ it('locks Next until the dataset has a name, and says so', async () => {
   expect(screen.getByRole('tooltip')).toHaveTextContent('Name your dataset to continue.');
   expect(mocks.submitQuery).not.toHaveBeenCalled();
 
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: '  ' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: '  ' } });
   expect(next()).toHaveAttribute('aria-disabled', 'true');
 
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   expect(next()).toBeEnabled();
   expect(next()).not.toHaveAttribute('aria-disabled');
 });
 
 it('saves the named dataset once and opens Start Analysis', async () => {
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
 
   await fireEvent.click(next());
   await fireEvent.click(next());
@@ -156,7 +156,7 @@ it('names the dataset once when Back changes only the format', async () => {
     picsureResultId: query.expectedResultType === 'DATAFRAME_PFB' ? 'pfb-id' : 'csv-id',
   }));
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   await fireEvent.click(next());
   await screen.findByText('Start Analysis: Follow these three steps to start your analysis.');
 
@@ -175,7 +175,7 @@ it('ignores a save that finishes after the export page was left', async () => {
   let finish: (value: { picsureResultId: string }) => void = () => {};
   mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   await fireEvent.click(next());
   await vi.waitFor(() => expect(mocks.submitQuery).toHaveBeenCalled());
 
@@ -188,15 +188,15 @@ it('ignores a save that finishes after the export page was left', async () => {
   expect(mocks.waitUntilReady).not.toHaveBeenCalled();
 });
 
-it('stays on Data Format with the error when the save fails', async () => {
+it('stays on Prepare Dataset with the error when the save fails', async () => {
   mocks.createDatasetName.mockRejectedValue('Name can only contain letters');
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
 
   await fireEvent.click(next());
 
   expect(await screen.findByText('Name can only contain letters')).toBeTruthy();
-  expect(screen.getByText('Choose a Data Format:')).toBeTruthy();
+  expect(screen.getByText('Prepare Your Dataset:')).toBeTruthy();
   expect(screen.queryByText(/^Start Analysis:/)).toBeNull();
   expect(next()).toBeEnabled();
   expect(mocks.waitUntilReady).not.toHaveBeenCalled();
@@ -204,7 +204,7 @@ it('stays on Data Format with the error when the save fails', async () => {
 
 async function openStartAnalysis({ sample = false } = {}) {
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   if (sample) exportState.setSample(true);
   await fireEvent.click(next());
   await screen.findByText(/^Start Analysis:/);
@@ -263,7 +263,7 @@ it('puts Download at the bottom, once, after the steps', async () => {
 it('shows no Download when downloads are off', async () => {
   mocks.features.explorer.allowDownload = false;
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   await fireEvent.click(next());
   await screen.findAllByTestId('analysis-step');
 
@@ -273,7 +273,7 @@ it('shows no Download when downloads are off', async () => {
 async function openPfbStartAnalysis() {
   mocks.features.explorer.enablePfbExport = true;
   await openDataFormat();
-  await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
+  await fireEvent.input(screen.getByLabelText('Name Your Dataset'), { target: { value: 'mine' } });
   exportState.setResultType('DATAFRAME_PFB');
   await fireEvent.click(next());
   await screen.findAllByTestId('analysis-step');
@@ -307,15 +307,15 @@ describe('exporting a saved dataset again', () => {
       ...fields,
     });
 
-  it('opens at Data Format with the saved name, without Select Variables', async () => {
+  it('opens at Prepare Dataset with the saved name, without Select Variables', async () => {
     mocks.features.explorer.showTreeStep = true;
     render(ExportStepper, { saved: saved() });
 
-    expect(await screen.findByText('Choose a Data Format:')).toBeTruthy();
+    expect(await screen.findByText('Prepare Your Dataset:')).toBeTruthy();
     const steps = within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
     expect(steps.map((step) => step.textContent?.trim())).toEqual([
       'Cohort Details',
-      'Data Format',
+      'Prepare Dataset',
       'Start Analysis',
     ]);
     expect(exportState.datasetName).toBe('saved cohort');
@@ -324,7 +324,7 @@ describe('exporting a saved dataset again', () => {
 
   it('submits the stored query without naming a dataset, then returns to it on Done', async () => {
     render(ExportStepper, { saved: saved() });
-    await screen.findByText('Choose a Data Format:');
+    await screen.findByText('Prepare Your Dataset:');
 
     await fireEvent.click(next());
     await screen.findByRole('button', { name: 'Download as CSV' });
@@ -340,9 +340,9 @@ describe('exporting a saved dataset again', () => {
     expect(exportState.savedDataset).toBeUndefined();
   });
 
-  it('explains on Data Format and holds Next when the cohort now matches nobody', async () => {
+  it('explains on Prepare Dataset and holds Next when the cohort now matches nobody', async () => {
     render(ExportStepper, { saved: saved({ participants: 0 }) });
-    await screen.findByText('Choose a Data Format:');
+    await screen.findByText('Prepare Your Dataset:');
 
     const info = screen.getByTestId('export-no-participants');
     within(info).getByText(

@@ -92,6 +92,10 @@
   }
 </script>
 
+{#snippet manageDatasetsLink()}
+  <a class="anchor" href={resolve('dataset')}>Manage Datasets page</a>
+{/snippet}
+
 <section class="flex flex-col w-full gap-4">
   <Summary />
   <DataLimitWarning data-testid="export-format-error" />
@@ -107,7 +111,7 @@
   <fieldset class="contents" disabled={exportState.saving}>
     <div class={boxClass}>
       <label for="export-dataset-name" class={['block text-lg font-bold', !saved && 'required']}
-        ><span>Name your dataset</span></label
+        ><span>Name Your Dataset</span></label
       >
       {#if !saved}
         <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
@@ -145,8 +149,16 @@
       {/if}
     </div>
 
+    <div>
+      <h3 id="export-format-title" class="text-lg font-bold">Choose a Data Format</h3>
+      {#if !saved}
+        <p class="text-sm mx-0">
+          You can change the data format later on the {@render manageDatasetsLink()}.
+        </p>
+      {/if}
+    </div>
     <div class="grid gap-4 md:grid-cols-3">
-      <div role="radiogroup" aria-label="Data format" class="flex flex-col gap-3">
+      <div role="radiogroup" aria-labelledby="export-format-title" class="flex flex-col gap-3">
         {#each FORMATS.filter((format) => enabled[format.type]) as format (format.type)}
           {@const checked = exportState.resultType === format.type}
           <label
@@ -182,7 +194,14 @@
 
     {#if canSample()}
       <div class={boxClass} data-testid="export-amount">
-        <h3 id="export-amount-title" class="text-lg font-bold">Amount of data</h3>
+        <h3 id="export-amount-title" class="text-lg font-bold">
+          Select the Full Dataset or Sample Dataset
+        </h3>
+        {#if !saved}
+          <p class="text-sm mx-0 mb-2">
+            You can switch between the Full and Sample Dataset later on the {@render manageDatasetsLink()}.
+          </p>
+        {/if}
         <p class="text-sm mx-0 mb-3">
           A sample is a subset of real participant data with the same columns as the full export,
           under the same access rules. Use it to write and test your analysis code first, so you
@@ -216,12 +235,6 @@
       </div>
     {/if}
   </fieldset>
-
-  <p class="text-sm mx-0">
-    You can change this later on the <a class="anchor" href={resolve('dataset')}
-      >Manage Datasets page</a
-    >.
-  </p>
 
   {#if exportState.saving}
     <TimedLoading size="micro" messages={CREATING_MESSAGES} />

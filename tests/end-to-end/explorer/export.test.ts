@@ -113,7 +113,7 @@ async function setupExportPageAndAddFilterAndExport(
   await exportForAnalysisButton.click();
 }
 
-/** Mocks what Next on Data Format and the Start Analysis step call after the query is submitted. */
+/** Mocks what Next on Prepare Dataset and the Start Analysis step call after the query is submitted. */
 async function mockDatasetSave(page: Page) {
   await mockApiSuccess(page, `*/**/picsure/operations/dataset/named`, newDatasetResponse);
   await mockApiSuccessByMethod(
@@ -186,7 +186,7 @@ test.describe('Export Page', () => {
     await expect(rail.getByRole('listitem')).toHaveText([
       'Cohort Details',
       'Select Variables',
-      'Data Format',
+      'Prepare Dataset',
       'Start Analysis',
     ]);
     await expect(rail.locator('[aria-current="step"]')).toHaveText('Cohort Details');
@@ -374,7 +374,7 @@ test.describe('Export Page', () => {
     await nextButton.click();
     await checkStepRenderedCorrectly(page, 2, 'Finalize Data:', false, 'Next', true);
     await nextButton.click();
-    await checkStepRenderedCorrectly(page, 3, 'Choose a Data Format:', true, 'Next', true);
+    await checkStepRenderedCorrectly(page, 3, 'Prepare Your Dataset:', true, 'Next', true);
 
     expect(openQueryUrls).toEqual([]);
   });
@@ -418,8 +418,8 @@ test.describe('Export Page', () => {
     await checkStepRenderedCorrectly(page, 2, 'Finalize Data:', false, 'Next', true);
     await nextButton.click();
 
-    // Data Format
-    await checkStepRenderedCorrectly(page, 3, 'Choose a Data Format:', true, 'Next', true);
+    // Prepare Dataset
+    await checkStepRenderedCorrectly(page, 3, 'Prepare Your Dataset:', true, 'Next', true);
     const csvExportOption = page.getByTestId('export-type-csv');
     const pfbExportOption = page.getByTestId('export-type-pfb');
     await expect(csvExportOption).toBeChecked();
@@ -435,7 +435,7 @@ test.describe('Export Page', () => {
       'href',
       '/dataset',
     );
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await expect(nextButton).toBeEnabled();
     await mockApiSuccess(page, queryPath, newDatasetResponse);
     await mockDatasetSave(page);
@@ -519,8 +519,8 @@ test.describe('Export Page', () => {
     // Tree Step
     await nextButton.click();
 
-    // Data Format
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    // Prepare Dataset
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await mockDatasetSave(page);
     await expect(nextButton).toBeEnabled();
     const submitted = page.waitForRequest(queryPath);
@@ -557,10 +557,10 @@ test.describe('Export Page', () => {
     await expect(page).toHaveURL('/explorer/export');
     const nextButton = page.getByTestId('ui-stepper-next');
 
-    // Step through to Data Format
+    // Step through to Prepare Dataset
     await nextButton.click(); // Review Cohort Details
     await nextButton.click(); // Tree Step
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await mockDatasetSave(page);
 
     // Intercept the query request to verify system fields are included
@@ -585,7 +585,7 @@ test.describe('Export Page', () => {
     const nextButton = page.getByTestId('ui-stepper-next');
     await nextButton.click(); // Review Cohort Details
     await nextButton.click(); // Tree Step
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await mockDatasetSave(page);
 
     let releaseQuery = () => {};
@@ -600,7 +600,7 @@ test.describe('Export Page', () => {
     await expect(
       page.getByRole('status').filter({ hasText: 'Creating dataset ID…' }),
     ).toBeVisible();
-    await expect(page.getByLabel('Name your dataset')).toBeDisabled();
+    await expect(page.getByLabel('Name Your Dataset')).toBeDisabled();
     await expect(nextButton).toBeDisabled();
     releaseQuery();
     await expect(page.locator('header.step-header')).toHaveText(
@@ -696,11 +696,11 @@ test.describe('Export Page', () => {
       timeout: 10000,
     });
 
-    // Now navigate to Data Format and capture the query
+    // Now navigate to Prepare Dataset and capture the query
     const nextButton = page.getByTestId('ui-stepper-next');
     await nextButton.click(); // Review -> Tree Step
-    await nextButton.click(); // Tree Step -> Data Format
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await nextButton.click(); // Tree Step -> Prepare Dataset
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await mockDatasetSave(page);
 
     // Intercept the query request to verify sample IDs are included
@@ -711,7 +711,7 @@ test.describe('Export Page', () => {
       await route.fulfill({ json: newDatasetResponse });
     });
 
-    await nextButton.click(); // Data Format -> submits the query
+    await nextButton.click(); // Prepare Dataset -> submits the query
     await expect.poll(() => capturedQuery).not.toBeNull();
 
     // Verify the captured query contains the sample ID fields
@@ -773,8 +773,8 @@ test.describe('Export Page', () => {
     await setupExportPageAndAddFilterAndExport(page);
     const nextButton = page.getByTestId('ui-stepper-next');
     await nextButton.click(); // Review Cohort Details -> Tree Step
-    await nextButton.click(); // Tree Step -> Data Format
-    await page.getByLabel('Name your dataset').fill(datasetName);
+    await nextButton.click(); // Tree Step -> Prepare Dataset
+    await page.getByLabel('Name Your Dataset').fill(datasetName);
     await mockApiSuccess(page, queryPath, newDatasetResponse);
     await mockApiSuccess(page, `*/**/picsure/operations/dataset/named`, newDatasetResponse);
     await mockApiSuccessByMethod(
@@ -794,7 +794,7 @@ test.describe('Export Page', () => {
     );
   });
 
-  test('an invalid dataset name says why it was refused and stays on Data Format', async ({
+  test('an invalid dataset name says why it was refused and stays on Prepare Dataset', async ({
     page,
   }) => {
     await startAnalysisWith(page, 'bad@name', availableDatasetResponse);
@@ -802,7 +802,7 @@ test.describe('Export Page', () => {
     await expect(page.getByTestId('ui-error-alert')).toContainText(
       'Name can only contain letters, numbers',
     );
-    await expect(page.locator('header.step-header')).toHaveText('Choose a Data Format:');
+    await expect(page.locator('header.step-header')).toHaveText('Prepare Your Dataset:');
     await expect(page.getByTestId('ui-stepper-next')).toBeEnabled();
   });
 
@@ -816,7 +816,7 @@ test.describe('Export Page', () => {
     await setupExportPageAndAddFilterAndExport(page);
     const nextButton = page.getByTestId('ui-stepper-next');
     await nextButton.click(); // Review Cohort Details -> Tree Step
-    await nextButton.click(); // Tree Step -> Data Format
+    await nextButton.click(); // Tree Step -> Prepare Dataset
 
     const csv = page.getByTestId('export-type-csv');
     await expect(csv).toBeChecked();
@@ -831,7 +831,7 @@ test.describe('Export Page', () => {
     await expect(page.getByTestId('format-preview-sentence')).toContainText(
       '100 participants (sample)',
     );
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     let capturedQuery: { query: { expectedResultType: string; sample?: boolean } } | null = null;
     await page.route(queryPath, async (route: Route) => {
       capturedQuery = route.request().postDataJSON();
@@ -853,9 +853,9 @@ test.describe('Export Page', () => {
     const nextButton = page.getByTestId('ui-stepper-next');
 
     await nextButton.click(); // Review Cohort Details -> Tree Step
-    await nextButton.click(); // Tree Step -> Data Format
+    await nextButton.click(); // Tree Step -> Prepare Dataset
 
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await mockApiSuccess(page, queryPath, newDatasetResponse);
     await mockDatasetSave(page);
     await nextButton.click(); // -> Start Analysis
@@ -939,8 +939,8 @@ test.describe('Export journeys', () => {
     await setupExportPageAndAddFilterAndExport(page, false, count);
     const nextButton = page.getByTestId('ui-stepper-next');
     await nextButton.click(); // Review Cohort Details -> Tree Step
-    await nextButton.click(); // Tree Step -> Data Format
-    await expect(page.locator('header.step-header')).toHaveText('Choose a Data Format:');
+    await nextButton.click(); // Tree Step -> Prepare Dataset
+    await expect(page.locator('header.step-header')).toHaveText('Prepare Your Dataset:');
   }
 
   /** Names the dataset and submits it, answering the query and recording what it sent. */
@@ -951,7 +951,7 @@ test.describe('Export journeys', () => {
       await route.fulfill({ json: newDatasetResponse });
     });
     await mockDatasetSave(page);
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await page.getByTestId('ui-stepper-next').click();
     return submitted;
   }
@@ -1072,7 +1072,7 @@ test.describe('Export journeys', () => {
     );
 
     // When
-    await page.getByLabel('Name your dataset').fill('test-dataset');
+    await page.getByLabel('Name Your Dataset').fill('test-dataset');
     await page.getByTestId('ui-stepper-next').click();
 
     // Then: the backoff waits about 1s and 2s between submits, and 0.5s and 1s between polls
@@ -1136,7 +1136,7 @@ test.describe('Export from a saved dataset', () => {
     });
   });
 
-  test('opens at Data Format with the name locked, submits only the stored query, and leaves Explore as it was', async ({
+  test('opens at Prepare Dataset with the name locked, submits only the stored query, and leaves Explore as it was', async ({
     page,
   }) => {
     // Given: an Explore cohort with a filter, and a saved dataset with another one
@@ -1166,10 +1166,10 @@ test.describe('Export from a saved dataset', () => {
       await expect(page).toHaveURL(new RegExp(`/explorer/export\\?dataset=${saved.uuid}$`));
     }).toPass();
 
-    // Then: Data Format, with the dataset's name locked
+    // Then: Prepare Dataset, with the dataset's name locked
     const header = page.locator('header.step-header');
-    await expect(header).toHaveText('Choose a Data Format:');
-    const name = page.getByLabel('Name your dataset');
+    await expect(header).toHaveText('Prepare Your Dataset:');
+    const name = page.getByLabel('Name Your Dataset');
     await expect(name).toHaveValue(saved.name);
     await expect(name).toHaveAttribute('readonly');
     await expect(page.getByText('This export is added to your saved dataset.')).toBeVisible();
@@ -1180,7 +1180,7 @@ test.describe('Export from a saved dataset', () => {
     await expect(header).toHaveText('Review Cohort Details:');
     await expect(page.getByTestId('export-sample-ids-checkbox')).toHaveCount(0);
     await page.getByTestId('ui-stepper-next').click();
-    await expect(header).toHaveText('Choose a Data Format:');
+    await expect(header).toHaveText('Prepare Your Dataset:');
 
     await page.getByTestId('export-type-pfb').locator('..').click();
     await page.getByTestId('ui-stepper-next').click();
@@ -1200,7 +1200,7 @@ test.describe('Export from a saved dataset', () => {
     await expect(page).toHaveURL(new RegExp(`/dataset/${saved.uuid}$`));
   });
 
-  test('holds a saved dataset that could not be counted at Data Format, and its warning goes back to the dataset', async ({
+  test('holds a saved dataset that could not be counted at Prepare Dataset, and its warning goes back to the dataset', async ({
     page,
   }) => {
     // Given
@@ -1213,7 +1213,7 @@ test.describe('Export from a saved dataset', () => {
     await userIsLoggedIn(page);
 
     // Then
-    await expect(page.locator('header.step-header')).toHaveText('Choose a Data Format:');
+    await expect(page.locator('header.step-header')).toHaveText('Prepare Your Dataset:');
     const warning = page.getByTestId('export-format-error');
     await expect(warning).toContainText("We couldn't count the participants in your cohort");
     await expect(page.getByTestId('ui-stepper-next')).toBeDisabled();
@@ -1221,7 +1221,7 @@ test.describe('Export from a saved dataset', () => {
     await expect(page).toHaveURL(new RegExp(`/dataset/${saved.uuid}$`));
   });
 
-  test('holds a saved cohort that now counts nobody at Data Format and says why', async ({
+  test('holds a saved cohort that now counts nobody at Prepare Dataset and says why', async ({
     page,
   }) => {
     // Given
@@ -1234,7 +1234,7 @@ test.describe('Export from a saved dataset', () => {
     await userIsLoggedIn(page);
 
     // Then
-    await expect(page.locator('header.step-header')).toHaveText('Choose a Data Format:');
+    await expect(page.locator('header.step-header')).toHaveText('Prepare Your Dataset:');
     await expect(page.getByTestId('export-no-participants')).toContainText(
       'No participants matched. You no longer have access to the studies this cohort was built from.',
     );
