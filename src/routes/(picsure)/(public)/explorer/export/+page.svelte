@@ -21,6 +21,7 @@
 
   const datasetUuid = page.url.searchParams.get('dataset');
   let savedExport: ReturnType<typeof loadSaved> | undefined = $state();
+  let endedSessions = $state(0);
 
   class NotExportable extends Error {}
 
@@ -36,7 +37,14 @@
   }
 
   // Follows the session, which can change in another tab: each sign-in loads the dataset for that
-  // user, and a sign-out drops what the last one loaded.
+  // user, and a sign-out or another user's token drops what the last one loaded and restarts an
+  // Explore export.
+  $effect(() =>
+    session.onEnd(() => {
+      savedExport = undefined;
+      endedSessions++;
+    }),
+  );
   $effect(() => {
     if (!datasetUuid) return;
     if (!session.isLoggedIn) savedExport = undefined;
@@ -120,9 +128,11 @@
       {/if}
     {/await}
   {:else if exportState.variables.length > 0 || filterState.all.length > 0}
-    <section class="flex justify-center items-center w-full h-full mt-8">
-      <ExportStepper rows={[patientIdRow, ...systemFieldRows, ...filterRows, ...exportRows]} />
-    </section>
+    {#key endedSessions}
+      <section class="flex justify-center items-center w-full h-full mt-8">
+        <ExportStepper rows={[patientIdRow, ...systemFieldRows, ...filterRows, ...exportRows]} />
+      </section>
+    {/key}
   {:else}
     <div class="flex flex-col items-center justify-center m-8">
       <p>No filters or exports have been created.</p>

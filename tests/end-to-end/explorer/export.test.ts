@@ -607,41 +607,6 @@ test.describe('Export Page', () => {
     );
   });
 
-  test('shows a retry message while a failed dataset ID request is retried', async ({ page }) => {
-    await setupExportPageAndAddFilterAndExport(page);
-    const nextButton = page.getByTestId('ui-stepper-next');
-    await nextButton.click(); // Review Cohort Details
-    await nextButton.click(); // Tree Step
-    await page.getByLabel('Name your dataset').fill('test-dataset');
-    await mockDatasetSave(page);
-
-    let attempts = 0;
-    let releaseRetry = () => {};
-    const retryHeld = new Promise<void>((resolve) => (releaseRetry = resolve));
-    await page.route(queryPath, async (route: Route) => {
-      attempts++;
-      if (attempts === 1) {
-        await route.fulfill({ status: 500 });
-        return;
-      }
-      await retryHeld;
-      await route.fulfill({ json: newDatasetResponse });
-    });
-
-    await nextButton.click(); // Submit query
-
-    await expect(
-      page.getByRole('status').filter({
-        hasText: "Something's taking longer than usual. We are still working on it…",
-      }),
-    ).toBeVisible();
-    releaseRetry();
-    await expect(page.locator('header.step-header')).toHaveText(
-      'Start Analysis: Follow these three steps to start your analysis.',
-    );
-    expect(attempts).toBe(2);
-  });
-
   async function setupExportPageWithSampleIdMocks(page: Page) {
     // Mock data for genomic concepts
     const genomicConceptsResponse = {

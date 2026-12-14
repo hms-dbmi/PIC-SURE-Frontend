@@ -114,39 +114,65 @@ function retryUnavailable<T>(call: () => Promise<T>): Promise<T> {
   return withBackoff(call, RETRY_ATTEMPTS, RETRY_BASE_MS, RETRY_MAX_MS, isUnavailable);
 }
 
-class ResultNotReadyError extends Error {}
+const READY_ATTEMPTS = 15;
+// About 30 s of backoff: how long a download or a PFB send waits for an export that isn't ready.
+const INTERACTIVE_READY_ATTEMPTS = 7;
+const READY_BASE_MS = 500;
+const READY_MAX_MS = 60_000;
 
-/** Polls the status, as the export wizard does, until the query's result is ready. */
-function waitUntilReady(queryId: string): Promise<void> {
-  return withBackoff(
-    async () => {
-      const { status } = await getQueryStatus(queryId);
-      if (status === 'ERROR') throw new Error(`Query ${queryId} failed`);
-      if (status !== 'SUCCESS' && status !== 'AVAILABLE') {
-        throw new ResultNotReadyError(`Query ${queryId} is ${status}`);
-      }
-    },
-    15,
-    500,
-    60000,
-    (e) => e instanceof ResultNotReadyError || isUnavailable(e),
-  );
+/** A query whose result will not be ready: it failed (`ERROR`), or the wait for it ran out. */
+export class ExportStatusError extends Error {
+  constructor(readonly status: string | undefined) {
+    super(
+      status === 'ERROR'
+        ? `Export failed with status: ${status}`
+        : `Export not ready${status ? `. Status: ${status}` : ''}`,
+    );
+  }
 }
 
 /**
- * Reads a query's result. A 409 `result_not_ready` (the export is queued or re-running) waits for
- * the status to report the result ready, then reads again; a 503 `service_unavailable` retries.
+ * Polls a query's status until its result is ready, and resolves with that status. A status that
+ * is not ready yet, or a 503 `service_unavailable`, polls again with backoff, up to `attempts`
+ * times, then rejects with an `ExportStatusError`. An `ERROR` status, any other failure, or
+ * `current()` turning false stops at once.
  */
-function readWhenReady<T>(queryId: string, read: () => Promise<T>): Promise<T> {
-  return retryUnavailable(async () => {
-    try {
-      return await read();
-    } catch (e) {
-      if (!isNotReady(e)) throw e;
-    }
-    await waitUntilReady(queryId);
-    return read();
+export function waitUntilReady(
+  queryId: string,
+  {
+    attempts = READY_ATTEMPTS,
+    current = () => true,
+  }: { attempts?: number; current?: () => boolean } = {},
+): Promise<QueryStatus> {
+  return withBackoff(
+    async () => {
+      if (!current()) throw new Error(`Stopped waiting for query ${queryId}`);
+      const status = await getQueryStatus(queryId);
+      if (status.status === 'SUCCESS' || status.status === 'AVAILABLE') return status;
+      throw new ExportStatusError(status.status);
+    },
+    attempts,
+    READY_BASE_MS,
+    READY_MAX_MS,
+    (e) => isUnavailable(e) || (e instanceof ExportStatusError && e.status !== 'ERROR'),
+  ).catch((e: unknown) => {
+    throw isUnavailable(e) ? new ExportStatusError(undefined) : e;
   });
+}
+
+/**
+ * Reads a query's result for someone waiting on it. A 409 `result_not_ready` or a 503
+ * `service_unavailable` waits about 30 s for the status to report the result ready, then reads
+ * once more.
+ */
+async function readWhenReady<T>(queryId: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (!isNotReady(e) && !isUnavailable(e)) throw e;
+  }
+  await waitUntilReady(queryId, { attempts: INTERACTIVE_READY_ATTEMPTS });
+  return read();
 }
 
 function toQueryStatus(response: unknown): QueryStatus {

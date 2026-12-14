@@ -1,5 +1,5 @@
 import { createDatasetName, datasetNameError } from '#lib/api/picsure/datasets.ts';
-import { getQueryStatus, submitQuery } from '#lib/api/picsure/query.ts';
+import { submitQuery, waitUntilReady } from '#lib/api/picsure/query.ts';
 import type { QueryRequest } from '#lib/api/picsure/query.types.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
@@ -12,7 +12,6 @@ import { buildRequest } from '#lib/query/build.ts';
 import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 import { toQueryJson, type ExportResultType, type Query } from '#lib/query/query.ts';
 import { createLog, log } from '#lib/telemetry/logger.ts';
-import { withBackoff } from '#lib/utils/backoff.ts';
 import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 import { objectUUID } from '#lib/utils/uuid.ts';
 
@@ -23,20 +22,6 @@ export function mapSearchResultAsExport(result: SearchResult): ExportInterface {
     display: result.display || result.name,
     conceptPath: result.conceptPath,
   };
-}
-
-/** The export of a saved dataset failed, or still wasn't ready after the last retry. */
-export class ExportStatusError extends Error {
-  readonly status: string | undefined;
-
-  constructor(status: string | undefined) {
-    super(
-      status === 'ERROR'
-        ? `Export failed with status: ${status}`
-        : `Export not ready. Status: ${status}`,
-    );
-    this.status = status;
-  }
 }
 
 /**
@@ -81,12 +66,13 @@ class ExportState {
   #sample = $state(false);
   #datasetId: string | undefined = $state();
   #datasetName: string | undefined = $state();
-  #saving: 'creating' | 'retrying' | undefined = $state();
+  #saving = $state(false);
   #saveFailure: SaveFailure | undefined = $state.raw();
   #downloadLocked = $state(true);
   #saved: SavedDatasetExport | undefined = $state.raw();
   #named = new Set<string>();
   #visit = 0;
+  #poll = 0;
 
   get variables(): readonly ExportInterface[] {
     return this.#variables;
@@ -265,6 +251,7 @@ class ExportState {
 
   setDatasetId(id: string | undefined) {
     assertNoSsrWrite('exportState');
+    this.#poll++;
     this.#datasetId = id;
     this.#downloadLocked = true;
   }
@@ -291,10 +278,10 @@ class ExportState {
   }
 
   /**
-   * Checks the dataset name, submits the export with the chosen result type and amount, retrying
-   * once, then saves it under that name. A saved dataset keeps its name and stored columns: its
-   * stored query is submitted and nothing is saved. A query this visit already saved under the
-   * same name only has its variant submitted.
+   * Checks the dataset name, submits the export with the chosen result type and amount, then saves
+   * it under that name. A saved dataset keeps its name and stored columns: its stored query is
+   * submitted and nothing is saved. A query this visit already saved under the same name only has
+   * its variant submitted.
    * Resolves false, with `saveFailure` set, when any step fails, or without it when the stepper was
    * reset meanwhile.
    */
@@ -316,25 +303,14 @@ class ExportState {
     const request = structuredClone(this.#request);
     request.query.select = this.select;
     if (this.sample) request.query.sample = true;
-    const submit = async () => {
-      const { picsureResultId } = await submitQuery(request);
-      if (!picsureResultId) throw new Error('No dataset ID returned');
-      return picsureResultId;
-    };
 
     this.setDatasetId(undefined);
     this.#saveFailure = undefined;
-    this.#saving = 'creating';
+    this.#saving = true;
     let stage: SaveFailure['stage'] = 'submit';
     try {
-      let id: string;
-      try {
-        id = await submit();
-      } catch {
-        if (!current()) return false;
-        this.#saving = 'retrying';
-        id = await submit();
-      }
+      const { picsureResultId: id } = await submitQuery(request);
+      if (!id) throw new Error('No dataset ID returned');
       if (!current()) return false;
       this.setDatasetId(id);
       if (saved) {
@@ -356,45 +332,38 @@ class ExportState {
       if (current()) this.#saveFailure = { stage, error };
       return false;
     } finally {
-      if (current()) this.#saving = undefined;
+      if (current()) this.#saving = false;
     }
   }
 
   /**
-   * Polls the saved dataset's status until its export can be downloaded, and unlocks the
-   * download then. A failed export stops the polling and keeps the download locked.
+   * Waits for the saved dataset's export to be ready, and unlocks the download then. A failed
+   * export keeps the download locked. Stops, resolving, once the dataset is set again or the
+   * stepper resets (as it does when the session ends), or a later wait starts.
    */
   async waitForExport(): Promise<void> {
     const id = this.#datasetId;
     if (!id) throw new Error('No dataset ID provided');
-    await withBackoff(
-      async () => {
-        if (id !== this.#datasetId) return;
-        const { status } = await getQueryStatus(id);
-        if (id !== this.#datasetId) return;
-        if (status === 'ERROR') {
-          this.setDownloadLocked(true);
-          throw new ExportStatusError(status);
-        }
-        if (status !== 'SUCCESS' && status !== 'AVAILABLE') throw new ExportStatusError(status);
-        this.setDownloadLocked(false);
-      },
-      15,
-      500,
-      60000,
-      (error) => !(error instanceof ExportStatusError && error.status === 'ERROR'),
-    );
+    const poll = ++this.#poll;
+    const current = () => poll === this.#poll;
+    try {
+      await waitUntilReady(id, { current });
+      if (current()) this.setDownloadLocked(false);
+    } catch (error) {
+      if (current()) throw error;
+    }
   }
 
   /** Forgets the stepper's progress; the variables stay. */
   resetStepper() {
     assertNoSsrWrite('exportState');
     this.#visit++;
+    this.#poll++;
     this.#resultType = 'DATAFRAME';
     this.#sample = false;
     this.#datasetId = undefined;
     this.#datasetName = undefined;
-    this.#saving = undefined;
+    this.#saving = false;
     this.#saveFailure = undefined;
     this.#downloadLocked = true;
     this.#saved = undefined;
@@ -405,3 +374,4 @@ class ExportState {
 
 export const exportState = new ExportState();
 session.onQueryDiscard(() => () => exportState.clear());
+session.onEnd(() => exportState.resetStepper());
