@@ -239,16 +239,31 @@ it('shows no Download when downloads are off', async () => {
   expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
 });
 
-it('keeps the PFB body under the summary and table until PFB gets its steps', async () => {
+async function openPfbStartAnalysis() {
   mocks.features.explorer.enablePfbExport = true;
   await openDataFormat();
   await fireEvent.input(screen.getByLabelText('Name your dataset'), { target: { value: 'mine' } });
   exportState.setResultType('DATAFRAME_PFB');
   await fireEvent.click(next());
-  await screen.findByText('Select an option below to export your selected data in PFB format.');
+  await screen.findAllByTestId('analysis-step');
+}
 
-  expect(heading()).toBe('Start Analysis:');
+it('gives PFB two steps under the summary and table, then one Download at the bottom', async () => {
+  await openPfbStartAnalysis();
+
+  expect(heading()).toBe('Start Analysis: Follow these two steps to start your analysis.');
   expect(cell('export-dataset-data')).toBe('PFB · Full Dataset (10 participants)');
-  expect(screen.queryAllByTestId('analysis-step')).toHaveLength(0);
-  expect(screen.getAllByRole('button', { name: 'Download as PFB' })).toHaveLength(1);
+  const steps = screen.getAllByTestId('analysis-step');
+  expect(steps).toHaveLength(2);
+  const downloads = screen.getAllByRole('button', { name: 'Download as PFB' });
+  expect(downloads).toHaveLength(1);
+  expect(
+    steps.at(-1)!.compareDocumentPosition(downloads[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it('counts only the PFB steps that show', async () => {
+  mocks.explorePage.analysisSteps.workspace = '';
+  await openPfbStartAnalysis();
+  expect(heading()).toBe('Start Analysis: Follow this step to start your analysis.');
 });

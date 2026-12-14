@@ -873,7 +873,9 @@ test.describe('Export Page', () => {
 
     await nextButton.click();
 
-    await expect(page.locator('header.step-header')).toHaveText('Start Analysis:');
+    await expect(page.locator('header.step-header')).toHaveText(
+      'Start Analysis: Follow these two steps to start your analysis.',
+    );
     expect(capturedQuery!.query.sample).toBe(true);
     expect(capturedQuery!.query.expectedResultType).toBe('DATAFRAME_PFB');
   });

@@ -17,6 +17,22 @@ export function dataFrameSteps(): DataFrameStep[] {
   ];
 }
 
+/** A numbered step on Start Analysis for a PFB export. */
+export type PfbStep = 'workspace' | 'send' | 'download';
+
+/**
+ * The steps a PFB export shows, in order. The file goes to a platform through its export button,
+ * or failing that through the Download button below the steps.
+ */
+export function pfbSteps(): PfbStep[] {
+  const handOff: PfbStep[] = config.branding.explorePage.pfbExportUrls?.length
+    ? ['send']
+    : config.features.explorer.allowDownload
+      ? ['download']
+      : [];
+  return [...(hasWorkspaceStep() ? (['workspace'] as const) : []), ...handOff];
+}
+
 const COUNTS = ['', 'this step', 'these two steps', 'these three steps'];
 
 /** The sentence after "Start Analysis:", e.g. "Follow these three steps to start your analysis." */
