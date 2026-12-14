@@ -1,10 +1,14 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { config } from '#lib/config/config.svelte.ts';
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
-  import { ExportStatusError, exportState } from '#lib/explorer/export/export.svelte.ts';
+  import {
+    ExportStatusError,
+    exportState,
+    type SavedDatasetExport,
+  } from '#lib/explorer/export/export.svelte.ts';
   import { filterState } from '#lib/query/filters.svelte.ts';
   import Stepper from '#lib/ui/stepper/Stepper.svelte';
   import Step from '#lib/ui/stepper/Step.svelte';
@@ -23,7 +27,10 @@
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
-  const { rows = [] }: { rows?: ExportRowInterface[] } = $props();
+  const { rows = [], saved }: { rows?: ExportRowInterface[]; saved?: SavedDatasetExport } =
+    $props();
+
+  const savedDataset = untrack(() => saved);
 
   let statusPromise: Promise<unknown> = $state(Promise.resolve());
 
@@ -40,7 +47,12 @@
         : '',
   );
 
+  if (savedDataset) {
+    exportState.resetStepper();
+    exportState.openSavedDataset(savedDataset);
+  }
   onMount(() => {
+    if (savedDataset) return;
     exportState.resetStepper();
     exportState.setRequest(
       buildRequest(filterState.queryFilters, 'COUNT', (query) => {
@@ -75,12 +87,17 @@
       }),
     );
     exportState.resetStepper();
-    goto(resolve('explorer'));
+    goto(
+      savedDataset
+        ? resolve('/(picsure)/(authorized)/dataset/[uuid]', { uuid: savedDataset.uuid })
+        : resolve('explorer'),
+    );
   }
 </script>
 
 <Stepper
   class="min-w-0 flex-1 h-full m-8"
+  start={savedDataset ? 'data-format' : undefined}
   oncomplete={onComplete}
   onnext={onNextHandler}
   onback={onBackHandler}
@@ -90,13 +107,17 @@
     {#snippet header()}Review Cohort Details:{/snippet}
     <ReviewStep query={exportState.request} {rows} />
   </Step>
-  {#if config.features.explorer.showTreeStep}
+  {#if config.features.explorer.showTreeStep && !savedDataset}
     <Step name="select-variables" label="Select Variables" locked={exportState.sizeCheck !== 'ok'}>
       {#snippet header()}Finalize Data:{/snippet}
       <TreeStep />
     </Step>
   {/if}
-  <Step name="data-format" label="Data Format" locked={!exportState.hasName}>
+  <Step
+    name="data-format"
+    label="Data Format"
+    locked={!exportState.hasName || exportState.sizeCheck !== 'ok'}
+  >
     {#snippet header()}Choose a Data Format:{/snippet}
     <DataFormatStep {rows} />
   </Step>

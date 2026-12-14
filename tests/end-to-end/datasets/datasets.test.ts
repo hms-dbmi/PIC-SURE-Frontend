@@ -412,6 +412,34 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('dataset-summary-uuid')).toBeVisible();
     await expect(page.getByTestId('dataset-tree-container')).toBeVisible();
   });
+  test('Export and Restore Filters sit beside the Dataset ID Summary heading', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+
+    // When
+    await page.goto(`/dataset/${mockData[0].uuid}`);
+    await userIsLoggedIn(page);
+
+    // Then
+    const summary = page.getByTestId('dataset-summary-container');
+    const heading = summary.getByRole('heading', { name: 'Dataset ID Summary' });
+    const exportLink = summary.getByRole('link', { name: 'Export' });
+    const restore = summary.getByTestId('dataset-restore-filters-trigger');
+    await expect(exportLink).toHaveAttribute(
+      'href',
+      `/explorer/export?dataset=${mockData[0].uuid}`,
+    );
+    await expect(restore).toBeEnabled();
+    const [headingBox, exportBox, restoreBox] = await Promise.all(
+      [heading, exportLink, restore].map((element) => element.boundingBox()),
+    );
+    expect(exportBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
+    expect(restoreBox!.x).toBeGreaterThan(exportBox!.x);
+    expect(Math.abs(exportBox!.y - restoreBox!.y)).toBeLessThan(2);
+    await expect(
+      page.getByTestId('dataset-tree-container').getByText('Restore Filters'),
+    ).toHaveCount(0);
+  });
   test('Error message on api error', async ({ page }) => {
     // Given
     await mockApiFail(page, `${datasetPath}/${mockData[0].uuid}`, 'accessdenied');
@@ -497,11 +525,14 @@ test.describe('dataset/[uuid]', () => {
     ).toBeVisible();
     await expect(tree.getByTitle('BRCA1, filter: missense_variant, Rare')).toBeVisible();
     await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
-    const overflow = await tree.evaluate((element) => ({
-      inside: element.scrollWidth - element.clientWidth,
-      pastViewport: element.getBoundingClientRect().right > window.innerWidth,
-    }));
-    expect(overflow).toEqual({ inside: 0, pastViewport: false });
+    await expect(page.getByTestId('dataset-export')).toBeVisible();
+    const overflow = await page.evaluate(() =>
+      ['#app-page', '[data-testid="dataset-tree-container"]'].map((selector) => {
+        const element = document.querySelector(selector);
+        return element ? element.scrollWidth - element.clientWidth : NaN;
+      }),
+    );
+    expect(overflow).toEqual([0, 0]);
   });
   test('Shows error when dataset query version is unknown', async ({ page }) => {
     // Given — query with no phenotypicClause or categoryFilters maps to version UNKNOWN (query = null)
@@ -525,6 +556,7 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('dataset-summary-container')).toBeVisible();
     await expect(page.getByTestId('dataset-summary-uuid')).toContainText(mockData[0].query.uuid);
     await expect(page.getByTestId('ui-error-alert')).toBeVisible();
+    await expect(page.getByTestId('dataset-export')).toHaveCount(0);
   });
   test('Saved V2 filters are visible but cannot be restored when compatibility is disabled', async ({
     page,
@@ -560,6 +592,7 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.getByTestId('dataset-tree-container')).toBeVisible();
     await expect(page.getByTestId('dataset-restore-filters-trigger')).not.toBeVisible();
     await expect(page.getByTestId('dataset-restore-popover-trigger')).toBeDisabled();
+    await expect(page.getByTestId('dataset-export')).toHaveCount(0);
   });
 
   test('Saved V2 filters can be restored when compatibility is enabled', async ({ page }) => {

@@ -64,4 +64,19 @@ describe('Stepper', () => {
     finish(true);
     await waitFor(() => expect(first.getByText('first step two')).toBeTruthy());
   });
+
+  it('opens at the start step without showing the steps before it, and goes back to them', async () => {
+    const { getByRole } = render(TwoSteppers, { named: true, start: 'two' });
+    const first = within(getByRole('region', { name: 'first stepper' }));
+    const steps = within(first.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+
+    expect(first.getByText('first step two')).toBeTruthy();
+    expect(first.queryByText('first step one')).toBeNull();
+    expect(steps[1].getAttribute('aria-current')).toBe('step');
+
+    await fireEvent.click(first.getByRole('button', { name: /Back/ }));
+
+    await waitFor(() => expect(first.getByText('first step one')).toBeTruthy());
+    expect(steps[0].getAttribute('aria-current')).toBe('step');
+  });
 });

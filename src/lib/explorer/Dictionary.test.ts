@@ -47,7 +47,8 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
 }));
 
 import type { DictionaryFacetResult } from '#lib/api/picsure/dictionary.types.ts';
-import { searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
+import { config } from '#lib/config/config.svelte.ts';
+import { conceptLookup, searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
 
 function facetResponse(categoryName: string, zeroCountFacet = 'empty'): DictionaryFacetResult[] {
   return [
@@ -206,6 +207,30 @@ describe('consents follow the explore mode', () => {
       expect(mockState.requestSpy).not.toHaveBeenCalled();
     } finally {
       mockState.accessUnavailable = false;
+    }
+  });
+});
+
+describe('conceptLookup', () => {
+  it('reads an any-record-of filter back from its concept tree at full depth', async () => {
+    const conceptPath = '\\phs1\\visits\\';
+    mockState.requestSpy.mockResolvedValueOnce({ conceptPath, children: [] });
+
+    await conceptLookup.getConceptTree('phs1', conceptPath);
+
+    expect(mockState.requestSpy).toHaveBeenCalledWith(
+      expect.stringContaining('phs1'),
+      expect.objectContaining({ query: { depth: 100 }, body: conceptPath }),
+    );
+  });
+
+  it('skips the lookup for the bypass paths configured now, not at load', () => {
+    const saved = config.settings.dataset.bypassConceptLookup;
+    config.settings.dataset.bypassConceptLookup = ['\\_studies_consents\\'];
+    try {
+      expect(conceptLookup.bypassConceptLookup).toEqual(['\\_studies_consents\\']);
+    } finally {
+      config.settings.dataset.bypassConceptLookup = saved;
     }
   });
 });

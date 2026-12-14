@@ -6,7 +6,7 @@
   import type { ExportRowInterface } from '#lib/explorer/export/ExportRow.ts';
   import FormatPreview from '#lib/explorer/export/FormatPreview.svelte';
   import Summary from '#lib/explorer/export/Summary.svelte';
-  import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
+  import DataLimitWarning from '#lib/explorer/export/DataLimitWarning.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
@@ -61,11 +61,15 @@
   });
 
   const variables = $derived(rows.flatMap((row) => (row.ref && row.name ? [row.name] : [])));
-  const participants = $derived(
-    typeof resultCountsState.total === 'number' ? resultCountsState.total : 0,
-  );
+  const saved = $derived(exportState.savedDataset !== undefined);
   const sampleSize = $derived(config.settings.sampleSize);
-  const smallCohort = $derived(exportState.sample && participants <= sampleSize);
+  // Only a count that passed the size check is known; a failed or pending one isn't a small cohort.
+  const smallCohort = $derived(
+    exportState.sample &&
+      exportState.sizeCheck === 'ok' &&
+      typeof exportState.cohortTotal === 'number' &&
+      exportState.cohortTotal <= sampleSize,
+  );
 
   function selectFormat(type: ExportResultType) {
     log(createLog('EXPORT', 'export.select_type', { type }));
@@ -80,22 +84,31 @@
 
 <section class="flex flex-col w-full gap-4">
   <Summary />
+  <DataLimitWarning data-testid="export-format-error" />
   <fieldset class="contents" disabled={exportState.saving !== undefined}>
     <div class={boxClass}>
       <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>
-      <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
-        You will find it under this name on the Manage Datasets page.
-      </p>
+      {#if !saved}
+        <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
+          You will find it under this name on the Manage Datasets page.
+        </p>
+      {/if}
       <input
         type="text"
         id="export-dataset-name"
-        class="input w-full"
+        class="input w-full read-only:bg-surface-100-900 {saved ? 'mt-1' : ''}"
         placeholder="e.g. Obese adults with diabetic markers"
         autocomplete="off"
         aria-describedby="export-dataset-name-hint"
         required
+        readonly={saved}
         bind:value={() => exportState.datasetName ?? '', (name) => exportState.setDatasetName(name)}
       />
+      {#if saved}
+        <p id="export-dataset-name-hint" class="text-sm mx-0 mt-2 mb-0">
+          This export is added to your saved dataset.
+        </p>
+      {/if}
     </div>
 
     <div class="grid gap-4 md:grid-cols-3">
@@ -169,8 +182,8 @@
             ]} flex items-center gap-2 mx-0 mb-0 mt-3 px-3 py-2"
           >
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            Your cohort has {participants.toLocaleString('en-US')} participants, so a sample would be
-            your whole cohort. You will receive the same data either way.
+            Your cohort has {exportState.participants.toLocaleString('en-US')} participants, so a sample
+            would be your whole cohort. You will receive the same data either way.
           </p>
         {/if}
       </div>

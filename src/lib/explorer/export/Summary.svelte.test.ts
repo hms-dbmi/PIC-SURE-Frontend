@@ -40,6 +40,9 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
 
 vi.mock('#lib/explorer/export/export.svelte.ts', () => ({
   exportState: {
+    get cohortTotal() {
+      return mockState.total;
+    },
     get variableCount() {
       return mockState.variableCount;
     },

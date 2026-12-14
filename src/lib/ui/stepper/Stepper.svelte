@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
   import { StepperState, setStepper } from '#lib/ui/stepper/stepper.svelte.ts';
   import { tones } from '#lib/ui/surface.ts';
@@ -15,6 +15,8 @@
 
   interface Props {
     buttonCompleteLabel: string;
+    /** The name of the step to open at; the first step when unset. */
+    start?: string;
     class?: string;
     onnext?: NextMethod;
     onback?: StepMethod;
@@ -24,6 +26,7 @@
 
   const {
     buttonCompleteLabel = '',
+    start,
     class: className = '',
     onnext = defaultStep,
     onback = defaultStep,
@@ -31,7 +34,7 @@
     children,
   }: Props = $props();
 
-  const stepperState = new StepperState();
+  const stepperState = new StepperState(untrack(() => start));
 
   async function next(locked: boolean) {
     if (stepperState.pending) return;

@@ -39,6 +39,7 @@
   let checkingSampleIds = $state(false);
 
   onMount(async () => {
+    if (exportState.savedDataset) return;
     const exportedSampleIds = exportState.variables.filter((e: ExportInterface) =>
       e.conceptPath.includes('SAMPLE_ID'),
     );
@@ -123,13 +124,16 @@
 </script>
 
 <div id="export-review-step" class="flex flex-col w-full h-full">
-  <p id="export-review-intro" class="mb-3">
-    If you would like to add additional variables, click the Back to Explore button.
-    {#if config.features.explorer.enableSampleIdCheckbox}
-      If you would like to include the sample identifiers of your cohort, click the checkbox below.
-    {/if}
-  </p>
-  {#if config.features.explorer.enableSampleIdCheckbox}
+  {#if !exportState.savedDataset}
+    <p id="export-review-intro" class="mb-3">
+      If you would like to add additional variables, click the Back to Explore button.
+      {#if config.features.explorer.enableSampleIdCheckbox}
+        If you would like to include the sample identifiers of your cohort, click the checkbox
+        below.
+      {/if}
+    </p>
+  {/if}
+  {#if config.features.explorer.enableSampleIdCheckbox && !exportState.savedDataset}
     <div class="flex items-center gap-2 mb-5">
       <label
         for="export-sample-ids"
