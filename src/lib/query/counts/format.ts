@@ -76,3 +76,21 @@ export function isCountValueEqual(
 export function isObfuscatedBelowThreshold(count: unknown): boolean {
   return typeof count === 'string' && count.trim().startsWith('<');
 }
+
+/**
+ * Formats a count for display in the browser's locale, the app's convention for counts. A string,
+ * such as an obfuscated "< 10" or a pending placeholder, passes through.
+ */
+export function formatCount(count: number | string): string {
+  return typeof count === 'number' ? count.toLocaleString() : count;
+}
+
+/** The noun for a count: the singular only for exactly 1. */
+export function pluralize(count: number | string, singular: string, plural = `${singular}s`) {
+  return count === 1 ? singular : plural;
+}
+
+/** A formatted count and its noun, as in "1,861 participants". */
+export function countOf(count: number | string, singular: string, plural?: string): string {
+  return `${formatCount(count)} ${pluralize(count, singular, plural)}`;
+}

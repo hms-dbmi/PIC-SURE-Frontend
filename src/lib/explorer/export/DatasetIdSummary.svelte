@@ -1,16 +1,13 @@
 <script lang="ts">
-  import { exportState, type ExportResultType } from '#lib/explorer/export/export.svelte.ts';
+  import { exportState } from '#lib/explorer/export/export.svelte.ts';
+  import { resultTypeLabels } from '#lib/query/query.ts';
+  import { countOf } from '#lib/query/counts/format.ts';
   import CopyButton from '#lib/ui/CopyButton.svelte';
 
-  const FORMAT_LABELS: Record<ExportResultType, string> = {
-    DATAFRAME: 'Data Frame or CSV',
-    DATAFRAME_TIMESERIES: 'Time series',
-    DATAFRAME_PFB: 'PFB',
-  };
+  const labels = { ...resultTypeLabels, DATAFRAME: 'Data Frame or CSV' };
 
   const participants = $derived(exportState.participants);
   const amount = $derived(exportState.sample ? 'Sample Dataset' : 'Full Dataset');
-  const noun = $derived(participants === 1 ? 'participant' : 'participants');
 </script>
 
 <table class="table" data-testid="export-dataset-summary">
@@ -33,8 +30,8 @@
     <tr>
       <td>Data:</td>
       <td class="text-surface-700-300" data-testid="export-dataset-data">
-        {FORMAT_LABELS[exportState.resultType]} · {amount} ({participants.toLocaleString()}
-        {noun})
+        {labels[exportState.resultType]} · {amount}
+        {#if participants !== undefined}({countOf(participants, 'participant')}){/if}
       </td>
     </tr>
   </tbody>

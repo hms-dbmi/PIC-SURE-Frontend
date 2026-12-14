@@ -20,26 +20,10 @@ import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
 import { conceptLookup } from '#lib/explorer/index.ts';
 import { createQuery, type Query } from '#lib/query/query.ts';
-
-function dataset(fields: Partial<DataSet>): DataSet {
-  return {
-    sourceVersion: QueryVersion.V3,
-    uuid: 'ds-uuid',
-    user: 'me',
-    name: 'saved cohort',
-    archived: false,
-    metadata: {},
-    query: createQuery(),
-    queryId: 'query-id',
-    rawStartTime: 0,
-    status: 'AVAILABLE',
-    variants: [],
-    ...fields,
-  };
-}
+import { makeDataSet } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 function show(fields: Partial<DataSet> = {}) {
-  mocks.get.mockResolvedValue(dataset(fields));
+  mocks.get.mockResolvedValue(makeDataSet(fields));
   mocks.loadQuerySummaryData.mockReturnValue({
     filterTree: new Promise(() => {}),
     genomicFilters: Promise.resolve([]),
@@ -69,6 +53,14 @@ it('puts Export and Restore Filters beside the Dataset ID Summary heading', asyn
   expect(await within(header).findByTestId('dataset-restore-filters-trigger')).toBeEnabled();
   expect(mocks.loadQuerySummaryData).toHaveBeenCalledWith(query, conceptLookup);
   expect(screen.getByTestId('stub-component')).toBeInTheDocument();
+});
+
+it('offers no Export on a deleted dataset, which must be restored first', async () => {
+  show({ archived: true });
+
+  const header = await summaryHeader();
+  expect(await within(header).findByTestId('dataset-restore-filters-trigger')).toBeEnabled();
+  expect(within(header).queryByTestId('dataset-export')).toBeNull();
 });
 
 it('offers no Export for a V2 query, which would not resubmit unchanged', async () => {

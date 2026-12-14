@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   import { config } from '#lib/config/config.svelte.ts';
   import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
@@ -22,9 +22,10 @@
   interface Props {
     query: QueryRequest;
     rows: ExportRowInterface[];
+    loadingSampleIds?: boolean;
   }
 
-  let { query, rows }: Props = $props();
+  let { query, rows, loadingSampleIds = $bindable(false) }: Props = $props();
 
   const columns: Column<ExportRowInterface>[] = [
     { dataElement: 'name', label: 'Variable Name', sort: true },
@@ -32,11 +33,12 @@
     { dataElement: 'type', label: 'Type', sort: true, class: 'text-center' },
   ];
 
-  let loadingSampleIds = $state(false);
   let sampleIds = $state(false);
   // The sample identifiers the box added, so unticking it removes them.
   let lastExports: ExportInterface[] = $state.raw([]);
   let checkingSampleIds = $state(false);
+  let gone = false;
+  onDestroy(() => (gone = true));
 
   onMount(async () => {
     if (exportState.savedDataset) return;
@@ -106,11 +108,13 @@
       }
 
       const genomicConcepts = await getGenomicConcepts();
+      if (gone) return;
 
       const newExports = genomicConcepts.map(mapSearchResultAsExport);
       exportState.addAll(newExports);
       lastExports = newExports;
     } catch (error) {
+      if (gone) return;
       console.error('Error in toggleSampleIds', error);
       toaster.error({
         description:

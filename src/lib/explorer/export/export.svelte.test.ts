@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   log: vi.fn(),
   total: 100 as unknown,
   countStatus: 'loaded',
-  filters: [] as unknown[],
   settings: { maxDataPointsForExport: 0, exportSystemFields: ['\\_consents\\'] },
   discardListeners: [] as Array<() => (() => void) | void>,
 }));
@@ -72,13 +71,6 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
     },
   },
 }));
-vi.mock('#lib/query/filters.svelte.ts', () => ({
-  filterState: {
-    get phenotypic() {
-      return mocks.filters;
-    },
-  },
-}));
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
     get settings() {
@@ -98,6 +90,7 @@ import {
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
 import { buildRequest } from '#lib/query/build.ts';
 import { createQuery, toQueryJson } from '#lib/query/query.ts';
+import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts';
 
 const variable = (conceptPath: string, studyId?: string) => ({
   ...mapSearchResultAsExport({ conceptPath, name: conceptPath } as SearchResult),
@@ -107,7 +100,6 @@ const variable = (conceptPath: string, studyId?: string) => ({
 beforeEach(() => {
   mocks.total = 100;
   mocks.countStatus = 'loaded';
-  mocks.filters = [];
   mocks.settings.maxDataPointsForExport = 0;
   mocks.canSample = false;
 });
@@ -171,10 +163,39 @@ describe('the variables to export after a logout that discards the query', () =>
   });
 });
 
+/** Sets the request as the stepper does: the cohort's filters with their concepts selected. */
+function filterOn(...concepts: string[]) {
+  exportState.setRequest(buildRequest(null, 'COUNT', (q) => ({ ...q, select: concepts })));
+}
+
+describe('the variable count', () => {
+  it('counts a concept that is both a filter and an added variable once', () => {
+    filterOn('\\a\\');
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.variableCount).toBe(1);
+  });
+
+  // The stepper expands an any-record-of filter into its concepts (build.test.ts covers that).
+  it('counts each concept of an any-record-of filter once, even one also added', () => {
+    filterOn('\\b\\', '\\c\\');
+    exportState.add(variable('\\c\\'));
+
+    expect(exportState.variableCount).toBe(2);
+  });
+
+  it('leaves out the system fields every export has', () => {
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.select).toContain('\\_consents\\');
+    expect(exportState.variableCount).toBe(1);
+  });
+});
+
 describe('the data limit', () => {
-  it('compares participants times variables with the configured maximum', () => {
+  it('compares participants times distinct variables with the configured maximum', () => {
     mocks.settings.maxDataPointsForExport = 300;
-    mocks.filters = [{ filterType: 'Categorical' }, { filterType: 'numeric' }];
+    filterOn('\\f1\\', '\\f2\\', '\\a\\');
     exportState.add(variable('\\a\\'));
 
     expect(exportState.variableCount).toBe(3);
@@ -184,6 +205,14 @@ describe('the data limit', () => {
     exportState.add(variable('\\b\\'));
 
     expect(exportState.sizeCheck).toBe('over');
+  });
+
+  it('does not count a filter that is also an added variable twice against it', () => {
+    mocks.settings.maxDataPointsForExport = 100;
+    filterOn('\\a\\');
+    exportState.add(variable('\\a\\'));
+
+    expect(exportState.sizeCheck).toBe('ok');
   });
 
   it('is a million when not configured', () => {
@@ -276,6 +305,90 @@ describe('saving the dataset', () => {
     expect(mocks.createDatasetName).not.toHaveBeenCalled();
   });
 
+  describe('again in the same visit', () => {
+    beforeEach(async () => {
+      mocks.canSample = true;
+      await exportState.saveDataset();
+      mocks.submitQuery.mockResolvedValue({ picsureResultId: 'variant-id' });
+    });
+
+    it('submits a new format or amount without naming the dataset again', async () => {
+      exportState.setResultType('DATAFRAME_PFB');
+      exportState.setSample(true);
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.submitQuery.mock.calls[1][0].query).toMatchObject({
+        expectedResultType: 'DATAFRAME_PFB',
+        sample: true,
+      });
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(1);
+      expect(exportState.datasetId).toBe('variant-id');
+      expect(mocks.log).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'dataset.export',
+          metadata: { name: 'my set', datasetId: 'variant-id' },
+        }),
+      );
+    });
+
+    it.each([
+      [
+        'cohort',
+        () => exportState.setRequest(buildRequest(null, 'COUNT', (q) => ({ ...q, select: [] }))),
+      ],
+      ['variables', () => exportState.add(variable('\\height\\'))],
+      ['name', () => exportState.setDatasetName('other set')],
+    ])('names the dataset again after the %s changed', async (_kind, change) => {
+      change();
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+      expect(mocks.createDatasetName).toHaveBeenLastCalledWith(
+        'variant-id',
+        exportState.datasetName,
+      );
+    });
+
+    it('names the same query again in a new visit', async () => {
+      exportState.resetStepper();
+      exportState.setRequest(
+        buildRequest(null, 'COUNT', (q) => ({ ...q, select: ['\\filter\\'] })),
+      );
+      exportState.setDatasetName('my set');
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not name a query again after going back to it', async () => {
+      exportState.add(variable('\\height\\'));
+      await exportState.saveDataset();
+      exportState.remove(variable('\\height\\'));
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+    });
+
+    it('names the dataset when the first name was refused', async () => {
+      mocks.createDatasetName.mockClear();
+      mocks.createDatasetName.mockRejectedValueOnce('taken');
+      exportState.resetStepper();
+      exportState.setRequest(
+        buildRequest(null, 'COUNT', (q) => ({ ...q, select: ['\\filter\\'] })),
+      );
+      exportState.setDatasetName('my set');
+      expect(await exportState.saveDataset()).toBe(false);
+
+      expect(await exportState.saveDataset()).toBe(true);
+
+      expect(mocks.createDatasetName).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('shows the retry once the first submit fails', async () => {
     let finish: (value: { picsureResultId: string }) => void = () => {};
     mocks.submitQuery.mockRejectedValueOnce(new Error('unavailable'));
@@ -341,13 +454,13 @@ describe('exporting a saved dataset', () => {
     },
     expectedResultType: 'DATAFRAME',
   });
-  const savedDataset = (overrides: Partial<SavedDatasetExport> = {}): SavedDatasetExport => ({
-    uuid: 'dataset-uuid',
-    name: 'Obese adults, diabetic markers',
-    query: storedQuery,
-    participants: 1861,
-    ...overrides,
-  });
+  const savedDataset = (fields: Partial<SavedDatasetExport> = {}) =>
+    makeSavedExport({
+      name: 'Obese adults, diabetic markers',
+      query: storedQuery,
+      participants: 1861,
+      ...fields,
+    });
 
   beforeEach(() => {
     mocks.submitQuery.mockResolvedValue({ picsureResultId: 'variant-id' });

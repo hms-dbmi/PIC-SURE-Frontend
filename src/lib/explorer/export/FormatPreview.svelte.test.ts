@@ -81,6 +81,20 @@ describe('FormatPreview', () => {
     expect(sentence.textContent).toMatch(/100 participants \(sample\)\.$/);
   });
 
+  it('uses the singular for one participant', () => {
+    renderPreview({ participants: 1 });
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /Values are placeholders\. 1 participant \(full dataset\)\.$/,
+    );
+  });
+
+  it('leaves out the count when it is unknown', () => {
+    renderPreview({ participants: undefined });
+    const sentence = screen.getByTestId('format-preview-sentence').textContent;
+    expect(sentence).toMatch(/Values are placeholders\.$/);
+    expect(sentence).not.toMatch(/dataset\)/);
+  });
+
   it('wraps every table in a horizontal scroller so long names cannot widen the page', () => {
     const longName = 'A'.repeat(300);
     renderPreview({ resultType: 'DATAFRAME_PFB', variables: [longName] });

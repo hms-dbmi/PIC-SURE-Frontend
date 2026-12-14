@@ -39,9 +39,21 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   },
 }));
 
+import { config } from '#lib/config/config.svelte.ts';
 import DataFormatStep from '#lib/explorer/export/DataFormatStep.svelte';
-import { exportState } from '#lib/explorer/export/export.svelte.ts';
-import { createQuery } from '#lib/query/query.ts';
+import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
+import { buildRequest, filterConcepts } from '#lib/query/build.ts';
+import {
+  createAnyRecordOfFilter,
+  createGenomicFilter,
+  createRequiredFilter,
+} from '#lib/query/filter.svelte.ts';
+import {
+  phenotypicFilter,
+  phenotypicGroup,
+  searchResult,
+} from '../../../../tests/support/fixtures/cohort.ts';
+import { makeSavedExport } from '../../../../tests/support/fixtures/datasets.ts';
 
 const smallCohort =
   /^Your cohort has 64 participants, so a sample would be your whole cohort\. You will receive the same data either way\.$/;
@@ -52,6 +64,7 @@ afterEach(() => {
   mocks.total = 1861;
   mocks.explorer.enablePfbExport = true;
   mocks.explorer.enableExportTimeseries = false;
+  config.settings.exportSystemFields = [];
   exportState.resetStepper();
   vi.clearAllMocks();
 });
@@ -175,12 +188,9 @@ describe('DataFormatStep', () => {
   });
 
   it('locks the name of a saved dataset and says the export joins it', () => {
-    exportState.openSavedDataset({
-      uuid: 'dataset-uuid',
-      name: 'Obese adults, diabetic markers',
-      query: createQuery({ select: ['\\phs1\\age\\'] }),
-      participants: 64,
-    });
+    exportState.openSavedDataset(
+      makeSavedExport({ name: 'Obese adults, diabetic markers', participants: 64 }),
+    );
     render(DataFormatStep);
 
     const name = screen.getByLabelText('Name your dataset');
@@ -193,12 +203,7 @@ describe('DataFormatStep', () => {
   });
 
   it('warns when a saved dataset could not be counted', () => {
-    exportState.openSavedDataset({
-      uuid: 'dataset-uuid',
-      name: 'Adults',
-      query: createQuery({ select: ['\\phs1\\age\\'] }),
-      participants: undefined,
-    });
+    exportState.openSavedDataset(makeSavedExport({ name: 'Adults', participants: undefined }));
     render(DataFormatStep);
 
     expect(screen.getByTestId('export-format-error')).toHaveTextContent(
@@ -207,12 +212,7 @@ describe('DataFormatStep', () => {
   });
 
   it("doesn't call a cohort it couldn't count small when sampling it", async () => {
-    exportState.openSavedDataset({
-      uuid: 'dataset-uuid',
-      name: 'Adults',
-      query: createQuery({ select: ['\\phs1\\age\\'] }),
-      participants: undefined,
-    });
+    exportState.openSavedDataset(makeSavedExport({ name: 'Adults', participants: undefined }));
     render(DataFormatStep);
 
     await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
@@ -222,18 +222,89 @@ describe('DataFormatStep', () => {
   });
 
   it('says a sample of a small saved dataset is the whole dataset', async () => {
-    exportState.openSavedDataset({
-      uuid: 'dataset-uuid',
-      name: 'Adults',
-      query: createQuery({ select: ['\\phs1\\age\\'] }),
-      participants: 64,
-    });
+    exportState.openSavedDataset(makeSavedExport({ name: 'Adults', participants: 64 }));
     render(DataFormatStep);
 
     await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
 
     expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toMatch(
       smallCohort,
+    );
+  });
+
+  it('previews the columns the export selects, each once, named as the review step names them', () => {
+    config.settings.exportSystemFields = ['\\_consents\\'];
+    const age = { ...searchResult('\\phs1\\age\\'), display: 'Age at screening' };
+    const visit = searchResult('\\phs1\\visit\\');
+    const filters = [
+      createRequiredFilter(age),
+      createAnyRecordOfFilter(visit, {
+        ...visit,
+        children: [searchResult('\\phs1\\visit\\height\\')],
+      }),
+      createGenomicFilter({ Gene_with_variant: ['BRCA1'] }),
+    ];
+    exportState.setRequest(
+      buildRequest(null, 'COUNT', (query) => {
+        query.phenotypicClause = phenotypicGroup(
+          'AND',
+          phenotypicFilter(age.conceptPath, { phenotypicFilterType: 'REQUIRED' }),
+          phenotypicFilter(visit.conceptPath, { phenotypicFilterType: 'ANY_RECORD_OF' }),
+        );
+        return { ...query, select: filterConcepts(query, filters) };
+      }),
+    );
+    const variable = mapSearchResultAsExport(age);
+    exportState.add(variable);
+    render(DataFormatStep, {
+      rows: [
+        { variableId: '\\_Patient ID\\', name: 'Patient ID' },
+        { variableId: '\\_consents\\', name: '_consents' },
+        ...filters.map((filter) => ({
+          ref: filter,
+          variableId: filter.id,
+          name: filter.searchResult?.display || filter.variableName,
+        })),
+        { ref: variable, variableId: variable.conceptPath, name: variable.display },
+      ],
+    });
+
+    const columns = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
+    expect(columns).toEqual(['Patient ID', 'Age at screening', 'height', '…']);
+  });
+
+  it("leaves the count out of the preview when the saved dataset couldn't be counted", () => {
+    exportState.openSavedDataset(makeSavedExport({ name: 'Adults', participants: undefined }));
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /Values are placeholders\.$/,
+    );
+  });
+
+  it('says a saved dataset that now counts nobody has no participants, not a small cohort', async () => {
+    exportState.openSavedDataset(makeSavedExport({ name: 'Adults', participants: 0 }));
+    render(DataFormatStep);
+
+    expect(screen.getByTestId('export-no-participants')).toHaveTextContent(
+      'No participants matched. You no longer have access to the studies this cohort was built from.',
+    );
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+    await waitFor(() => expect(exportState.sample).toBe(true));
+    expect(screen.queryByText(/so a sample would be your whole cohort/)).toBeNull();
+  });
+
+  it('formats the counts it states the same way, in the singular for one', async () => {
+    mocks.total = 1;
+    render(DataFormatStep);
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Sample Dataset' }));
+
+    expect((await screen.findByRole('status')).textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Your cohort has 1 participant, so a sample would be your whole cohort. You will receive the same data either way.',
+    );
+    expect(screen.getByTestId('format-preview-sentence').textContent).toMatch(
+      /1 participant \(sample\)\.$/,
     );
   });
 });

@@ -24,6 +24,7 @@
   import Summary from './Summary.svelte';
   import DatasetIdSummary from './DatasetIdSummary.svelte';
   import { dataFrameSteps, followStepsText, pfbSteps } from './analysisSteps.ts';
+  import { dataPoints } from './dataPoints.ts';
   import { log, createLog } from '#lib/telemetry/logger.ts';
   import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
@@ -33,6 +34,7 @@
   const savedDataset = untrack(() => saved);
 
   let statusPromise: Promise<unknown> = $state(Promise.resolve());
+  let loadingSampleIds = $state(false);
 
   const resultType = $derived(exportState.request.query.expectedResultType);
   const isDataFrame = $derived(resultType === 'DATAFRAME' || resultType === 'DATAFRAME_TIMESERIES');
@@ -103,9 +105,13 @@
   onback={onBackHandler}
   buttonCompleteLabel="Done"
 >
-  <Step name="review" label="Cohort Details" locked={exportState.sizeCheck !== 'ok'}>
+  <Step
+    name="review"
+    label="Cohort Details"
+    locked={exportState.sizeCheck !== 'ok' || loadingSampleIds}
+  >
     {#snippet header()}Review Cohort Details:{/snippet}
-    <ReviewStep query={exportState.request} {rows} />
+    <ReviewStep query={exportState.request} {rows} bind:loadingSampleIds />
   </Step>
   {#if config.features.explorer.showTreeStep && !savedDataset}
     <Step name="select-variables" label="Select Variables" locked={exportState.sizeCheck !== 'ok'}>
@@ -116,7 +122,7 @@
   <Step
     name="data-format"
     label="Data Format"
-    locked={!exportState.hasName || exportState.sizeCheck !== 'ok'}
+    locked={!exportState.hasName || exportState.sizeCheck !== 'ok' || exportState.noParticipants}
   >
     {#snippet header()}Choose a Data Format:{/snippet}
     <DataFormatStep {rows} />
@@ -127,7 +133,7 @@
       {#if exportState.sample}
         <Summary
           participants={exportState.participants}
-          dataPoints={exportState.participants * exportState.variableCount}
+          dataPoints={dataPoints(exportState.participants, exportState.variableCount)}
         />
       {:else}
         <Summary />

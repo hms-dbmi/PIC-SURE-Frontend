@@ -37,26 +37,9 @@ import Page from './+page.svelte';
 import { QueryVersion, type DataSet } from '#lib/api/picsure/datasets.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { config } from '#lib/config/config.svelte.ts';
-import { createQuery } from '#lib/query/query.ts';
+import { makeDataSet, makeSavedExport } from '../../../../../../tests/support/fixtures/datasets.ts';
 
 session.setToken('a-token');
-
-function dataset(fields: Partial<DataSet> = {}): DataSet {
-  return {
-    sourceVersion: QueryVersion.V3,
-    uuid: 'ds-uuid',
-    user: 'me',
-    name: 'saved cohort',
-    archived: false,
-    metadata: {},
-    query: createQuery(),
-    queryId: 'query-id',
-    rawStartTime: 0,
-    status: 'AVAILABLE',
-    variants: [],
-    ...fields,
-  };
-}
 
 afterEach(() => {
   cleanup();
@@ -67,10 +50,10 @@ afterEach(() => {
 
 it("loads the URL's dataset into the stepper, with a way back to it", async () => {
   mocks.url = new URL('http://localhost/explorer/export?dataset=a%2Fb');
-  const saved = dataset({ uuid: 'a/b' });
+  const saved = makeDataSet({ uuid: 'a/b' });
   mocks.getDataset.mockResolvedValue(saved);
   config.settings.exportSystemFields = ['\\_Topmed Study Accession with Subject ID\\'];
-  const savedExport = { uuid: 'a/b', name: 'saved cohort', query: saved.query, participants: 10 };
+  const savedExport = makeSavedExport({ uuid: 'a/b', participants: 10 });
   mocks.loadSavedExport.mockResolvedValue({
     saved: savedExport,
     rows: [{ selected: true, variableId: '\\height\\', name: 'height' }],
@@ -93,7 +76,7 @@ it("loads the URL's dataset into the stepper, with a way back to it", async () =
 it('loads the dataset once the session signs in, as after a sign-in in another tab', async () => {
   session.setToken('');
   try {
-    mocks.getDataset.mockResolvedValue(dataset());
+    mocks.getDataset.mockResolvedValue(makeDataSet());
     mocks.loadSavedExport.mockResolvedValue({ saved: {}, rows: [] });
     render(Page);
     expect(screen.getByText(/You are not logged in/)).toBeInTheDocument();
@@ -108,9 +91,24 @@ it('loads the dataset once the session signs in, as after a sign-in in another t
   }
 });
 
+it('sends Go to Login back to this export', async () => {
+  session.setToken('');
+  try {
+    render(Page);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Go to Login' }));
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      '/login?redirectTo=%2Fexplorer%2Fexport%3Fdataset%3Dds-uuid',
+    );
+  } finally {
+    session.setToken('a-token');
+  }
+});
+
 it('loads the dataset again for whoever signs in after a sign-out', async () => {
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'first user' }));
-  mocks.getDataset.mockResolvedValueOnce(dataset({ name: 'second user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'first user' }));
+  mocks.getDataset.mockResolvedValueOnce(makeDataSet({ name: 'second user' }));
   mocks.loadSavedExport.mockImplementation(async (ds: DataSet) => ({ saved: ds.name, rows: [] }));
   try {
     render(Page);
@@ -135,11 +133,19 @@ it('loads the dataset again for whoever signs in after a sign-out', async () => 
   }
 });
 
-it('shows an error, not the stepper, for a dataset that cannot be exported again', async () => {
-  mocks.getDataset.mockResolvedValue(dataset({ sourceVersion: QueryVersion.V2 }));
+it.each([
+  ['a V2 dataset', { sourceVersion: QueryVersion.V2 }, 'This dataset cannot be exported again.'],
+  [
+    'a deleted dataset',
+    { archived: true },
+    'This dataset is deleted. Restore it from Manage Datasets to export it again.',
+  ],
+])('says why %s cannot be exported again, instead of the stepper', async (_, fields, reason) => {
+  mocks.getDataset.mockResolvedValue(makeDataSet(fields));
   render(Page);
 
-  expect(await screen.findByText('API Error')).toBeInTheDocument();
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+  expect(screen.getByText('Export unavailable')).toBeInTheDocument();
   expect(mocks.loadSavedExport).not.toHaveBeenCalled();
   expect(mocks.stepper).not.toHaveBeenCalled();
 });

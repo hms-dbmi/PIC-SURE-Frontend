@@ -1,16 +1,13 @@
 <script lang="ts">
+  import { countOf } from '#lib/query/counts/format.ts';
   import { cardClass } from '#lib/ui/surface.ts';
-  import type { ExpectedResultType } from '#lib/query/query.ts';
-
-  type PreviewResultType = Extract<
-    ExpectedResultType,
-    'DATAFRAME' | 'DATAFRAME_TIMESERIES' | 'DATAFRAME_PFB'
-  >;
+  import type { ExportResultType } from '#lib/query/query.ts';
 
   interface Props {
-    resultType: PreviewResultType;
+    resultType: ExportResultType;
     variables: readonly string[];
-    participants: number;
+    /** Undefined when the count is unknown, which leaves it out. */
+    participants: number | undefined;
     sample: boolean;
   }
 
@@ -23,7 +20,9 @@
   let { resultType, variables, participants, sample }: Props = $props();
 
   const who = $derived(
-    `${participants.toLocaleString('en-US')} participants (${sample ? 'sample' : 'full dataset'})`,
+    participants === undefined
+      ? ''
+      : ` ${countOf(participants, 'participant')} (${sample ? 'sample' : 'full dataset'}).`,
   );
 
   const preview = $derived.by((): { sentence: string; tables: Table[] } => {
@@ -31,7 +30,7 @@
       const names = variables.length > 0 ? variables : ['Variable'];
       const pathOf = (i: number) => `\\…\\${names[i % names.length]}\\`;
       return {
-        sentence: `One row per recorded value, with its date. A participant measured three times has three rows for that variable. ${who}.`,
+        sentence: `One row per recorded value, with its date. A participant measured three times has three rows for that variable.${who}`,
         tables: [
           {
             head: ['PATIENT_NUM', 'CONCEPT_PATH', 'NVAL_NUM', 'TVAL_CHAR', 'TIMESTAMP'],
@@ -47,7 +46,7 @@
     if (resultType === 'DATAFRAME_PFB') {
       const cols = variables.slice(0, 2);
       return {
-        sentence: `One file with two tables. Terra and Seven Bridges import it directly. ${who}.`,
+        sentence: `One file with two tables. Terra and Seven Bridges import it directly.${who}`,
         tables: [
           {
             title: 'Patients',
@@ -64,7 +63,7 @@
     }
     const cols = variables.slice(0, 3);
     return {
-      sentence: `One row per participant, one column per variable you selected. Values are placeholders. ${who}.`,
+      sentence: `One row per participant, one column per variable you selected. Values are placeholders.${who}`,
       tables: [
         {
           head: ['Patient ID', ...cols, '…'],
