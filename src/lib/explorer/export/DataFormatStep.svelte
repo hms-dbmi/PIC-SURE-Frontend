@@ -127,7 +127,7 @@
         <FormatPreview
           resultType={exportState.resultType}
           {variables}
-          participants={exportState.sample ? Math.min(participants, sampleSize) : participants}
+          participants={exportState.participants}
           sample={exportState.sample}
         />
       </div>

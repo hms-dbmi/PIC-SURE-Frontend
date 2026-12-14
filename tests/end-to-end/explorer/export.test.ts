@@ -439,10 +439,31 @@ test.describe('Export Page', () => {
     await nextButton.click();
 
     // Start Analysis
-    await checkStepRenderedCorrectly(page, 4, 'Start Analysis:', false, 'Done', false);
-    const tabGroup = page.getByTestId('ui-tabs-list');
+    await checkStepRenderedCorrectly(
+      page,
+      4,
+      'Start Analysis: Follow these three steps to start your analysis.',
+      false,
+      'Done',
+      true,
+    );
+    await expect(page.getByTestId('export-dataset-name')).toHaveText('test-dataset');
+    await expect(page.getByTestId('export-dataset-id')).toContainText(
+      newDatasetResponse.picsureResultId,
+    );
+    await expect(page.getByTestId('export-dataset-data')).toContainText(
+      'Data Frame or CSV · Full Dataset',
+    );
+    const steps = page.getByTestId('analysis-step');
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).toContainText('STEP 1:');
+    await expect(steps.nth(1)).toContainText(
+      'STEP 2: Copy and paste either Python or R code in an analysis workspace.',
+    );
+    await expect(steps.nth(2)).toContainText('STEP 3: Copy your personal access token');
+    const tabGroup = steps.nth(1).getByTestId('ui-tabs-list');
+    await expect(tabGroup.getByTestId('ui-tabs-control')).toHaveText(['Python', 'R']);
     const codeBlock = page.getByTestId('ui-tabs-panel').locator('.code-block').first();
-    await expect(tabGroup).toBeVisible();
     await expect(codeBlock).toBeVisible();
     await expect(codeBlock).toContainText('python');
     await expect(codeBlock).toContainText('%pip install picsure');
@@ -452,7 +473,6 @@ test.describe('Export Page', () => {
     const origin = new URL(page.url()).origin;
     await expect(codeBlock).toContainText(`platform="${origin}"`);
     const rTab = tabGroup.getByTestId('ui-tabs-control').nth(1);
-    await expect(rTab).toHaveText('R');
     await rTab.click();
     const rCodeBlock = page
       .getByTestId('ui-tabs-panel')
@@ -465,16 +485,15 @@ test.describe('Export Page', () => {
       ),
     );
     await expect(rCodeBlock).toContainText(`platform="${origin}"`);
-    const tab = tabGroup.getByTestId('ui-tabs-control').nth(2);
-    await expect(tab).toBeVisible();
-    await expect(tab).toHaveText('Download');
-    await tab.click();
-    const downloadButton = page.getByRole('button', { name: 'Download as CSV' });
-    await expect(downloadButton).toBeVisible();
-    await expect(downloadButton).toBeEnabled();
-    const userToken = page.locator('div#user-token');
+    const userToken = steps.nth(2).locator('div#user-token');
     await expect(userToken).toBeVisible();
     await expect(userToken.locator('span#user-token-account')).toHaveText(picsureUser.email || '');
+    const downloadButton = page.getByRole('button', { name: 'Download as CSV' });
+    await expect(downloadButton).toHaveCount(1);
+    await expect(downloadButton).toBeEnabled();
+    await expect(
+      steps.last().locator('xpath=following::button[normalize-space()="Download as CSV"]'),
+    ).toHaveCount(1);
 
     const doneButton = page.getByTestId('ui-stepper-complete');
     await expect(doneButton).toBeVisible();
@@ -581,7 +600,9 @@ test.describe('Export Page', () => {
     await expect(page.getByLabel('Name your dataset')).toBeDisabled();
     await expect(nextButton).toBeDisabled();
     releaseQuery();
-    await expect(page.locator('header.step-header')).toHaveText('Start Analysis:');
+    await expect(page.locator('header.step-header')).toHaveText(
+      'Start Analysis: Follow these three steps to start your analysis.',
+    );
   });
 
   test('shows a retry message while a failed dataset ID request is retried', async ({ page }) => {
@@ -613,7 +634,9 @@ test.describe('Export Page', () => {
       }),
     ).toBeVisible();
     releaseRetry();
-    await expect(page.locator('header.step-header')).toHaveText('Start Analysis:');
+    await expect(page.locator('header.step-header')).toHaveText(
+      'Start Analysis: Follow these three steps to start your analysis.',
+    );
     expect(attempts).toBe(2);
   });
 
@@ -855,7 +878,7 @@ test.describe('Export Page', () => {
     expect(capturedQuery!.query.expectedResultType).toBe('DATAFRAME_PFB');
   });
 
-  async function navigateToDownloadTab(page: Page) {
+  async function navigateToStartAnalysis(page: Page) {
     await setupExportPageAndAddFilterAndExport(page);
     const nextButton = page.getByTestId('ui-stepper-next');
 
@@ -866,9 +889,6 @@ test.describe('Export Page', () => {
     await mockApiSuccess(page, queryPath, newDatasetResponse);
     await mockDatasetSave(page);
     await nextButton.click(); // -> Start Analysis
-
-    const tabGroup = page.getByTestId('ui-tabs-list');
-    await tabGroup.getByTestId('ui-tabs-control').nth(2).click(); // Download tab
   }
 
   test('CONFIRM_DOWNLOAD=true opens a confirmation modal before downloading', async ({ page }) => {
@@ -877,7 +897,7 @@ test.describe('Export Page', () => {
       features: [...baseExportFeatures, { name: 'CONFIRM_DOWNLOAD', value: 'true' }],
       settings: baseExportSettings,
     });
-    await navigateToDownloadTab(page);
+    await navigateToStartAnalysis(page);
     const downloadButton = page.getByRole('button', { name: 'Download as CSV' });
     await expect(downloadButton).toBeVisible();
     const downloadResult = page.waitForEvent('download', { timeout: 2000 }).catch(() => null);
@@ -900,7 +920,7 @@ test.describe('Export Page', () => {
       features: [...baseExportFeatures, { name: 'CONFIRM_DOWNLOAD', value: 'false' }],
       settings: baseExportSettings,
     });
-    await navigateToDownloadTab(page);
+    await navigateToStartAnalysis(page);
     await mockApiSuccessByMethod(
       page,
       `${queryPath}/${newDatasetResponse.picsureResultId}/result`,

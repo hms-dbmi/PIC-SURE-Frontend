@@ -83,7 +83,6 @@
     "totalPatientsText": "Filtered Participants",
     "queryErrorText": "There was an error with your query. If this persists, please contact your PIC-SURE admin.",
     "filterErrorText": "There was an error when adding the filter to the query. Please remove your most recent filter and try again. If this error persists, please contact us. We will respond to your request as soon as we can.",
-    "analysisExportText": "To export data and start your analysis, use the following code to connect to PIC-SURE and save the dataframe or download the file. Note that you will need your personal access token to complete the connection to PIC-SURE with code.",
     "confirmDownloadTitle": "Are you sure you want to download data?",
     "confirmDownloadMessage": "This action will download the data to your local machine. Are you sure you want to proceed?",
     "codeBlocks": {
@@ -95,8 +94,10 @@
       "RAPIOpen": "# Requires R 4.1 or later\ninstall.packages(\"devtools\")\nlibrary(devtools)\ndevtools::install_github(\"hms-dbmi/pic-sure-r-adapter-hpds\", force=T, quiet=FALSE)\nlibrary(picsure)\ntoken_file <- \"token.txt\"\nmy_token <- readLines(token_file, warn = FALSE)[1]\nsession <- picsure::connect(platform=\"{{PICSURE_ORIGIN}}\",\n                            include_consents={{INCLUDE_CONSENTS}},\n                            requires_auth={{REQUIRES_AUTH}},\n                            supports_genomic={{SUPPORTS_GENOMIC}},\n                            token=my_token)",
       "CurlAPI": "# Save your personal access token as token.txt in your working directory\nTOKEN=$(cat token.txt)\n\n# Search the data dictionary for concepts matching \"age\"\ncurl -X POST \"{{PICSURE_NETWORK_URL}}/dictionary/concepts?page_number=0&page_size=10\" \\\n  -H \"Authorization: Bearer $TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"facets\": [], \"search\": \"age\"}'"
     },
+    "analysisSteps": {
+      "workspace": "Open the analysis environment where you will run your code, such as a Jupyter notebook or an RStudio session."
+    },
     "goTo": {
-      "instructions": "Copy your personal access token and save as a text file called \"token.txt\" in the same working directory to execute the code above.",
       "links": []
     },
     "pfbExportUrls": []

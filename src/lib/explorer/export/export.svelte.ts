@@ -131,6 +131,12 @@ class ExportState {
     return dataPoints(resultCountsState.total, this.variableCount);
   }
 
+  /** The participants the export holds: the cohort, or at most the sample size for a sample. */
+  get participants(): number {
+    const total = typeof resultCountsState.total === 'number' ? resultCountsState.total : 0;
+    return this.sample ? Math.min(total, config.settings.sampleSize) : total;
+  }
+
   get maxDataPoints(): number {
     return config.settings.maxDataPointsForExport || DEFAULT_MAX_DATA_POINTS;
   }
