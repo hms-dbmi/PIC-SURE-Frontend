@@ -31,7 +31,6 @@ function dataset(fields: Partial<DataSet>): DataSet {
     metadata: {},
     query: createQuery(),
     queryId: 'query-id',
-    startTime: '',
     rawStartTime: 0,
     status: 'AVAILABLE',
     variants: [],

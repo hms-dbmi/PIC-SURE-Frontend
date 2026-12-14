@@ -29,19 +29,10 @@ export interface DataSet {
   sourceVersion: QueryVersion;
   queryId: string;
   federated?: { commonId: string };
-  startTime: string;
   rawStartTime: number;
   status: string;
   /** The caller's variants of the query, from the API's `queries`; empty from older backends. */
   variants: QueryVariant[];
-}
-
-function secondsToDate(seconds: number) {
-  const dt = new Date(seconds);
-  const year = dt.toLocaleString('default', { year: 'numeric' });
-  const month = dt.toLocaleString('default', { month: '2-digit' });
-  const day = dt.toLocaleString('default', { day: '2-digit' });
-  return year + '-' + month + '-' + day;
 }
 
 function isSavedQuery(value: unknown): value is SavedQuery {
@@ -120,7 +111,6 @@ export function mapDataset(data: unknown): DataSet {
     query,
     federated,
     queryId: text(data.query.uuid),
-    startTime: secondsToDate(startTime),
     rawStartTime: startTime,
     status: text(data.query.status) || 'UNDEFINED',
     variants: mapVariants(data.queries),

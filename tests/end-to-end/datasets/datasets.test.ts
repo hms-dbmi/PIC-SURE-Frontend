@@ -174,7 +174,7 @@ test.describe('dataset', () => {
     await expect(firstRow).toBeVisible();
 
     // When
-    await table.getByRole('button', { name: 'Created' }).focus();
+    await table.getByRole('button', { name: 'Dataset', exact: true }).focus();
     await page.keyboard.press('ArrowDown');
 
     // Then
@@ -200,6 +200,92 @@ test.describe('dataset', () => {
 
     // Then
     await expect(page.getByTestId(`dataset-action-restore-${mockData[0].uuid}`)).toBeVisible();
+  });
+  test('Rows show the exported formats', async ({ page }) => {
+    // Given
+    const exported = {
+      ...mockData[0],
+      queries: [
+        { queryId: 'q-full', sample: false, resultType: 'DATAFRAME' },
+        { queryId: 'q-sample', sample: true, resultType: 'DATAFRAME_PFB' },
+      ],
+    };
+    await mockApiSuccess(page, datasetPath, [exported, mockData[1]]);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    const formats = page.getByTestId('dataset-active-table').getByRole('list', { name: 'Formats' });
+    await expect(formats.getByRole('listitem')).toHaveText(['Data frame (CSV)', 'Sample · PFB']);
+  });
+  test('Rows without exports say so', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, mockData);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.getByTestId('dataset-active-table')).toContainText('Not exported yet');
+  });
+  test('Open button navigates to dataset detail page', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, mockData);
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+
+    // When
+    await expect(async () => {
+      await page.getByTestId(`dataset-action-open-${mockData[0].uuid}`).click();
+      await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`), { timeout: 1000 });
+    }).toPass();
+
+    // Then: the app routed in place rather than reloading the page
+    await expect(page.getByTestId('dataset-summary-container')).toBeVisible();
+    expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
+  });
+  test('Rows fit a 400px window: the table scrolls in its wrapper, the page does not', async ({
+    page,
+  }) => {
+    // Given
+    await page.setViewportSize({ width: 400, height: 800 });
+    await mockApiSuccess(page, datasetPath, mockData);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+    const table = page.getByTestId('dataset-active-table');
+    await expect(table).toBeVisible();
+
+    // Then
+    const wrapper = table.locator('xpath=..');
+    const box = await wrapper.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(400);
+    const appPage = page.locator('#app-page');
+    expect(await appPage.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    // When
+    const open = page.getByTestId(`dataset-action-open-${mockData[0].uuid}`);
+    await open.scrollIntoViewIfNeeded();
+
+    // Then
+    await expect(open).toBeInViewport();
+  });
+  test('Points a first-time user to Explore', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, datasetPath, []);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.getByText('You have not saved a dataset yet.')).toBeVisible();
+    await expect(page.getByTestId('dataset-active-table')).not.toBeVisible();
+
+    // When
+    await page.getByRole('link', { name: 'Go to Explore' }).click();
+
+    // Then
+    await expect(page).toHaveURL(/\/explorer/);
   });
   test('Error message on api error', async ({ page }) => {
     // Given
@@ -265,6 +351,51 @@ test.describe('dataset', () => {
 
     // Then
     await expect(page).toHaveURL(new RegExp(`/dataset/${mockData[0].uuid}`));
+  });
+});
+test.describe('Manage Datasets search and sort', () => {
+  /** Active datasets saved on different days, which the page lists newest first. */
+  const saved = (uuid: string, name: string, queryId: string, day: number) => ({
+    ...mockData[0],
+    uuid,
+    name,
+    query: { ...mockData[0].query, uuid: queryId, startTime: Date.UTC(2026, 0, day, 12) },
+  });
+  const listed = [
+    saved('aaaaaaaa-0000-0000-0000-000000000001', 'Obese adults', 'qid-obese-0001', 20),
+    saved('aaaaaaaa-0000-0000-0000-000000000002', 'Diabetic markers', 'qid-diabetic-0002', 5),
+    saved('aaaaaaaa-0000-0000-0000-000000000003', 'Smokers over 40', 'qid-smokers-0003', 12),
+  ];
+  const names = (page: Page) =>
+    page.getByTestId('dataset-active-table').locator('a[data-testid^="dataset-name-"]');
+
+  test.beforeEach(async ({ page }) => {
+    await mockApiSuccess(page, datasetPath, listed);
+    await page.goto('/dataset');
+    await userIsLoggedIn(page);
+    await expect(names(page)).toHaveText(['Obese adults', 'Smokers over 40', 'Diabetic markers']);
+  });
+
+  test('Search finds a dataset by name and by Dataset ID', async ({ page }) => {
+    const search = page.getByLabel('Search table');
+
+    await search.fill('diabetic markers');
+    await expect(names(page)).toHaveText(['Diabetic markers']);
+
+    await search.fill('qid-smokers-0003');
+    await expect(names(page)).toHaveText(['Smokers over 40']);
+  });
+
+  test('The Dataset column sorts by name', async ({ page }) => {
+    const sort = page
+      .getByTestId('dataset-active-table')
+      .getByRole('button', { name: 'Dataset', exact: true });
+
+    await sort.click();
+    await expect(names(page)).toHaveText(['Diabetic markers', 'Obese adults', 'Smokers over 40']);
+
+    await sort.click();
+    await expect(names(page)).toHaveText(['Smokers over 40', 'Obese adults', 'Diabetic markers']);
   });
 });
 test.describe('dataset in a fresh tab', () => {
