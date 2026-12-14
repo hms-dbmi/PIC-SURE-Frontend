@@ -48,7 +48,7 @@
           <AngleButton
             data-testid="ui-stepper-back"
             onclick={stepper.back}
-            disabled={stepperState.current === 0}>Back</AngleButton
+            disabled={stepperState.current === 0 || stepperState.pending}>Back</AngleButton
           >
         {:else}
           <div></div>
@@ -58,7 +58,7 @@
             data-testid="ui-stepper-next"
             angle="right"
             variant="filled"
-            disabled={locked}
+            disabled={locked || stepperState.pending}
             onclick={() => stepper.next(locked)}>Next</AngleButton
           >
         {:else}

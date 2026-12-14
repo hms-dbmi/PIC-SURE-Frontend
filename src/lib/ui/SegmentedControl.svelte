@@ -15,6 +15,8 @@
     onchange: (value: string) => void;
     /** Colour of the indicator behind the selected option. */
     tone?: keyof typeof tones;
+    /** Id of the element that names the group. */
+    labelledby?: string;
   }
 
   const tones = {
@@ -22,7 +24,7 @@
     secondary: 'bg-secondary-500',
   };
 
-  let { name, value, options, onchange, tone = 'primary' }: Props = $props();
+  let { name, value, options, onchange, tone = 'primary', labelledby }: Props = $props();
 
   // Radios that share a name are one group to the browser: arrow keys would walk from one control
   // into the next, and only one of them would be reachable by Tab.
@@ -48,6 +50,7 @@
     <Segment
       name={groupName}
       {value}
+      {labelledby}
       onValueChange={(e) => {
         if (e.value != null) pick(e.value);
       }}

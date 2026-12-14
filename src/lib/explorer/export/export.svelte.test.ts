@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getQueryStatus: vi.fn(),
+  submitQuery: vi.fn(),
   createDatasetName: vi.fn(),
+  canSample: false,
+  log: vi.fn(),
   total: 100 as unknown,
   countStatus: 'loaded',
   filters: [] as unknown[],
-  settings: { maxDataPointsForExport: 0 },
+  settings: { maxDataPointsForExport: 0, exportSystemFields: ['\\_consents\\'] },
   discardListeners: [] as Array<() => (() => void) | void>,
 }));
 
@@ -19,8 +22,19 @@ vi.mock('#lib/auth/session.svelte.ts', () => ({
     },
   },
 }));
-vi.mock('#lib/api/picsure/query.ts', () => ({ getQueryStatus: mocks.getQueryStatus }));
-vi.mock('#lib/api/picsure/datasets.ts', () => ({ createDatasetName: mocks.createDatasetName }));
+vi.mock('#lib/api/picsure/query.ts', () => ({
+  getQueryStatus: mocks.getQueryStatus,
+  submitQuery: mocks.submitQuery,
+}));
+vi.mock('#lib/explorer/mode.ts', () => ({ canSample: () => mocks.canSample }));
+vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
+  log: mocks.log,
+}));
+vi.mock('#lib/api/picsure/datasets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/datasets.ts')>()),
+  createDatasetName: mocks.createDatasetName,
+}));
 // No waiting between attempts; the attempt count and the retry rule are the real ones.
 vi.mock('#lib/utils/backoff.ts', () => ({
   async withBackoff<T>(
@@ -81,6 +95,7 @@ import {
   mapSearchResultAsExport,
 } from '#lib/explorer/export/export.svelte.ts';
 import { explorerPanel } from '#lib/explorer/panel.svelte.ts';
+import { buildRequest } from '#lib/query/build.ts';
 
 const variable = (conceptPath: string, studyId?: string) => ({
   ...mapSearchResultAsExport({ conceptPath, name: conceptPath } as SearchResult),
@@ -92,6 +107,7 @@ beforeEach(() => {
   mocks.countStatus = 'loaded';
   mocks.filters = [];
   mocks.settings.maxDataPointsForExport = 0;
+  mocks.canSample = false;
 });
 
 afterEach(() => {
@@ -191,28 +207,146 @@ describe('the data limit', () => {
   });
 });
 
-describe('the dataset', () => {
-  it('can be saved with an id and a name longer than two characters', () => {
-    exportState.setDatasetId('id');
-    exportState.setDatasetName('ab');
-    expect(exportState.canSave).toBe(false);
-
-    exportState.setDatasetName('abc');
-    expect(exportState.canSave).toBe(true);
-  });
-
-  it('is saved under the name entered', async () => {
-    exportState.setDatasetId('id');
+describe('saving the dataset', () => {
+  beforeEach(() => {
+    mocks.submitQuery.mockResolvedValue({ picsureResultId: 'id' });
+    exportState.setRequest(buildRequest(null, 'COUNT', (q) => ({ ...q, select: ['\\filter\\'] })));
+    exportState.add(variable('\\age\\'));
     exportState.setDatasetName('my set');
-
-    await exportState.saveDataset();
-
-    expect(mocks.createDatasetName).toHaveBeenCalledWith('id', 'my set');
   });
 
-  it('is not saved without an id', async () => {
-    await expect(exportState.saveDataset()).rejects.toThrow('No dataset ID provided');
+  function submittedBody() {
+    return JSON.stringify(mocks.submitQuery.mock.calls[0][0]);
+  }
+
+  // The exact bodies the old Save Dataset step sent; a full export must keep sending them.
+  it.each([
+    [
+      'DATAFRAME',
+      '{"query":{"select":["\\\\_consents\\\\","\\\\filter\\\\","\\\\age\\\\"],"authorizationFilters":[],"phenotypicClause":null,"genomicFilters":[],"expectedResultType":"DATAFRAME","picsureId":null,"id":null}}',
+    ],
+    [
+      'DATAFRAME_PFB',
+      '{"query":{"select":["\\\\_consents\\\\","\\\\filter\\\\","\\\\age\\\\"],"authorizationFilters":[],"phenotypicClause":null,"genomicFilters":[],"expectedResultType":"DATAFRAME_PFB","picsureId":null,"id":null}}',
+    ],
+  ] as const)('sends a full %s export with the same body as before', async (type, body) => {
+    mocks.canSample = true;
+    exportState.setResultType(type);
+
+    expect(await exportState.saveDataset()).toBe(true);
+
+    expect(submittedBody()).toBe(body);
+    expect(mocks.createDatasetName).toHaveBeenCalledWith('id', 'my set');
+    expect(exportState.datasetId).toBe('id');
+    expect(exportState.request.query.expectedResultType).toBe(type);
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'dataset.create',
+        metadata: { name: 'my set', datasetId: 'id' },
+      }),
+    );
+  });
+
+  it('asks for a sample only when one is chosen and allowed', async () => {
+    exportState.setSample(true);
+    expect(exportState.sample).toBe(false);
+    await exportState.saveDataset();
+    expect(mocks.submitQuery.mock.calls[0][0].query).not.toHaveProperty('sample');
+
+    mocks.canSample = true;
+    await exportState.saveDataset();
+    expect(mocks.submitQuery.mock.calls[1][0].query.sample).toBe(true);
+    expect(exportState.request.query).not.toHaveProperty('sample');
+  });
+
+  it.each([
+    ['missing', () => mocks.submitQuery.mockResolvedValue({})],
+    ['failed', () => mocks.submitQuery.mockRejectedValue(new Error('unavailable'))],
+  ])('gives up on a %s id after one retry, without saving a name', async (_kind, fail) => {
+    fail();
+
+    expect(await exportState.saveDataset()).toBe(false);
+
+    expect(mocks.submitQuery).toHaveBeenCalledTimes(2);
+    expect(exportState.saveFailure?.stage).toBe('submit');
+    expect(exportState.datasetId).toBeUndefined();
+    expect(exportState.saving).toBeUndefined();
     expect(mocks.createDatasetName).not.toHaveBeenCalled();
+  });
+
+  it('shows the retry once the first submit fails', async () => {
+    let finish: (value: { picsureResultId: string }) => void = () => {};
+    mocks.submitQuery.mockRejectedValueOnce(new Error('unavailable'));
+    mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+
+    const saved = exportState.saveDataset();
+    expect(exportState.saving).toBe('creating');
+    await vi.waitFor(() => expect(exportState.saving).toBe('retrying'));
+    finish({ picsureResultId: 'id' });
+
+    expect(await saved).toBe(true);
+    expect(exportState.saving).toBeUndefined();
+  });
+
+  it('refuses an invalid name without submitting the export', async () => {
+    exportState.setDatasetName('Obese adults, diabetic markers');
+
+    expect(await exportState.saveDataset()).toBe(false);
+
+    expect(exportState.saveFailure).toEqual({
+      stage: 'name',
+      error: expect.stringMatching(/^Name can only contain letters/),
+    });
+    expect(mocks.submitQuery).not.toHaveBeenCalled();
+    expect(exportState.saving).toBeUndefined();
+  });
+
+  it('reports a name the backend refused', async () => {
+    mocks.createDatasetName.mockRejectedValueOnce('Name can only contain letters');
+
+    expect(await exportState.saveDataset()).toBe(false);
+
+    expect(exportState.saveFailure).toEqual({
+      stage: 'name',
+      error: 'Name can only contain letters',
+    });
+  });
+
+  it('ignores a save from a visit that was left', async () => {
+    let finish: (value: { picsureResultId: string }) => void = () => {};
+    mocks.submitQuery.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const oldSave = exportState.saveDataset();
+
+    exportState.resetStepper();
+    finish({ picsureResultId: 'old' });
+
+    expect(await oldSave).toBe(false);
+    expect(exportState.datasetId).toBeUndefined();
+    expect(exportState.saving).toBeUndefined();
+    expect(mocks.createDatasetName).not.toHaveBeenCalled();
+  });
+});
+
+describe('the stepper progress', () => {
+  it('needs a name that is not blank', () => {
+    exportState.setDatasetName('   ');
+    expect(exportState.hasName).toBe(false);
+
+    exportState.setDatasetName('a');
+    expect(exportState.hasName).toBe(true);
+  });
+
+  it('resets to a full data frame export', () => {
+    mocks.canSample = true;
+    exportState.setResultType('DATAFRAME_PFB');
+    exportState.setSample(true);
+    exportState.setDatasetName('name');
+
+    exportState.resetStepper();
+
+    expect(exportState.resultType).toBe('DATAFRAME');
+    expect(exportState.sample).toBe(false);
+    expect(exportState.datasetName).toBeUndefined();
   });
 });
 
@@ -255,17 +389,6 @@ describe('waiting for the export', () => {
     await exportState.waitForExport();
 
     expect(exportState.downloadLocked).toBe(false);
-  });
-});
-
-describe('the result type', () => {
-  it('defaults to a data frame on the request', () => {
-    exportState.useChosenResultType();
-    expect(exportState.request.query.expectedResultType).toBe('DATAFRAME');
-
-    exportState.setResultType('DATAFRAME_PFB');
-    exportState.useChosenResultType();
-    expect(exportState.request.query.expectedResultType).toBe('DATAFRAME_PFB');
   });
 });
 

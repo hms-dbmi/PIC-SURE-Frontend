@@ -2,6 +2,7 @@ import { createContext } from 'svelte';
 
 export class StepperState {
   current = $state(0);
+  pending = $state(false);
   stepMap: string[] = $state([]);
 
   labels: Record<string, string | undefined> = $state({});

@@ -156,14 +156,17 @@ export async function updateDataset(uuid: string, update: DatasetUpdate): Promis
   );
 }
 
+/** Why a dataset name would be refused, as a message to show the user, or undefined when it is valid. */
+export function datasetNameError(name: string): string | undefined {
+  if (name.trim() === '') return 'Please input a Dataset ID name';
+  if (!/^[\w \-\\/?+=[\].():"']+$/.test(name)) {
+    return 'Name can only contain letters, numbers, and these special symbols - ? + = [ ] . ( ) : \' "';
+  }
+}
+
 export async function createDatasetName(queryId: string, name: string): Promise<void> {
-  if (name.trim() === '') {
-    throw 'Please input a Dataset ID name';
-  }
-  const validName = /^[\w \-\\/?+=[\].():"']+$/g;
-  if (!name.match(validName)) {
-    throw 'Name can only contain letters, numbers, and these special symbols - ? + = [ ] . ( ) : \' "';
-  }
+  const error = datasetNameError(name);
+  if (error) throw error;
 
   const body: DatasetRequest = {
     queryId,
