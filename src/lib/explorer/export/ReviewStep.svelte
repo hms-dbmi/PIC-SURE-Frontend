@@ -122,45 +122,49 @@
   }
 </script>
 
-<div id="export-review-step" class="flex flex-col w-full h-full items-center">
+<div id="export-review-step" class="flex flex-col w-full h-full">
+  <p id="export-review-intro" class="mb-3">
+    If you would like to add additional variables, click the Back to Explore button.
+    {#if config.features.explorer.enableSampleIdCheckbox}
+      If you would like to include the sample identifiers of your cohort, click the checkbox below.
+    {/if}
+  </p>
+  {#if config.features.explorer.enableSampleIdCheckbox}
+    <div class="flex items-center gap-2 mb-5">
+      <label
+        for="export-sample-ids"
+        class="flex items-center gap-2"
+        data-testid="export-sample-ids-label"
+      >
+        {#if checkingSampleIds}
+          <Loading size="micro" ring />
+        {:else}
+          <input
+            type="checkbox"
+            data-testid="export-sample-ids-checkbox"
+            id="export-sample-ids"
+            bind:checked={sampleIds}
+            disabled={loadingSampleIds}
+            onchange={toggleSampleIds}
+          />
+        {/if}
+        <span>Include sample identifiers</span>
+      </label>
+      {#if loadingSampleIds}
+        <Loading ring size="micro" label="Loading sample IDs" />
+      {/if}
+    </div>
+  {/if}
   <Summary />
   <section class="w-full">
-    <!-- The table and the sample-ID box stay, so ticking the box can be undone. -->
     <DataLimitWarning data-testid="export-review-error" />
-    {#if !loadingSampleIds}
-      <ClientTable
-        tableName="ExportSummary"
-        data-testid="export-summary-table"
-        id="export-summary-table"
-        ariaLabel="Export summary"
-        {rows}
-        {columns}
-      />
-      {#if config.features.explorer.enableSampleIdCheckbox}
-        <div>
-          <label
-            for="export-sample-ids"
-            class="flex items-center"
-            data-testid="export-sample-ids-label"
-          >
-            {#if checkingSampleIds}
-              <Loading size="micro" ring />
-            {:else}
-              <input
-                type="checkbox"
-                class="mr-1"
-                data-testid="export-sample-ids-checkbox"
-                id="export-sample-ids"
-                bind:checked={sampleIds}
-                onchange={toggleSampleIds}
-              />
-            {/if}
-            <span>Include sample identifiers</span>
-          </label>
-        </div>
-      {/if}
-    {:else}
-      <Loading ring size="micro" label="Loading sample IDs" />
-    {/if}
+    <ClientTable
+      tableName="ExportSummary"
+      data-testid="export-summary-table"
+      id="export-summary-table"
+      ariaLabel="Export summary"
+      {rows}
+      {columns}
+    />
   </section>
 </div>
