@@ -4,17 +4,21 @@ export class StepperState {
   current = $state(0);
   stepMap: string[] = $state([]);
 
+  labels: Record<string, string | undefined> = $state({});
+
   get total() {
     return this.stepMap.length;
   }
 
   /** Adds a step in mount order and returns its index. */
-  register(name: string) {
+  register(name: string, label?: string) {
     this.stepMap.push(name);
+    this.labels[name] = label;
     return this.stepMap.length - 1;
   }
 
   unregister(name: string) {
+    delete this.labels[name];
     this.stepMap = this.stepMap.filter((item) => item !== name);
   }
 }

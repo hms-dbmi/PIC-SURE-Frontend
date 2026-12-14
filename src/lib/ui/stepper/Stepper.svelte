@@ -70,25 +70,29 @@
 
 <div class="stepper space-y-4 {className}" data-testid="ui-stepper">
   {#if stepperState.total}
-    <header
-      class="stepper-header flex items-center border-t mt-[15px] mb-7 border-surface-500 gap-4"
+    <ol
+      aria-label="Steps"
+      class="stepper-header flex flex-wrap items-center border-t mt-[15px] mb-7 border-surface-500 gap-4"
       in:fade={{ duration: 100 }}
       out:fade={{ duration: 100 }}
     >
       {#each Array.from(Array(stepperState.total).keys()) as step (step)}
-        <div
+        <li
+          aria-current={isActive(step) ? 'step' : undefined}
           class="stepper-header-step -mt-[15px] transition-all duration-300"
           class:flex-1={isActive(step)}
         >
           <span
             data-testid="ui-stepper-step-{stepperState.stepMap[step]}"
-            class="badge rounded-2xl text-sm {isActive(step)
+            class="badge max-w-full whitespace-normal rounded-2xl text-sm {isActive(step)
               ? tones['filled-primary']
-              : tones['filled-surface']}">{isActive(step) ? `Step ${step + 1}` : step + 1}</span
+              : tones['filled-surface']}"
+            >{stepperState.labels[stepperState.stepMap[step]] ??
+              (isActive(step) ? `Step ${step + 1}` : step + 1)}</span
           >
-        </div>
+        </li>
       {/each}
-    </header>
+    </ol>
   {/if}
   <div class="stepper-content">
     {@render children?.()}

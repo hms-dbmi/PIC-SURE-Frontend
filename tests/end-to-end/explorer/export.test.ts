@@ -22,7 +22,12 @@ import {
   picsureUser,
   mockDataWithChildren,
 } from '../../support/mock-data';
-import { getOption, userIsLoggedIn, chooseGenomicFilterType } from '../utils';
+import {
+  getOption,
+  userIsLoggedIn,
+  chooseGenomicFilterType,
+  expectAnimationsFinished,
+} from '../utils';
 import { tones } from '#lib/ui/surface.ts';
 import { buttonVariants } from '#lib/ui/button.ts';
 import configJson from '../../../src/lib/assets/configuration.json' with { type: 'json' };
@@ -114,8 +119,7 @@ async function checkStepRenderedCorrectly(
   nextStepButtonText: string = 'Next',
   showSummary: boolean = true,
 ) {
-  // Check that the step header is rendered with correct text and number
-  const stepHeader = page.locator('div.stepper-header-step').nth(stepNumber - 1);
+  const stepHeader = page.locator('li.stepper-header-step').nth(stepNumber - 1);
   const step = stepHeader.locator('span');
   await expect(step).toContainClass(tones['filled-primary']);
   await expect(page.locator('header.step-header')).toHaveText(headerText);
@@ -159,6 +163,39 @@ test.describe('Export Page', () => {
       features: baseExportFeatures,
       settings: baseExportSettings,
     });
+  });
+
+  test('named step badges fit a 400px viewport', async ({ page }) => {
+    await setupExportPageAndAddFilterAndExport(page);
+    await page.setViewportSize({ width: 400, height: 900 });
+    const rail = page.getByRole('list', { name: 'Steps' });
+    await expect(rail.getByRole('listitem')).toHaveText([
+      'Cohort Details',
+      'Select Variables',
+      'Data Format',
+      'Save Dataset',
+      'Start Analysis',
+    ]);
+    await expect(rail.locator('[aria-current="step"]')).toHaveText('Cohort Details');
+    await expect(page.locator('#export-summary-stats')).toBeVisible();
+    await expectAnimationsFinished(page.locator('.main-content'));
+    await expect
+      .poll(() =>
+        rail.evaluate((element) => {
+          const railBounds = element.getBoundingClientRect();
+          return [...element.querySelectorAll('span')].every((badge) => {
+            const bounds = badge.getBoundingClientRect();
+            return (
+              bounds.left >= Math.max(0, railBounds.left) &&
+              bounds.right <= Math.min(window.innerWidth, railBounds.right)
+            );
+          });
+        }),
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      400,
+    );
   });
 
   test('Empty Export page renders', async ({ page }) => {

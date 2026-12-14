@@ -7,20 +7,24 @@
 
   interface Props {
     name: string;
+    label?: string;
     locked?: boolean;
     header?: Snippet;
     children?: Snippet;
     navigation?: Snippet;
   }
 
-  const { name, locked = false, header, children, navigation }: Props = $props();
+  const { name, label, locked = false, header, children, navigation }: Props = $props();
 
   const stepper = getStepper();
   const stepperState = stepper.state;
 
   // A step keeps the name and index it registered with; renaming a mounted step isn't supported.
   const stepName = untrack(() => name);
-  const stepIndex = stepperState.register(stepName);
+  const stepIndex = stepperState.register(
+    stepName,
+    untrack(() => label),
+  );
   onDestroy(() => stepperState.unregister(stepName));
 </script>
 
