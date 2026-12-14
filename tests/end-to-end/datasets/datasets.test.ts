@@ -625,6 +625,26 @@ test.describe('dataset/[uuid]', () => {
     // Then
     await expect(page.getByTestId('dataset-filter-chip').first()).toBeVisible();
   });
+  test('Restore Filters says why it is unavailable when the filters fail to load', async ({
+    page,
+  }) => {
+    // Given
+    await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+    await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
+    await page.goto(`/dataset/${mockData[0].uuid}`);
+    await userIsLoggedIn(page);
+
+    // When
+    const restore = page.getByTestId('dataset-restore-popover-trigger');
+    await expect(restore).toHaveAttribute('aria-disabled', 'true');
+    await restore.focus();
+
+    // Then
+    await expect(page.getByTestId('dataset-restore-popover')).toContainText(
+      "This query can't currently be restored because it has returned errors.",
+    );
+    await expect(page.getByTestId('dataset-restore-filters-trigger')).toHaveCount(0);
+  });
   test('Cohort and Variables section is visible', async ({ page }) => {
     // Given
     await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);

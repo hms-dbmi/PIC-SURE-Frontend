@@ -129,7 +129,7 @@
 
 <div id="export-review-step" class="flex flex-col w-full h-full">
   {#if !exportState.savedDataset}
-    <p id="export-review-intro" class="mb-3">
+    <p id="export-review-intro" class="mx-0 mt-0 mb-3">
       If you would like to add additional variables, click the Back to Explore button.
       {#if config.features.explorer.enableSampleIdCheckbox}
         If you would like to include the sample identifiers of your cohort, click the checkbox

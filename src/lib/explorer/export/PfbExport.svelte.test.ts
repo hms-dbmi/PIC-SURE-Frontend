@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   getSignedUrl: vi.fn(),
   log: vi.fn(),
   toastError: vi.fn(),
-  features: { explorer: { allowDownload: true } },
+  features: { explorer: { allowDownload: true }, confirmExternalNavigation: false },
   explorePage: {
     analysisSteps: { workspace: 'Create a workspace.' },
     goTo: { links: [] as { title: string; url: string }[] },
@@ -16,18 +16,30 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('#lib/api/picsure/query.ts', () => ({ getSignedUrl: mocks.getSignedUrl }));
+vi.mock('#lib/api/picsure/query.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/api/picsure/query.ts')>()),
+  getSignedUrl: mocks.getSignedUrl,
+}));
 vi.mock('#lib/ui/toaster.ts', () => ({ toaster: { error: mocks.toastError } }));
 vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
   log: mocks.log,
 }));
 vi.mock('#lib/config/config.svelte.ts', () => ({
-  config: { features: mocks.features, branding: { explorePage: mocks.explorePage } },
+  config: {
+    features: mocks.features,
+    branding: {
+      applicationName: 'PIC-SURE',
+      explorePage: mocks.explorePage,
+      externalLinkWarning: { newTabMessage: 'Opens in a new tab.' },
+    },
+  },
 }));
 
 import PfbExport from '#lib/explorer/export/PfbExport.svelte';
+import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
 import { exportState } from '#lib/explorer/export/export.svelte.ts';
+import { ExportStatusError } from '#lib/api/picsure/query.ts';
 
 const SEND_TEXT =
   'Send your PFB file to your workspace. The platform opens in a new tab and imports the file.';
@@ -38,6 +50,7 @@ const stepText = (step: HTMLElement) => step.firstElementChild?.textContent?.tri
 beforeEach(() => {
   vi.spyOn(window, 'open').mockReturnValue(null);
   mocks.features.explorer.allowDownload = true;
+  mocks.features.confirmExternalNavigation = false;
   mocks.explorePage.analysisSteps.workspace = 'Create a workspace.';
   mocks.explorePage.pfbExportUrls = [
     { title: 'Terra', url: 'https://terra.example/import?url=' },
@@ -117,7 +130,7 @@ describe('export buttons', () => {
     },
   );
 
-  it('logs the export and opens the platform with the signed URL, then restores both buttons', async () => {
+  it('logs the export and, with no external-link confirmation, opens the platform with the signed URL at once', async () => {
     let resolveSignedUrl: (value: string) => void = () => {};
     mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
     render(PfbExport);
@@ -139,9 +152,84 @@ describe('export buttons', () => {
     expect(window.open).toHaveBeenCalledWith(
       'https://terra.example/import?url=' + encodeURIComponent('https://signed.example/file.avro'),
       '_blank',
+      'noopener,noreferrer',
     );
     expect(screen.getByRole('button', { name: 'Export to Seven Bridges' })).toBeEnabled();
     expect(screen.queryByText('Exporting…')).not.toBeInTheDocument();
+  });
+
+  describe('with the external-link confirmation', () => {
+    const signedUrl = 'https://signed.example/file.avro?X-Amz-Signature=secret';
+    const platformUrl = 'https://terra.example/import?url=' + encodeURIComponent(signedUrl);
+    const dialog = () => screen.queryByTestId('app-external-link-warning');
+
+    beforeEach(() => {
+      mocks.features.confirmExternalNavigation = true;
+      render(ExternalLinkWarning);
+    });
+
+    it('asks only once the signed URL has arrived, saying the platform opens in a new tab', async () => {
+      let resolveSignedUrl: (value: string) => void = () => {};
+      mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
+      render(PfbExport);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+      expect(dialog()).not.toBeInTheDocument();
+
+      resolveSignedUrl(signedUrl);
+
+      await waitFor(() => expect(dialog()).toHaveTextContent('Opens in a new tab.'));
+      expect(window.open).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Export to Terra' })).toBeEnabled();
+    });
+
+    it('opens the platform with the signed URL on OK, logging the platform without the signed URL', async () => {
+      mocks.getSignedUrl.mockResolvedValue(signedUrl);
+      render(PfbExport);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+      await fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+
+      expect(window.open).toHaveBeenCalledExactlyOnceWith(
+        platformUrl,
+        '_blank',
+        'noopener,noreferrer',
+      );
+      const loggedUrls = mocks.log.mock.calls
+        .map(([entry]) => entry.metadata?.url)
+        .filter((url) => url !== undefined);
+      expect(loggedUrls).toEqual([
+        'https://terra.example/import?url=',
+        'https://terra.example/import?url=',
+      ]);
+    });
+
+    it('asks nothing on another page when the export left while the signed URL was on its way', async () => {
+      let resolveSignedUrl: (value: string) => void = () => {};
+      mocks.getSignedUrl.mockReturnValue(new Promise((resolve) => (resolveSignedUrl = resolve)));
+      const { unmount } = render(PfbExport);
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+      unmount();
+      resolveSignedUrl(signedUrl);
+
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(dialog()).not.toBeInTheDocument();
+      expect(mocks.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'external_link.warning_shown' }),
+      );
+    });
+
+    it('opens nothing on Cancel', async () => {
+      mocks.getSignedUrl.mockResolvedValue(signedUrl);
+      render(PfbExport);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+      await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+      expect(window.open).not.toHaveBeenCalled();
+    });
   });
 
   it('shows an error toast when the signed URL request fails', async () => {
@@ -154,6 +242,35 @@ describe('export buttons', () => {
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith({
         title: 'Export failed. Please try again.',
+        closable: true,
+      }),
+    );
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it('shows no error once the export has left the page', async () => {
+    let rejectSignedUrl: (error: Error) => void = () => {};
+    mocks.getSignedUrl.mockReturnValue(new Promise((_, reject) => (rejectSignedUrl = reject)));
+    const { unmount } = render(PfbExport);
+    await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+    unmount();
+    rejectSignedUrl(new Error('unauthorized'));
+
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('says the export is not ready when the wait for it runs out', async () => {
+    mocks.getSignedUrl.mockRejectedValue(new ExportStatusError('QUEUED'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(PfbExport);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export to Terra' }));
+
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith({
+        title: 'Export not ready. Status: QUEUED',
         closable: true,
       }),
     );

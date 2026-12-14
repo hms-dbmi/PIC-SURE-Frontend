@@ -70,23 +70,32 @@ afterEach(() => {
 });
 
 describe('DataFormatStep', () => {
-  it('lays out the name, the formats with their preview, the amount and the hint in order', () => {
+  it('lays out the name, each choice under its heading with a note that it can change later', () => {
     const { container } = render(DataFormatStep);
 
-    const name = screen.getByLabelText('Name your dataset');
-    const formats = screen.getByRole('radiogroup', { name: 'Data format' });
+    const name = screen.getByLabelText('Name Your Dataset');
+    const formats = screen.getByRole('radiogroup', { name: 'Choose a Data Format' });
     const preview = screen.getByTestId('format-preview');
-    const amount = screen.getByRole('radiogroup', { name: 'Amount of data' });
-    const hint = screen.getByRole('link', { name: 'Manage Datasets page' });
-    const order = [name, formats, preview, amount, hint];
+    const amount = screen.getByRole('radiogroup', {
+      name: 'Select the Full Dataset or Sample Dataset',
+    });
+    const [formatNote, amountNote] = screen
+      .getAllByRole('link', { name: 'Manage Datasets page' })
+      .map((link) => {
+        expect(link.getAttribute('href')).toBe('/dataset');
+        return link.closest('p')!;
+      });
+    const order = [name, formatNote, formats, preview, amountNote, amount];
     const all = [...container.querySelectorAll('*')];
     expect(order.map((element) => all.indexOf(element))).toEqual(
       order.map((element) => all.indexOf(element)).toSorted((a, b) => a - b),
     );
-    expect(hint.getAttribute('href')).toBe('/dataset');
-    expect(hint.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'You can change this later on the Manage Datasets page.',
-    );
+    expect(
+      [formatNote, amountNote].map((note) => note.textContent?.replace(/\s+/g, ' ').trim()),
+    ).toEqual([
+      'You can change the data format later on the Manage Datasets page.',
+      'You can switch between the Full and Sample Dataset later on the Manage Datasets page.',
+    ]);
   });
 
   it.each([
@@ -118,11 +127,11 @@ describe('DataFormatStep', () => {
     );
   });
 
-  it('leaves out the amount of data when the user cannot sample', () => {
+  it('leaves out full or sample when the user cannot sample', () => {
     mocks.canSample = false;
     render(DataFormatStep);
 
-    expect(screen.queryByText('Amount of data')).toBeNull();
+    expect(screen.queryByText('Select the Full Dataset or Sample Dataset')).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Sample Dataset' })).toBeNull();
   });
 
@@ -164,13 +173,13 @@ describe('DataFormatStep', () => {
     const saved = exportState.saveDataset();
 
     expect(await screen.findByText('Creating dataset ID…')).toBeTruthy();
-    expect(screen.getByLabelText('Name your dataset')).toBeDisabled();
+    expect(screen.getByLabelText('Name Your Dataset')).toBeDisabled();
     expect(screen.getByRole('radio', { name: /PFB/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'Sample Dataset' })).toBeDisabled();
     finish({ picsureResultId: 'id' });
     await saved;
     await waitFor(() => expect(screen.queryByText('Creating dataset ID…')).toBeNull());
-    expect(screen.getByLabelText('Name your dataset')).toBeEnabled();
+    expect(screen.getByLabelText('Name Your Dataset')).toBeEnabled();
   });
 
   it('says when the dataset ID could not be created', async () => {
@@ -187,19 +196,71 @@ describe('DataFormatStep', () => {
     ).toBeTruthy();
   });
 
-  it('locks the name of a saved dataset and says the export joins it', () => {
+  it('says why a name was refused on the field itself, until the name changes', async () => {
+    exportState.setDatasetName('bad@name');
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name Your Dataset');
+
+    await exportState.saveDataset();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Name can only contain letters/);
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(/Name can only contain letters/);
+    expect(screen.queryByText(/An error occurred while saving your dataset/)).toBeNull();
+
+    await fireEvent.input(name, { target: { value: 'good name' } });
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says when the dataset could not be saved under its name, without blaming the name', async () => {
+    mocks.submitQuery.mockResolvedValueOnce({ picsureResultId: 'query-1' });
+    mocks.createDatasetName.mockRejectedValueOnce(new Error('unavailable'));
+    exportState.setDatasetName('mine');
+    render(DataFormatStep);
+
+    await exportState.saveDataset();
+
+    expect(await screen.findByText(/^An error occurred while saving your dataset/)).toBeTruthy();
+    expect(screen.getByLabelText('Name Your Dataset')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('flags a missing name once the user leaves it or picks a format, and clears it once named', async () => {
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name Your Dataset');
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+
+    await fireEvent.click(screen.getByRole('radio', { name: /PFB/ }));
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(/A dataset name is required\.$/);
+
+    await fireEvent.input(name, { target: { value: 'Obese adults' } });
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('A dataset name is required.')).toBeNull();
+  });
+
+  it('flags a name left empty when the field loses focus', async () => {
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name Your Dataset');
+
+    await fireEvent.blur(name);
+    expect(screen.getByText('A dataset name is required.')).toBeTruthy();
+  });
+
+  it('locks the name of a saved dataset, says the export joins it, and drops the change-later notes', () => {
     exportState.openSavedDataset(
       makeSavedExport({ name: 'Obese adults, diabetic markers', participants: 64 }),
     );
     render(DataFormatStep);
 
-    const name = screen.getByLabelText('Name your dataset');
+    const name = screen.getByLabelText('Name Your Dataset');
     expect(name).toHaveValue('Obese adults, diabetic markers');
     expect(name).toHaveAttribute('readonly');
     expect(name).toHaveAccessibleDescription('This export is added to your saved dataset.');
     expect(
       screen.queryByText('You will find it under this name on the Manage Datasets page.'),
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Manage Datasets page' })).toBeNull();
   });
 
   it('warns when a saved dataset could not be counted', () => {

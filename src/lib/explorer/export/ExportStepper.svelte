@@ -118,10 +118,11 @@
   {/if}
   <Step
     name="data-format"
-    label="Data Format"
+    label="Prepare Dataset"
     locked={!exportState.hasName || exportState.sizeCheck !== 'ok' || exportState.noParticipants}
+    lockedReason={exportState.hasName ? undefined : 'Name your dataset to continue.'}
   >
-    {#snippet header()}Choose a Data Format:{/snippet}
+    {#snippet header()}Prepare Your Dataset:{/snippet}
     <DataFormatStep {rows} />
   </Step>
   <Step name="start" label="Start Analysis" locked={exportState.downloadLocked}>

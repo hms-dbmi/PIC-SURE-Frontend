@@ -75,16 +75,27 @@
     return exportState.sample && known && total > 0 && total <= sampleSize ? total : undefined;
   });
 
+  // An empty name is flagged only once the user moves on from it, not while they start typing.
+  let nameTouched = $state(false);
+  const nameMissing = $derived(!saved && nameTouched && !exportState.hasName);
+  const nameError = $derived(nameMissing ? 'A dataset name is required.' : exportState.nameRefusal);
+
   function selectFormat(type: ExportResultType) {
+    nameTouched = true;
     log(createLog('EXPORT', 'export.select_type', { type }));
     exportState.setResultType(type);
   }
 
   function selectAmount(sample: boolean) {
+    nameTouched = true;
     log(createLog('EXPORT', 'export.select_amount', { sample }));
     exportState.setSample(sample);
   }
 </script>
+
+{#snippet manageDatasetsLink()}
+  <a class="anchor" href={resolve('dataset')}>Manage Datasets page</a>
+{/snippet}
 
 <section class="flex flex-col w-full gap-4">
   <Summary />
@@ -100,23 +111,42 @@
   {/if}
   <fieldset class="contents" disabled={exportState.saving}>
     <div class={boxClass}>
-      <label for="export-dataset-name" class="block text-lg font-bold">Name your dataset</label>
+      <label for="export-dataset-name" class={['block text-lg font-bold', !saved && 'required']}
+        ><span>Name Your Dataset</span></label
+      >
       {#if !saved}
-        <p id="export-dataset-name-hint" class="text-sm mx-0 mb-3">
+        <p id="export-dataset-name-hint" class="text-sm mx-0 mt-1 mb-3">
           You will find it under this name on the Manage Datasets page.
         </p>
       {/if}
       <input
         type="text"
         id="export-dataset-name"
-        class="input w-full read-only:bg-surface-100-900 {saved ? 'mt-1' : ''}"
+        class={[
+          'input w-full read-only:bg-surface-100-900',
+          saved && 'mt-1',
+          nameError && 'ring-error-500',
+        ]}
         placeholder="e.g. Obese adults with diabetic markers"
         autocomplete="off"
-        aria-describedby="export-dataset-name-hint"
+        aria-describedby={nameError
+          ? 'export-dataset-name-hint export-dataset-name-error'
+          : 'export-dataset-name-hint'}
+        aria-invalid={nameError !== undefined}
         required
         readonly={saved}
+        onblur={() => (nameTouched = true)}
         bind:value={() => exportState.datasetName ?? '', (name) => exportState.setDatasetName(name)}
       />
+      {#if nameError}
+        <p
+          id="export-dataset-name-error"
+          role="alert"
+          class="text-sm text-error-500 mx-0 mt-2 mb-0"
+        >
+          {nameError}
+        </p>
+      {/if}
       {#if saved}
         <p id="export-dataset-name-hint" class="text-sm mx-0 mt-2 mb-0">
           This export is added to your saved dataset.
@@ -124,8 +154,16 @@
       {/if}
     </div>
 
+    <div>
+      <h3 id="export-format-title" class="text-lg font-bold">Choose a Data Format</h3>
+      {#if !saved}
+        <p class="text-sm mx-0 mt-1 mb-0">
+          You can change the data format later on the {@render manageDatasetsLink()}.
+        </p>
+      {/if}
+    </div>
     <div class="grid gap-4 md:grid-cols-3">
-      <div role="radiogroup" aria-label="Data format" class="flex flex-col gap-3">
+      <div role="radiogroup" aria-labelledby="export-format-title" class="flex flex-col gap-3">
         {#each FORMATS.filter((format) => enabled[format.type]) as format (format.type)}
           {@const checked = exportState.resultType === format.type}
           <label
@@ -161,7 +199,14 @@
 
     {#if canSample()}
       <div class={boxClass} data-testid="export-amount">
-        <h3 id="export-amount-title" class="text-lg font-bold">Amount of data</h3>
+        <h3 id="export-amount-title" class="text-lg font-bold">
+          Select the Full Dataset or Sample Dataset
+        </h3>
+        {#if !saved}
+          <p class="text-sm mx-0 mt-1 mb-2">
+            You can switch between the Full and Sample Dataset later on the {@render manageDatasetsLink()}.
+          </p>
+        {/if}
         <p class="text-sm mx-0 mb-3">
           A sample is a subset of real participant data with the same columns as the full export,
           under the same access rules. Use it to write and test your analysis code first, so you
@@ -196,24 +241,13 @@
     {/if}
   </fieldset>
 
-  <p class="text-sm mx-0">
-    You can change this later on the <a class="anchor" href={resolve('dataset')}
-      >Manage Datasets page</a
-    >.
-  </p>
-
   {#if exportState.saving}
     <TimedLoading size="micro" messages={CREATING_MESSAGES} />
   {:else if exportState.saveFailure?.stage === 'submit'}
     <ErrorAlert title="An error occurred while getting the dataset ID. Please try again later." />
-  {:else if exportState.saveFailure}
-    {@const { error } = exportState.saveFailure}
+  {:else if exportState.saveFailure && exportState.nameRefusal === undefined}
     <ErrorAlert
       title="An error occurred while saving your dataset. Please try again. If this problem persists, please contact an administrator."
-    >
-      {#if typeof error === 'string'}
-        <p>{error}</p>
-      {/if}
-    </ErrorAlert>
+    />
   {/if}
 </section>

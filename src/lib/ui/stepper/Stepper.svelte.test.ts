@@ -42,6 +42,17 @@ describe('Stepper', () => {
     expect(second.getByText('2')).toBeTruthy();
   });
 
+  it('says why a locked Next is unavailable and stays put when it is clicked', async () => {
+    const { getByRole } = render(TwoSteppers, { lockedReason: 'Name your dataset to continue.' });
+    const first = within(getByRole('region', { name: 'first stepper' }));
+    const next = first.getByRole('button', { name: /Next/ });
+
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    await fireEvent.click(next);
+    expect(first.getByRole('tooltip')).toHaveTextContent('Name your dataset to continue.');
+    expect(first.getByText('first step one')).toBeTruthy();
+  });
+
   it('runs one Next at a time and stays put when it is refused', async () => {
     let finish: (advance: boolean) => void = () => {};
     const onnext = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
