@@ -26,13 +26,11 @@
   import { studyLabel, type Filter } from '#lib/query/filter.svelte.ts';
   import { session } from '#lib/auth/session.svelte.ts';
 
-  import FiltersSummary from '#lib/datasets/components/FiltersSummary.svelte';
-  import SelectedVariablesSummary from '#lib/datasets/components/SelectedVariablesSummary.svelte';
+  import CohortTree from '#lib/datasets/components/CohortTree.svelte';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
   import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
   import Popover from '#lib/ui/popover/Popover.svelte';
-  import FilterCardPlaceholder from './FilterCardPlaceholder.svelte';
   import SkeletonBar from '#lib/ui/skeleton/SkeletonBar.svelte';
   import Button from '#lib/ui/Button.svelte';
   import { buttonSizes } from '#lib/ui/button.ts';
@@ -184,24 +182,25 @@
   {/if}
 {/await}
 
-<section data-testid="dataset-filters-container" class={`my-4 query-version-${sourceVersion}`}>
-  <h2 class="text-left h4 mb-2 mt-6">Filters Applied</h2>
-  {#await Promise.all([queryData.filterTree, queryData.genomicFilters])}
-    <FilterCardPlaceholder numCards={estimate.filters} />
-  {:then [filterTree, genomicFilters]}
-    <FiltersSummary {filterTree} {genomicFilters} />
-  {/await}
-</section>
-
-<section data-testid="dataset-variables-container" class="my-4">
-  <h2 class="text-left h4 mb-2 mt-6">Variables Included in Dataset</h2>
-  {#await queryData.exports}
+<section data-testid="dataset-tree-container" class={`my-4 query-version-${sourceVersion}`}>
+  <h2 class="text-left h4 mb-2 mt-6">Cohort and Variables</h2>
+  <p class="text-sm text-surface-700 mx-0 mt-0 mb-3">
+    Variables in blue are filters. Their condition is shown beside the name.
+  </p>
+  {#await Promise.all([queryData.filterTree, queryData.genomicFilters, queryData.exports])}
     <div class="grid grid-cols-10 gap-4">
-      {#each { length: estimate.exports }}
+      {#each { length: estimate.filters + estimate.exports }}
         <SkeletonBar />
       {/each}
     </div>
-  {:then exports}
-    <SelectedVariablesSummary {exports} />
+  {:then [filterTree, genomicFilters, exports]}
+    <CohortTree {filterTree} {genomicFilters} {exports} />
+  {:catch}
+    <ErrorAlert title="API Error" color="warning">
+      The filters of this dataset could not be loaded.
+    </ErrorAlert>
+    {#await Promise.all( [queryData.genomicFilters, queryData.exports], ) then [genomicFilters, exports]}
+      <CohortTree filterTree={undefined} {genomicFilters} {exports} />
+    {/await}
   {/await}
 </section>
