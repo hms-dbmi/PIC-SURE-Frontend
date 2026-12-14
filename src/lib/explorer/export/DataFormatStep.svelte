@@ -78,6 +78,7 @@
   // An empty name is flagged only once the user moves on from it, not while they start typing.
   let nameTouched = $state(false);
   const nameMissing = $derived(!saved && nameTouched && !exportState.hasName);
+  const nameError = $derived(nameMissing ? 'A dataset name is required.' : exportState.nameRefusal);
 
   function selectFormat(type: ExportResultType) {
     nameTouched = true;
@@ -124,22 +125,26 @@
         class={[
           'input w-full read-only:bg-surface-100-900',
           saved && 'mt-1',
-          nameMissing && 'ring-error-500',
+          nameError && 'ring-error-500',
         ]}
         placeholder="e.g. Obese adults with diabetic markers"
         autocomplete="off"
-        aria-describedby={nameMissing
+        aria-describedby={nameError
           ? 'export-dataset-name-hint export-dataset-name-error'
           : 'export-dataset-name-hint'}
-        aria-invalid={nameMissing}
+        aria-invalid={nameError !== undefined}
         required
         readonly={saved}
         onblur={() => (nameTouched = true)}
         bind:value={() => exportState.datasetName ?? '', (name) => exportState.setDatasetName(name)}
       />
-      {#if nameMissing}
-        <p id="export-dataset-name-error" class="text-sm text-error-500 mx-0 mt-2 mb-0">
-          A dataset name is required.
+      {#if nameError}
+        <p
+          id="export-dataset-name-error"
+          role="alert"
+          class="text-sm text-error-500 mx-0 mt-2 mb-0"
+        >
+          {nameError}
         </p>
       {/if}
       {#if saved}
@@ -240,14 +245,9 @@
     <TimedLoading size="micro" messages={CREATING_MESSAGES} />
   {:else if exportState.saveFailure?.stage === 'submit'}
     <ErrorAlert title="An error occurred while getting the dataset ID. Please try again later." />
-  {:else if exportState.saveFailure}
-    {@const { error } = exportState.saveFailure}
+  {:else if exportState.saveFailure && exportState.nameRefusal === undefined}
     <ErrorAlert
       title="An error occurred while saving your dataset. Please try again. If this problem persists, please contact an administrator."
-    >
-      {#if typeof error === 'string'}
-        <p>{error}</p>
-      {/if}
-    </ErrorAlert>
+    />
   {/if}
 </section>

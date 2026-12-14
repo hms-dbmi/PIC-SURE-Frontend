@@ -230,6 +230,14 @@ class ExportState {
     return this.#saveFailure;
   }
 
+  /** Why the name was refused, as a message to show. Undefined for any other failure. */
+  get nameRefusal(): string | undefined {
+    const failure = this.#saveFailure;
+    return failure?.stage === 'name' && typeof failure.error === 'string'
+      ? failure.error
+      : undefined;
+  }
+
   get downloadLocked() {
     return this.#downloadLocked;
   }
@@ -256,9 +264,11 @@ class ExportState {
     this.#downloadLocked = true;
   }
 
+  /** A new name is no longer the one that was refused, so the refusal goes with the old name. */
   setDatasetName(name: string | undefined) {
     assertNoSsrWrite('exportState');
     this.#datasetName = name;
+    if (this.nameRefusal !== undefined) this.#saveFailure = undefined;
   }
 
   setDownloadLocked(locked: boolean) {

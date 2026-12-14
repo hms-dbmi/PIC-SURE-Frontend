@@ -196,6 +196,35 @@ describe('DataFormatStep', () => {
     ).toBeTruthy();
   });
 
+  it('says why a name was refused on the field itself, until the name changes', async () => {
+    exportState.setDatasetName('bad@name');
+    render(DataFormatStep);
+    const name = screen.getByLabelText('Name Your Dataset');
+
+    await exportState.saveDataset();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Name can only contain letters/);
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription(/Name can only contain letters/);
+    expect(screen.queryByText(/An error occurred while saving your dataset/)).toBeNull();
+
+    await fireEvent.input(name, { target: { value: 'good name' } });
+    expect(name).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says when the dataset could not be saved under its name, without blaming the name', async () => {
+    mocks.submitQuery.mockResolvedValueOnce({ picsureResultId: 'query-1' });
+    mocks.createDatasetName.mockRejectedValueOnce(new Error('unavailable'));
+    exportState.setDatasetName('mine');
+    render(DataFormatStep);
+
+    await exportState.saveDataset();
+
+    expect(await screen.findByText(/^An error occurred while saving your dataset/)).toBeTruthy();
+    expect(screen.getByLabelText('Name Your Dataset')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('flags a missing name once the user leaves it or picks a format, and clears it once named', async () => {
     render(DataFormatStep);
     const name = screen.getByLabelText('Name Your Dataset');

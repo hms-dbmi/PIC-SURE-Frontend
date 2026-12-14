@@ -799,9 +799,10 @@ test.describe('Export Page', () => {
   }) => {
     await startAnalysisWith(page, 'bad@name', availableDatasetResponse);
 
-    await expect(page.getByTestId('ui-error-alert')).toContainText(
-      'Name can only contain letters, numbers',
-    );
+    const name = page.getByLabel('Name Your Dataset');
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await expect(name).toHaveAccessibleDescription(/Name can only contain letters, numbers/);
+    await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
     await expect(page.locator('header.step-header')).toHaveText('Prepare Your Dataset:');
     await expect(page.getByTestId('ui-stepper-next')).toBeEnabled();
   });
