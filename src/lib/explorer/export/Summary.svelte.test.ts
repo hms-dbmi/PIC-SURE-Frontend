@@ -9,6 +9,9 @@ vi.mock('$app/env', () => ({ browser: true }));
 const mockState = vi.hoisted(() => ({
   ensureLoadedSpy: vi.fn(),
   features: {} as Record<string, unknown>,
+  total: 100 as number | string | undefined,
+  variableCount: 4,
+  dataPoints: 400 as number | undefined,
 }));
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
@@ -29,9 +32,20 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
 vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
   resultCountsState: {
     get total() {
-      return 100;
+      return mockState.total;
     },
     ensureLoaded: mockState.ensureLoadedSpy,
+  },
+}));
+
+vi.mock('#lib/explorer/export/export.svelte.ts', () => ({
+  exportState: {
+    get variableCount() {
+      return mockState.variableCount;
+    },
+    get dataPoints() {
+      return mockState.dataPoints;
+    },
   },
 }));
 
@@ -44,12 +58,21 @@ function capturedIsOpenAccess(): boolean {
   return getIsOpenAccess();
 }
 
-describe('export Summary.svelte access selection', () => {
-  beforeEach(() => {
-    cleanup();
-    mockState.ensureLoadedSpy.mockClear();
-  });
+function summaryText(container: HTMLElement): string {
+  return (
+    container.querySelector('#export-summary-stats')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+  );
+}
 
+beforeEach(() => {
+  cleanup();
+  mockState.ensureLoadedSpy.mockClear();
+  mockState.total = 100;
+  mockState.variableCount = 4;
+  mockState.dataPoints = 400;
+});
+
+describe('export Summary.svelte access selection', () => {
   it('requests an authorized count when DISCOVER is on and the open explorer is off', async () => {
     mockState.features = { discover: true, explorer: { open: false } };
     render(Summary);
@@ -66,5 +89,38 @@ describe('export Summary.svelte access selection', () => {
     mockState.features = { discover: false, explorer: { open: false } };
     render(Summary);
     expect(capturedIsOpenAccess()).toBe(false);
+  });
+});
+
+describe('export Summary.svelte line', () => {
+  it('shows participants, variables and data points on one locale-formatted line', () => {
+    mockState.total = 1861;
+    mockState.dataPoints = 7444;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe(
+      '1,861 participants · 4 variables selected · 7,444 data points',
+    );
+  });
+
+  it('uses singular nouns for counts of one', () => {
+    mockState.total = 1;
+    mockState.variableCount = 1;
+    mockState.dataPoints = 1;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe('1 participant · 1 variable selected · 1 data point');
+  });
+
+  it('shows an obfuscated participant count as-is', () => {
+    mockState.total = '< 10';
+    mockState.dataPoints = undefined;
+    const { container } = render(Summary);
+    expect(summaryText(container)).toBe('< 10 participants · 4 variables selected · 0 data points');
+  });
+
+  it('shows the participant and data point overrides in place of the cohort counts', () => {
+    const { container } = render(Summary, { props: { participants: 1000, dataPoints: 4000 } });
+    expect(summaryText(container)).toBe(
+      '1,000 participants · 4 variables selected · 4,000 data points',
+    );
   });
 });
