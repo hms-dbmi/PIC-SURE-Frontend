@@ -31,6 +31,7 @@ export type Features = {
     enableExportTimeseries: boolean;
     enableHierarchy: boolean;
     enablePfbExport: boolean;
+    enableSampleDataset: boolean;
     enableSampleIdCheckbox: boolean;
     enableTour: boolean;
     exportsEnableExport: boolean;
@@ -56,6 +57,7 @@ export type Settings = {
     tagManager: string;
   };
   maxDataPointsForExport: number;
+  sampleSize: number;
   rateLimits: {
     perMinute: number;
     perDay: number;
@@ -272,6 +274,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       description:
         'Shows or hides the download button for exported CSV/PFB data in the export flow.',
     },
+    SAMPLE_DATASET: {
+      group: 'export',
+      type: 'boolean',
+      default: false,
+      description:
+        'Lets signed-in users export a sample of their cohort instead of all of it. Turn on only once the backend accepts sample queries.',
+    },
 
     // --- Dashboard ---
     DASHBOARD: {
@@ -372,6 +381,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       default: '',
       description:
         'Comma-separated concept paths automatically included in every export query and shown as non-removable rows in the export review table.',
+    },
+    SAMPLE_SIZE: {
+      group: 'export',
+      type: 'int',
+      default: 100,
+      description:
+        "About how many participants a sample export holds, as the UI quotes it. Must match the backend's SAMPLE_MIN_SIZE.",
     },
 
     // --- Guided Tour ---
@@ -487,6 +503,7 @@ export function mapFeatures(apiFeatures: ConfigObject[]): Features {
       enableExportTimeseries: parse('EXPORT_TIMESERIES'),
       enableHierarchy: parse('ENABLE_HIERARCHY'),
       enablePfbExport: parse('DOWNLOAD_AS_PFB'),
+      enableSampleDataset: parse('SAMPLE_DATASET'),
       enableSampleIdCheckbox: parse('ENABLE_SAMPLE_ID_CHECKBOX'),
       enableTour: parse('EXPLORE_TOUR'),
       exportsEnableExport: parse('ALLOW_EXPORT_ENABLED'),
@@ -522,6 +539,7 @@ export function mapSettings(apiSettings: ConfigObject[]): Settings {
       tagManager: parse.asString('GOOGLE_TAG_MANAGER_ID'),
     },
     maxDataPointsForExport: parse.asInt('MAX_DATA_POINTS_FOR_EXPORT'),
+    sampleSize: parse.asInt('SAMPLE_SIZE'),
     rateLimits: {
       perMinute: parse.asInt('RATE_LIMIT_PER_MINUTE'),
       perDay: parse.asInt('RATE_LIMIT_PER_DAY'),

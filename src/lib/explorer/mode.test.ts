@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockState = vi.hoisted(() => ({
   mode: undefined as 'explorer' | 'discover' | undefined,
   loggedIn: true,
-  features: { explorer: { open: false }, login: { open: false } },
+  features: { explorer: { open: false, enableSampleDataset: false }, login: { open: false } },
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -23,12 +23,13 @@ vi.mock('#lib/auth/session.svelte.ts', () => ({
 }));
 vi.mock('#lib/config/config.svelte.ts', () => ({ config: { features: mockState.features } }));
 
-import { isOpenAccess, routeMode, useOpenAccess } from '#lib/explorer/mode.ts';
+import { canSample, isOpenAccess, routeMode, useOpenAccess } from '#lib/explorer/mode.ts';
 
 beforeEach(() => {
   mockState.mode = undefined;
   mockState.loggedIn = true;
   mockState.features.explorer.open = false;
+  mockState.features.explorer.enableSampleDataset = false;
   mockState.features.login.open = false;
 });
 
@@ -80,5 +81,25 @@ describe('routeMode', () => {
     [null, undefined],
   ] as const)('maps %s to %s', (routeId, mode) => {
     expect(routeMode(routeId)).toBe(mode);
+  });
+});
+
+describe('canSample', () => {
+  it.each([
+    { flag: true, loggedIn: true, expected: true },
+    { flag: true, loggedIn: false, expected: false },
+    { flag: false, loggedIn: true, expected: false },
+    { flag: false, loggedIn: false, expected: false },
+  ])('is $expected with the flag $flag and signed in $loggedIn', ({ flag, loggedIn, expected }) => {
+    mockState.mode = 'explorer';
+    mockState.features.explorer.enableSampleDataset = flag;
+    mockState.loggedIn = loggedIn;
+    expect(canSample()).toBe(expected);
+  });
+
+  it('is false in discover, which is open access even for a signed-in user', () => {
+    mockState.mode = 'discover';
+    mockState.features.explorer.enableSampleDataset = true;
+    expect(canSample()).toBe(false);
   });
 });

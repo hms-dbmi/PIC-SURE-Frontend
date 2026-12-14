@@ -8,6 +8,14 @@ import { parseQueryV2, queryFromV2 } from '#lib/query/v2.ts';
 export const QueryVersion = { UNKNOWN: 'UNKNOWN', V2: 'V2', V3: 'V3' } as const;
 export type QueryVersion = (typeof QueryVersion)[keyof typeof QueryVersion];
 
+/** One stored variant of a dataset's query: the same cohort with one sample flag and result type. */
+export interface QueryVariant {
+  queryId: string;
+  sample: boolean;
+  /** Null when the backend recorded no result type for the stored query. */
+  resultType: string | null;
+}
+
 export interface DataSet {
   uuid: string;
   user: string;
@@ -24,6 +32,8 @@ export interface DataSet {
   startTime: string;
   rawStartTime: number;
   status: string;
+  /** The caller's variants of the query, from the API's `queries`; empty from older backends. */
+  variants: QueryVariant[];
 }
 
 function secondsToDate(seconds: number) {
@@ -86,6 +96,15 @@ function mapQuery(rawQuery: unknown): Pick<DataSet, 'query' | 'sourceVersion' | 
   }
 }
 
+function mapVariants(queries: unknown): QueryVariant[] {
+  if (!Array.isArray(queries)) return [];
+  return queries.filter(isRecord).map(({ queryId, sample, resultType }) => ({
+    queryId: text(queryId),
+    sample: sample === true,
+    resultType: typeof resultType === 'string' ? resultType : null,
+  }));
+}
+
 export function mapDataset(data: unknown): DataSet {
   if (!isRecord(data) || !isRecord(data.query)) throw new Error('Invalid dataset response');
   const { query, sourceVersion, federated } = mapQuery(data.query.query);
@@ -104,6 +123,7 @@ export function mapDataset(data: unknown): DataSet {
     startTime: secondsToDate(startTime),
     rawStartTime: startTime,
     status: text(data.query.status) || 'UNDEFINED',
+    variants: mapVariants(data.queries),
   };
 }
 

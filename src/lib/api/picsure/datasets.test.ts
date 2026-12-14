@@ -455,3 +455,25 @@ describe('mapDataset with saved datasets', () => {
     expect(() => mapDataset({ uuid: 'dataset-uuid' })).toThrow('Invalid dataset response');
   });
 });
+
+describe('mapDataset variants', () => {
+  it("maps the API's queries into variants", () => {
+    const data = makeData(singleEncode(V2_INNER_QUERY), {
+      queries: [
+        { queryId: 'q-full', sample: false, resultType: 'DATAFRAME' },
+        { queryId: 'q-sample', sample: true, resultType: 'DATAFRAME_PFB' },
+        { queryId: 'q-untyped', sample: false, resultType: null },
+      ],
+    });
+
+    expect(mapDataset(data).variants).toEqual([
+      { queryId: 'q-full', sample: false, resultType: 'DATAFRAME' },
+      { queryId: 'q-sample', sample: true, resultType: 'DATAFRAME_PFB' },
+      { queryId: 'q-untyped', sample: false, resultType: null },
+    ]);
+  });
+
+  it('gives no variants when an older backend sends no queries', () => {
+    expect(mapDataset(makeData(singleEncode(V2_INNER_QUERY))).variants).toEqual([]);
+  });
+});
