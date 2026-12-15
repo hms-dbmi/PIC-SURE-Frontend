@@ -153,7 +153,7 @@ describe('createIdentityCheck', () => {
   });
 
   it.each([
-    [{ verified: true, expired: false }, 5 * 60_000],
+    [{ verified: true, expired: false }, 60 * 60_000],
     [{ verified: true, expired: true }, 5 * 60_000],
     [{ verified: false, expired: false }, 60_000],
   ])('keeps %j for %i ms', async (body, ttl) => {
@@ -176,6 +176,20 @@ describe('createIdentityCheck', () => {
     expect(check.cached(token)?.identity).toBe('verified');
     vi.advanceTimersByTime(1);
     expect(check.cached(token)).toEqual({ identity: 'expired', sub: 'user-1' });
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a verified token for its whole life, then as expired for 5 minutes, on one call', async () => {
+    const fetchSpy = psamaSays({ verified: true, expired: false, sub: 'user-1' });
+    const token = bearer({ exp: Date.now() / 1000 + 15 * 60 });
+    await check.verify(token, TARGET);
+
+    vi.advanceTimersByTime(15 * 60_000 - 1);
+    expect(check.cached(token)?.identity).toBe('verified');
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(check.cached(token)?.identity).toBe('expired');
+    vi.advanceTimersByTime(1);
+    expect(check.cached(token)).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 

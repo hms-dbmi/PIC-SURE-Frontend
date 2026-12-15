@@ -26,8 +26,12 @@ interface Entry {
 const AUTHORIZATION_MAX = 8192;
 const BEARER_JWT = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i;
 
+/**
+ * How long a verdict is kept. PSAMA checks only the signature and exp, so asking again about a
+ * verified token cannot change the answer before its exp; an hour bounds long-term tokens.
+ */
 const TTL_MS: Record<CachedIdentity, number> = {
-  verified: 5 * 60_000,
+  verified: 60 * 60_000,
   expired: 5 * 60_000,
   rejected: 60_000,
 };
@@ -51,7 +55,7 @@ export function parseAuthorization(header: string | null): BearerToken | 'anonym
 
 /**
  * The token's exp claim. Read only once PSAMA has accepted the signature, so the claim can be
- * trusted. Without a readable exp the verdict lasts its normal TTL.
+ * trusted. Without a readable exp the verdict lasts its full TTL.
  */
 function expiresAt(jwt: string): number | undefined {
   try {
@@ -123,16 +127,21 @@ export function createIdentityCheck() {
     }
   }
 
+  /**
+   * A verified verdict is kept until the token's exp and then reported as expired for the expired
+   * TTL, all from the one PSAMA call.
+   */
   function remember(token: BearerToken, { identity, sub }: Verdict) {
     if (identity === 'unverified') return;
+    const tokenExpiry = identity === 'verified' ? expiresAt(token.jwt) : undefined;
     cache.delete(token.key);
     const oldest = cache.keys().next();
     if (cache.size >= CACHE_MAX && !oldest.done) cache.delete(oldest.value);
     cache.set(token.key, {
       identity,
       sub,
-      until: Date.now() + TTL_MS[identity],
-      expiresAt: identity === 'verified' ? expiresAt(token.jwt) : undefined,
+      until: Math.min(Date.now() + TTL_MS[identity], (tokenExpiry ?? Infinity) + TTL_MS.expired),
+      expiresAt: tokenExpiry,
     });
   }
 
