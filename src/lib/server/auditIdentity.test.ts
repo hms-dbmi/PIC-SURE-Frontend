@@ -62,7 +62,7 @@ describe('createIdentityCheck', () => {
   });
 
   it('asks PSAMA with the JWT alone', async () => {
-    const fetchSpy = psamaSays({ verified: true, expired: false, sub: 'user-1' });
+    const fetchSpy = psamaSays({ verified: true, sub: 'user-1' });
     const token = bearer();
 
     await check.verify(token, TARGET);
@@ -75,19 +75,15 @@ describe('createIdentityCheck', () => {
   });
 
   it.each([
-    [
-      { verified: true, expired: false, sub: 'user-1' },
-      200,
-      { identity: 'verified', sub: 'user-1' },
-    ],
-    [{ verified: true, expired: true, sub: 'user-1' }, 200, { identity: 'expired', sub: 'user-1' }],
-    [{ verified: false, expired: false }, 200, { identity: 'rejected' }],
-    [{ verified: false, expired: true, sub: 'user-1' }, 200, { identity: 'rejected' }],
+    [{ verified: true, sub: 'user-1' }, 200, { identity: 'signed', sub: 'user-1' }],
+    [{ verified: false, sub: null }, 200, { identity: 'rejected' }],
+    [{ verified: false, sub: 'user-1' }, 200, { identity: 'rejected' }],
     [{}, 404, { identity: 'unverified' }],
     [{}, 500, { identity: 'unverified' }],
     [{}, 503, { identity: 'unverified' }],
     [{ verified: 'yes' }, 200, { identity: 'unverified' }],
     [{ verified: true }, 200, { identity: 'unverified' }],
+    [{ verified: true, sub: null }, 200, { identity: 'unverified' }],
     ['ok', 200, { identity: 'unverified' }],
   ])('PSAMA %j with status %i gives %j', async (body, status, verdict) => {
     psamaSays(body, status);
@@ -116,7 +112,7 @@ describe('createIdentityCheck', () => {
   it('is unverified when PSAMA redirects, and does not follow the redirect', async () => {
     vi.useRealTimers();
     const server = await redirectingServer({
-      followedBody: { verified: true, expired: false, sub: 'user-1' },
+      followedBody: { verified: true, sub: 'user-1' },
     });
     try {
       expect(await check.verify(bearer(), server.url)).toEqual({ identity: 'unverified' });
@@ -142,20 +138,19 @@ describe('createIdentityCheck', () => {
   });
 
   it('caches a verdict, so the next check needs no call', async () => {
-    const fetchSpy = psamaSays({ verified: true, expired: false, sub: 'user-1' });
+    const fetchSpy = psamaSays({ verified: true, sub: 'user-1' });
     const token = bearer();
 
     expect(check.cached(token)).toBeUndefined();
     await check.verify(token, TARGET);
 
-    expect(check.cached(bearer())).toEqual({ identity: 'verified', sub: 'user-1' });
+    expect(check.cached(bearer())).toEqual({ identity: 'signed', sub: 'user-1' });
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
   it.each([
-    [{ verified: true, expired: false }, 60 * 60_000],
-    [{ verified: true, expired: true }, 5 * 60_000],
-    [{ verified: false, expired: false }, 60_000],
+    [{ verified: true, sub: 'user-1' }, 60 * 60_000],
+    [{ verified: false, sub: null }, 60_000],
   ])('keeps %j for %i ms', async (body, ttl) => {
     psamaSays(body);
     const token = bearer();
@@ -167,29 +162,13 @@ describe('createIdentityCheck', () => {
     expect(check.cached(token)).toBeUndefined();
   });
 
-  it('reports a cached verified token as expired once its exp has passed', async () => {
-    const fetchSpy = psamaSays({ verified: true, expired: false, sub: 'user-1' });
+  it('keeps a signed token past its exp, since expiry is not part of the verdict', async () => {
+    const fetchSpy = psamaSays({ verified: true, sub: 'user-1' });
     const token = bearer({ exp: Date.now() / 1000 + 60 });
     await check.verify(token, TARGET);
 
-    vi.advanceTimersByTime(59_999);
-    expect(check.cached(token)?.identity).toBe('verified');
-    vi.advanceTimersByTime(1);
-    expect(check.cached(token)).toEqual({ identity: 'expired', sub: 'user-1' });
-    expect(fetchSpy).toHaveBeenCalledOnce();
-  });
-
-  it('keeps a verified token for its whole life, then as expired for 5 minutes, on one call', async () => {
-    const fetchSpy = psamaSays({ verified: true, expired: false, sub: 'user-1' });
-    const token = bearer({ exp: Date.now() / 1000 + 15 * 60 });
-    await check.verify(token, TARGET);
-
-    vi.advanceTimersByTime(15 * 60_000 - 1);
-    expect(check.cached(token)?.identity).toBe('verified');
-    vi.advanceTimersByTime(5 * 60_000);
-    expect(check.cached(token)?.identity).toBe('expired');
-    vi.advanceTimersByTime(1);
-    expect(check.cached(token)).toBeUndefined();
+    vi.advanceTimersByTime(60 * 60_000 - 1);
+    expect(check.cached(token)).toEqual({ identity: 'signed', sub: 'user-1' });
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
@@ -214,16 +193,16 @@ describe('createIdentityCheck', () => {
     const other = check.verify(bearer({ sub: 'user-2' }), TARGET);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
 
-    answers[0](Response.json({ verified: true, expired: false, sub: 'user-1' }));
-    answers[1](Response.json({ verified: false, expired: false }));
+    answers[0](Response.json({ verified: true, sub: 'user-1' }));
+    answers[1](Response.json({ verified: false, sub: null }));
 
-    expect(await first).toEqual({ identity: 'verified', sub: 'user-1' });
-    expect(await second).toEqual({ identity: 'verified', sub: 'user-1' });
+    expect(await first).toEqual({ identity: 'signed', sub: 'user-1' });
+    expect(await second).toEqual({ identity: 'signed', sub: 'user-1' });
     expect(await other).toEqual({ identity: 'rejected' });
   });
 
   it('holds at most 10,000 verdicts, dropping the oldest', async () => {
-    psamaSays({ verified: false, expired: false });
+    psamaSays({ verified: false, sub: null });
     const first = bearer({ n: 0 });
     await check.verify(first, TARGET);
     for (let n = 1; n < 10_000; n++) await check.verify(bearer({ n }), TARGET);

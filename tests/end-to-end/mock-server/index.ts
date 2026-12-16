@@ -457,7 +457,7 @@ on('POST', path('picsure/logging/audit'), ({ res }) => {
 });
 
 // The log route checks the caller's token here when IDENTITY_TARGET points at this server. Every
-// token counts as correctly signed; expiry comes from its exp claim.
+// token with a sub counts as correctly signed.
 on('POST', path('psama/token/identity'), ({ body, res }) => {
   const token =
     typeof body === 'object' && body !== null && 'token' in body && typeof body.token === 'string'
@@ -469,13 +469,14 @@ on('POST', path('psama/token/identity'), ({ body, res }) => {
   } catch {
     claims = undefined;
   }
-  if (typeof claims !== 'object' || claims === null) {
-    json(res, { verified: false, expired: false });
-    return;
-  }
-  const exp = 'exp' in claims && typeof claims.exp === 'number' ? claims.exp : undefined;
-  const sub = 'sub' in claims && typeof claims.sub === 'string' ? claims.sub : undefined;
-  json(res, { verified: true, expired: exp !== undefined && exp * 1000 < Date.now(), sub });
+  const sub =
+    typeof claims === 'object' &&
+    claims !== null &&
+    'sub' in claims &&
+    typeof claims.sub === 'string'
+      ? claims.sub
+      : null;
+  json(res, { verified: sub !== null, sub });
 });
 
 const server = createServer((req, res) => {

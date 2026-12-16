@@ -111,10 +111,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   const authorization = parseAuthorization(request.headers.get('Authorization'));
   const token = typeof authorization === 'string' ? undefined : authorization;
   const cached = token && identityCheck.cached(token);
-  const user =
-    cached?.identity === 'verified' || cached?.identity === 'expired'
-      ? (cached.sub ?? token?.key)
-      : undefined;
+  const user = cached?.identity === 'signed' ? cached.sub : undefined;
   if (user !== undefined) {
     if (!userLimit(user)) return dropped('user_limit');
   } else {

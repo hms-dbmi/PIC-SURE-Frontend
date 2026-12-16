@@ -200,9 +200,8 @@ describe('POST /api/v1/log', () => {
     });
 
     it.each([
-      ['verified', { body: { verified: true, expired: false, sub: 'user-1' } }, true],
-      ['expired', { body: { verified: true, expired: true, sub: 'user-1' } }, true],
-      ['rejected', { body: { verified: false, expired: false } }, false],
+      ['signed', { body: { verified: true, sub: 'user-1' } }, true],
+      ['rejected', { body: { verified: false, sub: null } }, false],
       ['unverified', { status: 404 }, true],
       ['unverified', { status: 500 }, true],
     ])('is %s for PSAMA answer %j', async (identity, psama, forwardsToken) => {
@@ -224,7 +223,7 @@ describe('POST /api/v1/log', () => {
     });
 
     it('forwards the token with a canonical Bearer prefix', async () => {
-      const fetchSpy = mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+      const fetchSpy = mockBackends({ body: { verified: true, sub: 'user-1' } });
       const jwt = makeJwt();
 
       await post({ Authorization: `bearer ${jwt}` });
@@ -233,7 +232,7 @@ describe('POST /api/v1/log', () => {
     });
 
     it('forwards only the headers it builds, never the browser’s', async () => {
-      const fetchSpy = mockBackends({ body: { verified: false, expired: false } });
+      const fetchSpy = mockBackends({ body: { verified: false, sub: null } });
 
       await post({
         Authorization: `Bearer ${makeJwt()}`,
@@ -251,7 +250,7 @@ describe('POST /api/v1/log', () => {
     });
 
     it('asks PSAMA once per token while the verdict is cached', async () => {
-      const fetchSpy = mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+      const fetchSpy = mockBackends({ body: { verified: true, sub: 'user-1' } });
 
       await post({ Authorization: `Bearer ${makeJwt()}` });
       await post({ Authorization: `Bearer ${makeJwt()}` });
@@ -267,12 +266,12 @@ describe('POST /api/v1/log', () => {
       'http://[::1]:9000/token/identity',
     ])('verifies tokens at IDENTITY_TARGET %s', async (target) => {
       mockEnv.IDENTITY_TARGET = target;
-      const fetchSpy = mockBackends({ body: { verified: true, expired: false } });
+      const fetchSpy = mockBackends({ body: { verified: true, sub: 'user-1' } });
 
       await post({ Authorization: `Bearer ${makeJwt()}` });
 
       expect(fetchSpy.mock.calls[0][0]).toBe(target);
-      expect(forwarded(fetchSpy).headers['X-Audit-Identity']).toBe('verified');
+      expect(forwarded(fetchSpy).headers['X-Audit-Identity']).toBe('signed');
     });
 
     it('refuses to send tokens over plain HTTP to a non-loopback IDENTITY_TARGET', async () => {
@@ -313,15 +312,15 @@ describe('POST /api/v1/log', () => {
     });
 
     it('drops an uncached token over the address cap without asking PSAMA', async () => {
-      const fetchSpy = mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+      const fetchSpy = mockBackends({ body: { verified: true, sub: 'user-1' } });
       for (let i = 0; i < 60; i++) await post();
 
       expect(await result(await post({ Authorization: `Bearer ${makeJwt()}` }))).toBe('dropped');
       expect(callsTo(fetchSpy, '/token/identity')).toHaveLength(0);
     });
 
-    it('charges a cached verified token to its user, not to the address or global caps', async () => {
-      mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+    it('charges a cached signed token to its user, not to the address or global caps', async () => {
+      mockBackends({ body: { verified: true, sub: 'user-1' } });
       const authorization = { Authorization: `Bearer ${makeJwt()}` };
       await post(authorization);
       for (let i = 0; i < 59; i++) await post();
@@ -335,7 +334,7 @@ describe('POST /api/v1/log', () => {
     });
 
     it('shares the user cap between tokens of the same user', async () => {
-      mockBackends({ body: { verified: true, expired: false, sub: 'user-1' } });
+      mockBackends({ body: { verified: true, sub: 'user-1' } });
       const first = { Authorization: `Bearer ${makeJwt('a')}` };
       const second = { Authorization: `Bearer ${makeJwt('b')}` };
       await post(first);
