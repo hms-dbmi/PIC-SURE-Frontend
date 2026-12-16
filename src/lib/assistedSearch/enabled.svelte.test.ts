@@ -5,7 +5,7 @@ vi.mock('$app/env', () => ({ browser: true }));
 import { applyConfig, resetConfig } from '#lib/config/config.svelte.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { PicsurePrivileges } from '#lib/auth/model/privilege.ts';
-import { assistedSearchEnabled } from './enabled.ts';
+import { assistedSearchEnabled, workbenchEnabled } from './enabled.ts';
 
 const on = (name: string) => ({ name, value: 'true' });
 
@@ -70,5 +70,39 @@ describe('assistedSearchEnabled', () => {
     configure(...BOTH);
     session.user = { privileges: [PicsurePrivileges.SUPER] };
     expect(assistedSearchEnabled(false)).toBe(false);
+  });
+});
+
+describe('workbenchEnabled', () => {
+  beforeEach(() => session.setToken('token'));
+  afterEach(() => {
+    session.clear();
+    resetConfig();
+  });
+
+  const holder = { privileges: [PicsurePrivileges.ASSISTED_SEARCH] };
+
+  it('is off with the workbench flag off, even with the assistant on', () => {
+    configure('ENABLE_ASSISTED_SEARCH');
+    session.user = holder;
+    expect(workbenchEnabled()).toBe(false);
+  });
+
+  it('is off with the workbench flag on but the assistant off', () => {
+    configure('ENABLE_ANALYSIS_WORKBENCH');
+    session.user = holder;
+    expect(workbenchEnabled()).toBe(false);
+  });
+
+  it('is off for a user without the privilege', () => {
+    configure('ENABLE_ASSISTED_SEARCH', 'ENABLE_ANALYSIS_WORKBENCH');
+    session.user = { privileges: [PicsurePrivileges.QUERY] };
+    expect(workbenchEnabled()).toBe(false);
+  });
+
+  it('is on with both flags and the privilege', () => {
+    configure('ENABLE_ASSISTED_SEARCH', 'ENABLE_ANALYSIS_WORKBENCH');
+    session.user = holder;
+    expect(workbenchEnabled()).toBe(true);
   });
 });

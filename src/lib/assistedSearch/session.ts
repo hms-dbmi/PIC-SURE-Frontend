@@ -5,6 +5,8 @@ import { genericUUID } from '#lib/utils/uuid.ts';
 
 import { fetchChatResult, sendChat } from './api.ts';
 import { ChatSession } from './chat.svelte.ts';
+import { workbenchEnabled } from './enabled.ts';
+import { fetchWorkbenchResult, sendWorkbenchChat } from './workbench/api.ts';
 import { applyScreen, readScreen, watchScreen } from './screen.svelte.ts';
 import { clearSavedChat, loadSavedChat, saveChat } from './storage.ts';
 
@@ -13,8 +15,12 @@ export const chat = new ChatSession({
   readScreen,
   openAccess: () => exploreMode() === 'discover',
   applyScreen,
-  send: sendChat,
-  fetchResult: fetchChatResult,
+  send: (request, signal) =>
+    workbenchEnabled() ? sendWorkbenchChat(request, signal) : sendChat(request, signal),
+  fetchResult: (requestId, signal) =>
+    workbenchEnabled()
+      ? fetchWorkbenchResult(requestId, signal)
+      : fetchChatResult(requestId, signal),
   newId: genericUUID,
   log: (action, details) => log(createLog('CHAT', action, details)),
   watch: watchScreen,

@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const request = vi.fn();
+vi.mock('#lib/api/client.ts', () => ({ request: (...args: unknown[]) => request(...args) }));
+
+import {
+  closeWorkbenchSession,
+  downloadCode,
+  fetchView,
+  fetchWorkbenchResult,
+  sendWorkbenchChat,
+} from './api.ts';
+
+const chatRequest = { message: 'hi', conversationId: 'c', requestId: 'r' };
+const cell = {
+  cellId: 'c1',
+  language: 'python',
+  code: 'print(1)',
+  outcome: 'SUCCEEDED',
+  viewRef: 'view-1',
+};
+
+beforeEach(() => request.mockReset());
+
+describe('sendWorkbenchChat', () => {
+  it('posts to the workbench endpoint and keeps the cells and cohort loads', async () => {
+    request.mockResolvedValue({
+      response: 'Done.',
+      cells: [cell, { ...cell, cellId: 'c2', viewRef: undefined, change: { kind: 'dropped' } }],
+      cohortLoads: [{ rows: 120, columns: 4 }],
+    });
+    const reply = await sendWorkbenchChat(chatRequest);
+    expect(request.mock.calls[0][0]).toBe('picsure/ai/workbench/chat');
+    expect(request.mock.calls[0][1]).toMatchObject({ method: 'POST', body: chatRequest });
+    expect(reply.cells).toHaveLength(2);
+    expect(reply.cohortLoads).toEqual([{ rows: 120, columns: 4 }]);
+  });
+
+  it('refuses a reply whose cells are malformed', async () => {
+    request.mockResolvedValue({ response: 'x', cells: [{ ...cell, outcome: 'WEIRD' }] });
+    await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
+    request.mockResolvedValue({ response: 'x', cells: [{ ...cell, language: 'ruby' }] });
+    await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
+    request.mockResolvedValue({ response: 'x', cells: [{ ...cell, change: { kind: 'moved' } }] });
+    await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
+  });
+});
+
+describe('fetchWorkbenchResult', () => {
+  it('fetches the stored reply by requestId, and is undefined while it is still being answered', async () => {
+    request.mockResolvedValueOnce({ response: 'Done.', cells: [cell] });
+    expect((await fetchWorkbenchResult('a b'))?.cells).toHaveLength(1);
+    expect(request.mock.calls[0][0]).toBe('picsure/ai/workbench/chat/a%20b');
+    request.mockResolvedValueOnce(undefined);
+    expect(await fetchWorkbenchResult('r')).toBeUndefined();
+  });
+});
+
+describe('fetchView', () => {
+  it('fetches the view by reference and returns its items', async () => {
+    request.mockResolvedValue({ items: [{ kind: 'text', text: 'hi' }] });
+    expect(await fetchView('view/1')).toEqual([{ kind: 'text', text: 'hi' }]);
+    expect(request.mock.calls[0][0]).toBe('picsure/ai/workbench/view/view%2F1');
+  });
+
+  it('refuses items of an unknown kind', async () => {
+    request.mockResolvedValue({ items: [{ kind: 'html', html: '<b>x</b>' }] });
+    await expect(fetchView('v')).rejects.toThrow('Unexpected view');
+  });
+
+  it('refuses a table whose rows are not arrays', async () => {
+    request.mockResolvedValue({
+      items: [
+        { kind: 'table', columns: [{ name: 'a' }], rows: ['x'], totalRows: 1, truncated: false },
+      ],
+    });
+    await expect(fetchView('v')).rejects.toThrow('Unexpected view');
+  });
+});
+
+describe('downloadCode', () => {
+  it('asks for the conversation’s code in the chosen format and returns the bytes', async () => {
+    const bytes = new TextEncoder().encode('print(1)').buffer;
+    request.mockResolvedValue(bytes);
+    expect(await downloadCode('conv 1', 'py')).toBe(bytes);
+    expect(request.mock.calls[0][0]).toBe('picsure/ai/workbench/download');
+    expect(request.mock.calls[0][1]).toMatchObject({
+      query: { conversationId: 'conv 1', format: 'py' },
+    });
+  });
+
+  it('refuses a response that is not file bytes', async () => {
+    request.mockResolvedValue({ not: 'bytes' });
+    await expect(downloadCode('c', 'ipynb')).rejects.toThrow('Unexpected download');
+  });
+});
+
+describe('closeWorkbenchSession', () => {
+  it('sends a DELETE to the session endpoint', async () => {
+    request.mockResolvedValue({});
+    await closeWorkbenchSession();
+    expect(request.mock.calls[0][0]).toBe('picsure/ai/workbench/session');
+    expect(request.mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
+  });
+});

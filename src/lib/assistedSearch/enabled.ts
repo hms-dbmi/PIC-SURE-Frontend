@@ -16,3 +16,8 @@ export function assistedSearchEnabled(discover: boolean): boolean {
   const held = session.privileges;
   return offered && session.isLoggedIn && held.includes(PicsurePrivileges.ASSISTED_SEARCH);
 }
+
+/** The API has no workbench privilege of its own, so `ASSISTED_SEARCH` decides. */
+export function workbenchEnabled(): boolean {
+  return config.features.enableAnalysisWorkbench && assistedSearchEnabled(false);
+}

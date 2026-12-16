@@ -1,0 +1,144 @@
+<script lang="ts">
+  import Button from '#lib/ui/Button.svelte';
+  import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
+  import { createLog, log } from '#lib/telemetry/logger.ts';
+
+  import { closeWorkbenchSession, downloadCode, type DownloadFormat } from './api.ts';
+
+  interface Props {
+    conversationId: string | null;
+    /** A reply in the thread has cells whose session is still open. */
+    open: boolean;
+    closed: boolean;
+    busy: boolean;
+    onclosed: () => void;
+  }
+
+  let { conversationId, open, closed, busy, onclosed }: Props = $props();
+
+  const FILE_NAMES: Record<DownloadFormat, string> = { ipynb: 'analysis.ipynb', py: 'analysis.py' };
+
+  let working = $state(false);
+  let confirmClose = $state(false);
+  let error = $state('');
+  let downloaded = $state(false);
+
+  const status = (e: unknown) => (e as { status?: number } | undefined)?.status;
+  const serviceMessage = (e: unknown) => {
+    const message = (e as { body?: { message?: unknown } } | undefined)?.body?.message;
+    return typeof message === 'string' && message ? message : '';
+  };
+
+  function save(bytes: ArrayBuffer, name: string) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  async function download(format: DownloadFormat) {
+    if (!conversationId || working) return;
+    working = true;
+    error = '';
+    downloaded = false;
+    log(createLog('DOWNLOAD', 'chat.workbench.download', { format }));
+    try {
+      save(await downloadCode(conversationId, format), FILE_NAMES[format]);
+      downloaded = true;
+    } catch (e) {
+      error =
+        status(e) === 404
+          ? 'The analysis session has ended, so there is no code to download.'
+          : status(e) === 422 && serviceMessage(e)
+            ? serviceMessage(e)
+            : 'The code could not be downloaded. Try again.';
+    } finally {
+      working = false;
+    }
+  }
+
+  async function closeSession() {
+    working = true;
+    error = '';
+    downloaded = false;
+    log(createLog('CHAT', 'chat.workbench.close'));
+    try {
+      await closeWorkbenchSession();
+      onclosed();
+    } catch {
+      error = 'The session could not be closed. Try again.';
+    } finally {
+      working = false;
+    }
+  }
+</script>
+
+{#if open}
+  <div
+    class="flex flex-wrap items-center gap-2 border-t border-surface-200-800 px-5 py-2 text-sm"
+    data-testid="workbench-actions"
+  >
+    <span class="text-surface-600-400">Analysis session</span>
+    <Button
+      variant="tonal-surface"
+      size="sm"
+      disabled={busy || working}
+      onclick={() => download('ipynb')}
+      data-testid="workbench-download-ipynb">Download notebook (.ipynb)</Button
+    >
+    <Button
+      variant="tonal-surface"
+      size="sm"
+      disabled={busy || working}
+      onclick={() => download('py')}
+      data-testid="workbench-download-py">Download Python (.py)</Button
+    >
+    <Button
+      variant="soft"
+      size="sm"
+      class="ml-auto"
+      disabled={busy || working}
+      onclick={() => (confirmClose = true)}
+      data-testid="workbench-close">Close session</Button
+    >
+    {#if downloaded}
+      <p class="w-full text-xs" role="status" data-testid="workbench-download-note">
+        Downloaded the code only. Outputs (tables, figures and printed results) are not included.
+      </p>
+    {/if}
+    {#if error}
+      <p
+        class="w-full text-xs text-error-600-400"
+        role="alert"
+        data-testid="workbench-action-error"
+      >
+        {error}
+      </p>
+    {/if}
+  </div>
+{:else if closed}
+  <p
+    class="border-t border-surface-200-800 px-5 py-2 text-sm"
+    role="status"
+    data-testid="workbench-session-closed"
+  >
+    The analysis session is closed. Its results no longer open. Ask for another analysis to start a
+    new one.
+  </p>
+{/if}
+
+<ConfirmDialog
+  bind:open={confirmClose}
+  title="Close the analysis session"
+  confirmLabel="Close session"
+  onconfirm={closeSession}
+>
+  <p>
+    Close the session? Its loaded data and results are removed and no longer open. The code stays in
+    the chat, and you can start a new session by asking for another analysis.
+  </p>
+</ConfirmDialog>

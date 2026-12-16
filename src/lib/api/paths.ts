@@ -15,6 +15,10 @@ export const LocalServer = {
 
 export const Picsure = {
   Chat: `${PREFIX}/ai/chat`,
+  WorkbenchChat: `${PREFIX}/ai/workbench/chat`,
+  WorkbenchView: `${PREFIX}/ai/workbench/view`,
+  WorkbenchDownload: `${PREFIX}/ai/workbench/download`,
+  WorkbenchSession: `${PREFIX}/ai/workbench/session`,
   Concepts: `${DICT}/concepts`,
   Concept: {
     Detail: `${DICT}/concepts/detail`,

@@ -90,6 +90,17 @@ Each page gets one kind of count: the UI sends `openAccess: true` from Discover,
 
 The API enforces the same privilege: `POST /picsure/ai/chat` and `GET /picsure/ai/chat/{requestId}` answer 403 without it, so hiding the toggle is a convenience, not the access check. The backend switch `AI_ENABLED` is separate; when it is off the endpoints answer 404 (see the [ai-service README](https://github.com/hms-dbmi/pic-sure/blob/main/services/pic-sure-ai-service/README.md#who-may-use-the-assistant)). To try it locally with the e2e mock server, set `VITE_ENABLE_ASSISTED_SEARCH=true` and log in as the `assistant` persona.
 
+#### Analysis workbench
+
+On the Explorer the assistant can also run analysis code: cells, tables and figures in the chat, a download of the code, and closing the session. `workbenchEnabled()` (same file) turns it on:
+
+- The `ENABLE_ANALYSIS_WORKBENCH` feature flag (off by default) and the assistant on for the Explorer. The API has no separate workbench privilege, so `ASSISTED_SEARCH` is the one that counts.
+- The backend's `AI_WORKBENCH_ENABLED` (with `AI_ENABLED`); with either off the workbench endpoints answer 404.
+
+The chat then uses `/picsure/ai/workbench/chat` instead of `/picsure/ai/chat`. The endpoints the UI calls and the shapes it expects are in `src/lib/assistedSearch/workbench/api.ts` and `types.ts`; the API sides are proposed in `docs/secure-analysis-workbench/tracker/` and until they are built the UI runs on the mock server. Tables and figures are view-only, a UI promise and not a control: anything on screen can be copied.
+
+To try it with the mock server (`pnpm run mock-api`), set `VITE_ENABLE_ASSISTED_SEARCH=true` and `VITE_ENABLE_ANALYSIS_WORKBENCH=true`, log in as the `assistant` persona, and send a message containing `analyse`, `plot`, `table` or `cell`.
+
 ### Testing configuration
 
 - **e2e (Playwright):** use `mockApiConfig(page, { features, settings, branding })` from `tests/end-to-end/custom-context.ts` to set per-test feature/setting/branding rows. It works by seeding a cookie that `src/routes/+layout.server.ts` reads and applies to that `BrowserContext`'s requests only — real config, real backend calls, and other concurrent tests are unaffected. The override is only honored when the app is built/served with `--mode test` (how Playwright's `webServer` always runs it); it's inert in dev and production builds.

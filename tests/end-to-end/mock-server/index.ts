@@ -11,6 +11,7 @@
  * replicating backend business logic (search relevance, filter math, real query execution).
  */
 import { createServer } from 'node:http';
+import zlib from 'node:zlib';
 import { Picsure, Psama } from '../../../src/lib/api/paths';
 import {
   datasetDetails,
@@ -471,6 +472,15 @@ interface ChatReply {
   facets?: { category: string; name: string }[];
   search?: string;
   query?: { select: string[]; phenotypicClause: null; genomicFilters: never[] };
+  cohortLoads?: { rows: number; columns: number }[];
+  cells?: {
+    cellId: string;
+    language: 'python';
+    code: string;
+    outcome: 'SUCCEEDED' | 'ERRORED' | 'TIMED_OUT';
+    viewRef?: string;
+    change?: { kind: 'replaced'; by: string } | { kind: 'dropped' };
+  }[];
 }
 
 // Bounded so a long-running mock doesn't grow forever; the oldest entries drop first.
@@ -573,6 +583,177 @@ on('GET', path(`${Picsure.Chat}/:requestId`), ({ params, res }) => {
   if (reply) json(res, reply);
   else if (chatFailed.has(params.requestId)) json(res, { error: 'Mock chat failure' }, 500);
   else noContent(res, 202);
+});
+
+/* ---------------------------------------------------------------------------------------
+ * Analysis workbench chat (needs ENABLE_ASSISTED_SEARCH and ENABLE_ANALYSIS_WORKBENCH, and the `assistant` persona)
+ *
+ * POST /picsure/ai/workbench/chat answers like the plain chat, and a message with "analy", "plot",
+ * "table" or "cell" also gets cells: one with a table, one with a figure, one with text, one with a
+ * withheld item, one that timed out, one replaced and one dropped (the replaced one's output is gone,
+ * a 404), and a cohort load. Each cell's output is served by GET /picsure/ai/workbench/view/:ref.
+ * GET /picsure/ai/workbench/download?conversationId=&format=ipynb|py returns the kept code of a
+ * conversation that has had a workbench turn; DELETE /picsure/ai/workbench/session closes the
+ * session, after which every view is a 404 until the next workbench turn. Replies are kept by
+ * requestId like the plain chat.
+ * ------------------------------------------------------------------------------------- */
+
+function histogramPng(): string {
+  const width = 240;
+  const height = 140;
+  const bars = [30, 55, 90, 120, 100, 70, 40, 20];
+  const barWidth = 24;
+  const raw = Buffer.alloc((width * 3 + 1) * height, 255);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1);
+    raw[row] = 0; // filter: none
+    bars.forEach((h, i) => {
+      if (height - 10 - y > h || y >= height - 10) return;
+      for (let x = 12 + i * (barWidth + 1); x < 12 + i * (barWidth + 1) + barWidth; x++) {
+        raw.set([58, 110, 180], row + 1 + x * 3);
+      }
+    });
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]).toString('base64');
+}
+const HISTOGRAM_PNG = histogramPng();
+
+const workbenchViews: Record<string, unknown[]> = {
+  'view-table': [
+    {
+      kind: 'table',
+      columns: [{ name: 'age' }, { name: 'sex' }],
+      rows: Array.from({ length: 120 }, (_, i) => [20 + (i % 60), i % 2 ? 'F' : 'M']),
+      totalRows: 120,
+      truncated: false,
+    },
+  ],
+  'view-figure': [{ kind: 'figure', png: HISTOGRAM_PNG, alt: 'Age distribution' }],
+  'view-text': [{ kind: 'text', text: 'mean age: 44.2' }],
+  'view-withheld': [{ kind: 'withheld', reason: 'It listed one row per participant.' }],
+};
+
+const workbenchReply = (message: string): ChatReply => {
+  if (!/analy|plot|table|\bcell/i.test(message)) return cannedReply(message);
+  const code = (cellId: string, text: string) => ({
+    cellId,
+    language: 'python' as const,
+    code: text,
+    outcome: 'SUCCEEDED' as const,
+  });
+  return {
+    response: 'I loaded your cohort and ran the analysis.',
+    cohortLoads: [{ rows: 1204, columns: 7 }],
+    cells: [
+      { ...code('c1', 'df.head(120)'), viewRef: 'view-table' },
+      { ...code('c2', 'df.age.plot.hist()'), viewRef: 'view-figure' },
+      { ...code('c3', 'print(df.age.mean())'), viewRef: 'view-text' },
+      { ...code('c4', 'df.dump()'), viewRef: 'view-withheld' },
+      { ...code('c5', 'while True: pass'), outcome: 'TIMED_OUT' as const },
+      { ...code('c6', 'df.old()'), viewRef: 'view-gone', change: { kind: 'replaced', by: 'c7' } },
+      { ...code('c7', 'df.new()'), change: { kind: 'dropped' } },
+    ],
+  };
+};
+
+const workbenchReplies = new Map<string, ChatReply>();
+
+const workbenchConversations = new Set<string>();
+let workbenchSessionClosed = false;
+
+on('POST', path(Picsure.WorkbenchChat), async ({ body, res }) => {
+  const { message, requestId } = (body ?? {}) as ChatBody;
+  if (typeof message !== 'string' || !message.trim()) {
+    json(res, { error: 'message is required' }, 400);
+    return;
+  }
+  if (requestId && workbenchReplies.has(requestId)) {
+    json(res, { error: 'requestId already used' }, 422);
+    return;
+  }
+  const conversationId = (body as { conversationId?: string }).conversationId;
+  if (conversationId) workbenchConversations.add(conversationId);
+  workbenchSessionClosed = false;
+  await sleep(600);
+  const reply = workbenchReply(message);
+  if (requestId) {
+    workbenchReplies.set(requestId, reply);
+    if (workbenchReplies.size > CHAT_HISTORY_MAX)
+      workbenchReplies.delete(workbenchReplies.keys().next().value!);
+  }
+  json(res, reply);
+});
+
+on('GET', path(`${Picsure.WorkbenchChat}/:requestId`), ({ params, res }) => {
+  const reply = workbenchReplies.get(params.requestId);
+  if (reply) json(res, reply);
+  else noContent(res, 202);
+});
+
+on('GET', path(`${Picsure.WorkbenchView}/:ref`), ({ params, res }) => {
+  const items = workbenchViews[params.ref];
+  if (workbenchSessionClosed) {
+    json(res, { error: 'The session is closed' }, 404);
+    return;
+  }
+  if (items) json(res, { items });
+  else json(res, { error: 'This view is gone' }, 404);
+});
+
+const KEPT_CODE = ['df.head(120)', 'df.age.plot.hist()', 'print(df.age.mean())'];
+
+function notebookOf(code: string[]): string {
+  return JSON.stringify({
+    nbformat: 4,
+    nbformat_minor: 5,
+    metadata: { kernelspec: { name: 'python3', display_name: 'Python 3', language: 'python' } },
+    cells: code.map((source) => ({
+      cell_type: 'code',
+      metadata: {},
+      execution_count: null,
+      outputs: [],
+      source,
+    })),
+  });
+}
+
+on('GET', path(Picsure.WorkbenchDownload), ({ query, res }) => {
+  const conversationId = query.get('conversationId') ?? '';
+  const format = query.get('format');
+  if (!workbenchConversations.has(conversationId) || workbenchSessionClosed) {
+    json(res, { message: 'No analysis session for this conversation.' }, 404);
+    return;
+  }
+  if (format !== 'ipynb' && format !== 'py') {
+    json(res, { message: 'format must be ipynb or py' }, 400);
+    return;
+  }
+  const body = format === 'py' ? KEPT_CODE.join('\n\n') + '\n' : notebookOf(KEPT_CODE);
+  res.writeHead(200, { 'content-type': 'application/octet-stream' });
+  res.end(body);
+});
+
+on('DELETE', path(Picsure.WorkbenchSession), ({ res }) => {
+  workbenchSessionClosed = true;
+  res.writeHead(204);
+  res.end();
 });
 
 /* ---------------------------------------------------------------------------------------

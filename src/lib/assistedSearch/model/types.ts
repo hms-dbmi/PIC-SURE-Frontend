@@ -1,3 +1,4 @@
+import type { ChatCell, CohortLoad } from './../workbench/types.ts';
 import type { GenomicClause, PhenotypicClause } from '#lib/query/query.ts';
 
 /** The slimmed facet shape the AI service reads and writes; the UI's `Facet` is display state. */
@@ -38,6 +39,9 @@ export type ChatResponse = {
   search?: string;
   /** Something about the service itself, such as that the earlier conversation was closed for room. */
   notice?: string;
+  /** Workbench turns only. */
+  cells?: ChatCell[];
+  cohortLoads?: CohortLoad[];
 };
 
 export type ChatMessage = {
@@ -52,6 +56,9 @@ export type ChatMessage = {
   unloaded?: boolean;
   /** The service's note beside the reply, shown apart from it. */
   notice?: string;
+  /** The cells and cohort loads of a workbench reply; fetched back with the reply, never saved. */
+  cells?: ChatCell[];
+  cohortLoads?: CohortLoad[];
   /** Parts of the screen this reply changed. */
   changed?: ScreenPart[];
   /** The screen as it was before this reply changed it. */
@@ -59,6 +66,8 @@ export type ChatMessage = {
   /** The screen as it was just after this reply changed it; undo and redo only apply while it holds. */
   after?: ScreenState;
   undone?: boolean;
+  /** Saved with the thread, unlike `cells`. */
+  sessionClosed?: boolean;
   /** The researcher stopped waiting on this turn, so a refresh does not bring its reply back. */
   stopped?: boolean;
   /** The reply proposed changes that could not be put on screen. */

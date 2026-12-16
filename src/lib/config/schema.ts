@@ -23,6 +23,7 @@ export type Features = {
   discover: boolean;
   enableAssistedSearch: boolean;
   enableAssistedSearchDiscover: boolean;
+  enableAnalysisWorkbench: boolean;
   enableGENEQuery: boolean;
   enableSNPQuery: boolean;
   enforceTermsOfService: boolean;
@@ -242,6 +243,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       default: false,
       description:
         'Offers the AI-assisted search chat on the Discover (open access) page, to signed-in users holding the assisted-search privilege. Needs the AI service deployed behind the gateway; open-access visitors are not offered it.',
+    },
+    ENABLE_ANALYSIS_WORKBENCH: {
+      group: 'assistedSearch',
+      type: 'boolean',
+      default: false,
+      description:
+        'Offers the analysis workbench in the Explorer assistant chat (code cells, tables and figures), to signed-in users holding the assisted-search privilege. Needs ENABLE_ASSISTED_SEARCH and the AI service with its workbench switched on (AI_WORKBENCH_ENABLED).',
     },
 
     // --- Genomic Search ---
@@ -515,6 +523,7 @@ export function mapFeatures(apiFeatures: ConfigObject[]): Features {
     dashboardDrawer: parse('DASHBOARD_DRAWER'),
     enableAssistedSearch: parse('ENABLE_ASSISTED_SEARCH'),
     enableAssistedSearchDiscover: parse('ENABLE_ASSISTED_SEARCH_DISCOVER'),
+    enableAnalysisWorkbench: parse('ENABLE_ANALYSIS_WORKBENCH'),
     enableGENEQuery: parse('ENABLE_GENE_QUERY'),
     enableSNPQuery: parse('ENABLE_SNP_QUERY'),
     enforceTermsOfService: parse('ENFORCE_TOS_ACCEPT'),

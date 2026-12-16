@@ -3,6 +3,7 @@
   import { createLog, log } from '#lib/telemetry/logger.ts';
   import type { UndoState } from '../chat.svelte.ts';
   import { renderChatMarkdown } from '../model/markdown.ts';
+  import WorkbenchCells from '../workbench/WorkbenchCells.svelte';
   import type { ChatMessage, ScreenPart } from '../model/types.ts';
 
   interface Props {
@@ -28,6 +29,8 @@
     search: 'search',
   };
 
+  const plural = (n: number, word: string) =>
+    `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
   const isUser = $derived(message.role === 'user');
   const changedText = $derived(
     message.changed?.length
@@ -79,6 +82,14 @@
           />
         </div>
       </div>
+    {/if}
+    {#each message.cohortLoads ?? [] as load, index (index)}
+      <p class="mt-2 text-sm" data-testid="workbench-cohort-load">
+        Loaded {plural(load.rows, 'row')} and {plural(load.columns, 'column')}.
+      </p>
+    {/each}
+    {#if message.cells?.length}
+      <WorkbenchCells cells={message.cells} closed={message.sessionClosed} />
     {/if}
     {#if message.notice}
       <p class="mt-2 text-sm italic" data-testid="explorer-assistant-notice">

@@ -7,8 +7,9 @@
   import type { ChatSession } from '../chat.svelte.ts';
   import ChatInput from './ChatInput.svelte';
   import ChatMessage from './ChatMessage.svelte';
+  import WorkbenchActions from '../workbench/WorkbenchActions.svelte';
 
-  let { session }: { session: ChatSession } = $props();
+  let { session, workbench = false }: { session: ChatSession; workbench?: boolean } = $props();
 
   // The close button leaves the page when the panel hides, so focus moves to the toggle that
   // reopens it rather than falling back to the body.
@@ -153,6 +154,15 @@
       </div>
     {/if}
   </div>
+  {#if workbench}
+    <WorkbenchActions
+      conversationId={session.conversationId}
+      open={session.workbenchOpen}
+      closed={session.workbenchClosed}
+      busy={session.pending}
+      onclosed={() => session.markWorkbenchClosed()}
+    />
+  {/if}
   <ChatInput
     pending={session.pending}
     onsend={(text) => session.send(text)}

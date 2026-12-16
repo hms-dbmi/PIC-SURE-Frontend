@@ -203,6 +203,10 @@ describe('mapFeatures / mapSettings / mapBranding - regression baseline', () => 
     );
     for (const key of assistantFlags) expect(features[key], key).toBe(false);
   });
+
+  it('resolves the workbench flag to off when no API rows and no env vars are set', () => {
+    expect(mapFeatures([]).enableAnalysisWorkbench).toBe(false);
+  });
 });
 
 describe('resolveConfigMap - layering', () => {

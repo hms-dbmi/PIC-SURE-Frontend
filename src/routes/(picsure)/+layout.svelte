@@ -21,6 +21,7 @@
     AssistedSearch,
     ClearNote,
     assistedSearchEnabled,
+    workbenchEnabled,
   } from '#lib/assistedSearch/index.ts';
 
   let { children }: { children?: Snippet } = $props();
@@ -88,7 +89,7 @@
   {/snippet}
   {#snippet pageTop()}
     {#if showAssistedSearch}
-      <AssistedSearch session={chat} />
+      <AssistedSearch session={chat} workbench={workbenchEnabled()} />
     {/if}
   {/snippet}
   {@render children?.()}

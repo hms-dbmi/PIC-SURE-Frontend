@@ -57,6 +57,8 @@ const forStorage = (m: ChatMessage): ChatMessage => {
   if (m.role !== 'assistant') return m;
   const saved = { ...m, text: '' };
   delete saved.notice;
+  delete saved.cells;
+  delete saved.cohortLoads;
   delete saved.unloaded;
   delete saved.loading;
   if (m.failed) {
@@ -222,6 +224,10 @@ export class ChatSession {
               reply.text = result.response;
               if (result.notice) reply.notice = result.notice;
               else delete reply.notice;
+              if (result.cells?.length) reply.cells = result.cells;
+              else delete reply.cells;
+              if (result.cohortLoads?.length) reply.cohortLoads = result.cohortLoads;
+              else delete reply.cohortLoads;
             } else {
               reply.text = REPLY_NOT_LOADED;
               reply.unloaded = true;
@@ -232,6 +238,8 @@ export class ChatSession {
               reply.failed = true;
               for (const key of [
                 'notice',
+                'cells',
+                'cohortLoads',
                 'changed',
                 'before',
                 'after',
@@ -289,6 +297,27 @@ export class ChatSession {
       clearTimeout(timer);
       signal.removeEventListener('abort', relay);
     }
+  }
+
+  get conversationId(): string | null {
+    return this.#conversationId;
+  }
+
+  /** Whether a reply in the thread has cells whose session is still open. */
+  get workbenchOpen(): boolean {
+    return this.messages.some((m) => m.cells?.length && !m.sessionClosed);
+  }
+
+  /** Whether every reply that ran code belongs to a session the researcher closed. */
+  get workbenchClosed(): boolean {
+    const ran = this.messages.filter((m) => m.cells?.length || m.sessionClosed);
+    return ran.length > 0 && ran.every((m) => m.sessionClosed);
+  }
+
+  /** Marks the replies so far only, so a later turn that runs code starts a new session. */
+  markWorkbenchClosed(): void {
+    for (const m of this.messages) if (m.cells?.length) m.sessionClosed = true;
+    this.#persist(false);
   }
 
   async send(text: string): Promise<void> {
@@ -443,6 +472,8 @@ export class ChatSession {
     const changes = changedParts(response, current);
     const reply: ChatMessage = { id: requestId, role: 'assistant', text: response.response };
     if (response.notice) reply.notice = response.notice;
+    if (response.cells?.length) reply.cells = response.cells;
+    if (response.cohortLoads?.length) reply.cohortLoads = response.cohortLoads;
     this.#deps.log?.('chat.response', { requestId, changed: partsOf(changes) });
 
     if (partsOf(changes).length) {

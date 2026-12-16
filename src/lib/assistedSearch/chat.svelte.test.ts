@@ -1288,3 +1288,160 @@ describe('ChatSession recovery never runs a turn twice', () => {
     });
   });
 });
+
+describe('workbench replies', () => {
+  const withCells = (response: string) => ({ response, cells: [cell] });
+  const fakeStore = (initial: SavedChat | null = null) => {
+    let saved = initial;
+    return {
+      load: vi.fn(() => saved),
+      save: vi.fn((chat: SavedChat) => {
+        saved = chat;
+      }),
+      clear: vi.fn(() => {
+        saved = null;
+      }),
+    };
+  };
+
+  const cell = {
+    cellId: 'c1',
+    language: 'python' as const,
+    code: 'print(1)',
+    outcome: 'SUCCEEDED' as const,
+    viewRef: 'view-1',
+  };
+
+  const workbenchSession = (reply: ChatResponse) => {
+    let screen = {
+      query: { select: [], phenotypicClause: null, genomicFilters: [] },
+      facets: [],
+      search: '',
+    } as ScreenState;
+    let id = 0;
+    const saved: SavedChat[] = [];
+    const deps: ChatDeps = {
+      readScreen: () => screen,
+      applyScreen: async (parts) => {
+        screen = { ...screen, ...parts };
+      },
+      send: vi.fn(async () => reply),
+      fetchResult: vi.fn(async () => reply),
+      newId: () => `id-${++id}`,
+      store: {
+        load: () => saved.at(-1) ?? null,
+        save: (c) => saved.push(structuredClone(c)),
+        clear: () => {},
+      },
+    };
+    return { chat: new ChatSession(deps), saved, deps };
+  };
+
+  it('keeps the cells and cohort loads on the reply', async () => {
+    const { chat } = workbenchSession({
+      response: 'Done.',
+      cells: [cell],
+      cohortLoads: [{ rows: 10, columns: 3 }],
+    });
+    await chat.send('analyse');
+    const reply = chat.messages.find((m) => m.role === 'assistant');
+    expect(reply?.cells).toEqual([cell]);
+    expect(reply?.cohortLoads).toEqual([{ rows: 10, columns: 3 }]);
+  });
+
+  it('brings the cells and cohort loads back with the reply after a refresh', async () => {
+    const store = fakeStore();
+    await setup({ store }).chat.send('analyse');
+    const second = setup({
+      store,
+      fetchResult: vi.fn(async () => ({
+        response: 'Done.',
+        cells: [cell],
+        cohortLoads: [{ rows: 10, columns: 3 }],
+      })),
+    });
+    await second.chat.restore();
+    expect(second.chat.messages[1]).toMatchObject({
+      text: 'Done.',
+      cells: [cell],
+      cohortLoads: [{ rows: 10, columns: 3 }],
+    });
+  });
+
+  it('shows no cells after a refresh when the stored reply has none', async () => {
+    const store = fakeStore();
+    await setup({ store }).chat.send('hello');
+    const second = setup({ store, fetchResult: vi.fn(async () => ({ response: 'Hi.' })) });
+    await second.chat.restore();
+    expect(second.chat.messages[1].cells).toBeUndefined();
+    expect(second.chat.messages[1].cohortLoads).toBeUndefined();
+  });
+
+  it('knows its conversation id once a message has been sent', async () => {
+    const { chat, deps } = workbenchSession(withCells('Done.'));
+    expect(chat.conversationId).toBeNull();
+    await chat.send('analyse');
+    const sent = vi.mocked(deps.send).mock.calls[0][0];
+    expect(chat.conversationId).toBeTruthy();
+    expect(chat.conversationId).toBe(sent.conversationId);
+  });
+
+  it('has an open workbench session only while a reply with cells is not closed', async () => {
+    const { chat } = workbenchSession(withCells('Done.'));
+    expect(chat.workbenchOpen).toBe(false);
+    await chat.send('analyse');
+    expect(chat.workbenchOpen).toBe(true);
+    expect(chat.workbenchClosed).toBe(false);
+
+    chat.markWorkbenchClosed();
+    expect(chat.workbenchOpen).toBe(false);
+    expect(chat.workbenchClosed).toBe(true);
+    expect(chat.messages.find((m) => m.role === 'assistant')?.sessionClosed).toBe(true);
+  });
+
+  it('opens a new session when the next turn runs code again', async () => {
+    const { chat } = workbenchSession(withCells('Done.'));
+    await chat.send('analyse');
+    chat.markWorkbenchClosed();
+    await chat.send('again');
+    expect(chat.workbenchOpen).toBe(true);
+    expect(chat.workbenchClosed).toBe(false);
+    const [first, second] = chat.messages.filter((m) => m.role === 'assistant');
+    expect(first.sessionClosed).toBe(true);
+    expect(second.sessionClosed).toBeUndefined();
+  });
+
+  it('keeps a closed session closed after a refresh', async () => {
+    const store = fakeStore();
+    const first = setup({ store, send: vi.fn(async () => withCells('Done.')) });
+    await first.chat.send('analyse');
+    first.chat.markWorkbenchClosed();
+
+    const second = setup({ store, fetchResult: vi.fn(async () => withCells('Done.')) });
+    await second.chat.restore();
+    expect(second.chat.workbenchClosed).toBe(true);
+    expect(second.chat.workbenchOpen).toBe(false);
+  });
+
+  it('forgets the session state on reset', async () => {
+    const { chat } = workbenchSession(withCells('Done.'));
+    await chat.send('analyse');
+    chat.reset();
+    expect(chat.workbenchOpen).toBe(false);
+    expect(chat.workbenchClosed).toBe(false);
+    expect(chat.conversationId).toBeNull();
+  });
+
+  it('never saves the cells or cohort loads, which come back with the reply', async () => {
+    const { chat, saved } = workbenchSession({
+      response: 'Done.',
+      cells: [cell],
+      cohortLoads: [{ rows: 10, columns: 3 }],
+    });
+    await chat.send('analyse');
+    const reply = saved.at(-1)?.messages.find((m) => m.role === 'assistant');
+    expect(reply).toBeTruthy();
+    expect(reply?.cells).toBeUndefined();
+    expect(reply?.cohortLoads).toBeUndefined();
+  });
+});

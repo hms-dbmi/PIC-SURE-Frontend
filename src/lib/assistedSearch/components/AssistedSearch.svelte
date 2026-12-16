@@ -4,7 +4,7 @@
   import type { ChatSession } from '../chat.svelte.ts';
   import ChatWindow from './ChatWindow.svelte';
 
-  let { session }: { session: ChatSession } = $props();
+  let { session, workbench = false }: { session: ChatSession; workbench?: boolean } = $props();
 
   const reducedMotion =
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,5 +20,5 @@
   data-testid="explorer-assistant"
   transition:slide|global={{ duration: reducedMotion ? 0 : 200 }}
 >
-  <ChatWindow {session} />
+  <ChatWindow {session} {workbench} />
 </div>

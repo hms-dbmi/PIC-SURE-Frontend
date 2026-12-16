@@ -7,7 +7,7 @@ const CHAT = Picsure.Chat;
 const isOptional = (value: unknown, ok: (v: unknown) => boolean) =>
   value === undefined || value === null || ok(value);
 
-function isResponse(body: unknown): body is ChatResponse {
+export function isChatResponse(body: unknown): body is ChatResponse {
   if (!body || typeof body !== 'object') return false;
   const r = body as Record<string, unknown>;
   return (
@@ -31,7 +31,7 @@ function isResponse(body: unknown): body is ChatResponse {
 }
 
 function asResponse(body: unknown): ChatResponse {
-  if (isResponse(body)) return body;
+  if (isChatResponse(body)) return body;
   throw new Error('Unexpected chat response');
 }
 
