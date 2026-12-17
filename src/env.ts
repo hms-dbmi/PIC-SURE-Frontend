@@ -5,4 +5,5 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 export const variables = defineEnvVars({
   LOGGING_API_KEY: { schema: (input) => input ?? '' },
   LOGGING_TARGET: { schema: (input) => input ?? '' },
+  IDENTITY_TARGET: { schema: (input) => input ?? '' },
 });

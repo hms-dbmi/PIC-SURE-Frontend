@@ -4,8 +4,8 @@
 
   import {
     type PlotMeta,
-    type PlotlyNewPlot,
-    defaultPlotlyConfig,
+    type PlotlyApi,
+    plotConfig,
   } from '#lib/explorer/visualizations/plotly.ts';
 
   interface Props {
@@ -13,10 +13,10 @@
     data: Data[];
     meta: PlotMeta;
     layout: Partial<Layout>;
-    newPlot: PlotlyNewPlot;
+    plotly: PlotlyApi;
   }
 
-  let { index, data, meta, layout, newPlot }: Props = $props();
+  let { index, data, meta, layout, plotly }: Props = $props();
 
   const screenReaderText = $derived(
     meta.isCategorical
@@ -27,12 +27,7 @@
   let plotContainer: Root = $state('');
 
   onMount(async () => {
-    newPlot(plotContainer, data, layout, {
-      ...defaultPlotlyConfig,
-      toImageButtonOptions: {
-        filename: meta.unformatedTitle,
-      },
-    });
+    plotly.newPlot(plotContainer, data, layout, plotConfig(plotly, meta));
   });
 </script>
 

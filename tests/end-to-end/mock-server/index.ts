@@ -447,12 +447,36 @@ on('PATCH', path(Psama.Users), ({ body, res }) => {
 on('GET', path(Psama.Application), ({ res }) => json(res, state.applications));
 
 /* ---------------------------------------------------------------------------------------
- * Logging - src/routes/api/v1/log forwards here when LOGGING_TARGET points at this server
- * (see .env.example); just swallow the event, nothing reads it back locally.
+ * Logging - src/routes/api/v1/log forwards here when LOGGING_TARGET points at this server, and
+ * checks tokens here when IDENTITY_TARGET does (see .env.example); just swallow the event,
+ * nothing reads it back locally.
  * ------------------------------------------------------------------------------------- */
 
 on('POST', path('picsure/logging/audit'), ({ res }) => {
   noContent(res, 202);
+});
+
+// The log route checks the caller's token here when IDENTITY_TARGET points at this server. Every
+// token with a sub counts as correctly signed.
+on('POST', path('psama/token/identity'), ({ body, res }) => {
+  const token =
+    typeof body === 'object' && body !== null && 'token' in body && typeof body.token === 'string'
+      ? body.token
+      : '';
+  let claims: unknown;
+  try {
+    claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
+  } catch {
+    claims = undefined;
+  }
+  const sub =
+    typeof claims === 'object' &&
+    claims !== null &&
+    'sub' in claims &&
+    typeof claims.sub === 'string'
+      ? claims.sub
+      : null;
+  json(res, { verified: sub !== null, sub });
 });
 
 const server = createServer((req, res) => {
