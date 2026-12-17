@@ -1,35 +1,47 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { exportState } from '#lib/explorer/export/export.svelte.ts';
+  import { formatCount, pluralize } from '#lib/query/counts/format.ts';
   import { resultCountsState } from '#lib/query/counts/resultCounts.svelte.ts';
 
+  let { participants, dataPoints }: { participants?: number; dataPoints?: number } = $props();
+
+  const sizeCheck = $derived(exportState.sizeCheck);
+  const countFailed = $derived(
+    !exportState.savedDataset && resultCountsState.snapshot.summary.hasError,
+  );
+  const participantCount = $derived(
+    participants ??
+      (sizeCheck === 'pending' ? '…' : countFailed ? undefined : exportState.cohortTotal),
+  );
+  const dataPointCount = $derived(
+    dataPoints ??
+      (sizeCheck === 'pending'
+        ? '…'
+        : sizeCheck === 'unknown'
+          ? undefined
+          : exportState.dataPoints),
+  );
+
   onMount(async () => {
-    await resultCountsState.ensureLoaded(() => false);
+    if (!exportState.savedDataset) await resultCountsState.ensureLoaded(() => false);
   });
 </script>
 
-<div id="export-summary-stats" class="w-full flex justify-evenly mb-5 pb-2">
-  <div id="export-summary" class="w-full grid grid-flow-col auto-cols-auto">
-    <div class="text-xl">
-      <label for="export-summary" class="mr-8 font-bold">Summary:</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-participants" class="mr-2">{resultCountsState.total}</span>
-      <label for="export-summary-participants">Participants</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-variables" class="mr-2">{exportState.variableCount}</span>
-      <label for="export-summary-variables">Variables</label>
-    </div>
-    <div class="flex justify-left text-xl font-light">
-      <span id="export-summary-data-points" class="mr-2">{exportState.dataPoints ?? 0}</span>
-      <label for="export-summary-data-points">Data Points</label>
-    </div>
-  </div>
+<div id="export-summary-stats" class="mb-5 self-start text-base text-surface-600">
+  {#if participantCount === undefined}
+    <span id="export-summary-participants">participants unavailable</span>
+  {:else}
+    <span id="export-summary-participants">{formatCount(participantCount)}</span>
+    {pluralize(participantCount, 'participant', 'participants')}
+  {/if}
+  ·
+  <span id="export-summary-variables">{formatCount(exportState.variableCount)}</span>
+  {pluralize(exportState.variableCount, 'variable', 'variables')} selected ·
+  {#if dataPointCount === undefined}
+    <span id="export-summary-data-points">data points unavailable</span>
+  {:else}
+    <span id="export-summary-data-points">{formatCount(dataPointCount)}</span>
+    {pluralize(dataPointCount, 'data point', 'data points')}
+  {/if}
 </div>
-
-<style>
-  #export-summary-stats {
-    border-bottom: 1px solid #888888;
-  }
-</style>

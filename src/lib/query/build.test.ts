@@ -20,7 +20,7 @@ import {
   type FilterInterface,
 } from '#lib/query/filter.svelte.ts';
 import { LogicTree } from '#lib/query/logicTree.svelte.ts';
-import { Operator, queryLeaves } from '#lib/query/query.ts';
+import { Operator, queryLeaves, type Query } from '#lib/query/query.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
 import { buildRequest, filterConcepts } from '#lib/query/build.ts';
 
@@ -355,5 +355,25 @@ describe('QueryBuilder request JSON', () => {
       return query;
     });
     expect(request.query.select).toEqual(['\\a\\', '\\p\\c1\\', '\\p\\c1\\g\\', '\\b\\']);
+  });
+});
+
+describe('sample exports', () => {
+  const body = (edit?: (query: Query) => Query) =>
+    JSON.stringify(buildRequest(filterState.queryFilters, 'DATAFRAME', edit));
+
+  it('leaves a full export body unchanged, even with sample set to false', () => {
+    expect(body((query) => ({ ...query, sample: false }))).toBe(body());
+    expect(body()).not.toContain('sample');
+  });
+
+  it('adds only sample to the body of a sample export', () => {
+    const request = buildRequest(filterState.queryFilters, 'DATAFRAME', (query) => ({
+      ...query,
+      sample: true,
+    }));
+    const { sample, ...fullQuery } = request.query;
+    expect(sample).toBe(true);
+    expect(JSON.stringify({ query: fullQuery })).toBe(body());
   });
 });

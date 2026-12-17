@@ -35,28 +35,36 @@
     oncopy,
   }: Props = $props();
 
-  let copied = $state(false);
+  let result = $state<'copied' | 'failed'>();
+  let open = $state(false);
   let resetTimer: ReturnType<typeof setTimeout>;
 
+  const copied = $derived(result === 'copied');
   const activeIcon = $derived(copied ? altIcon : icon);
   const activeButtonText = $derived(copied ? altText : text);
 
-  async function updateButton() {
+  async function copy() {
+    let ok = true;
     try {
       await navigator.clipboard.writeText(itemToCopy);
     } catch {
-      return;
+      ok = false;
     }
     clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => (copied = false), 4500);
-    copied = true;
-    oncopy?.();
+    result = ok ? 'copied' : 'failed';
+    open = true;
+    resetTimer = setTimeout(() => {
+      result = undefined;
+      open = false;
+    }, 4500);
+    if (ok) oncopy?.();
   }
 </script>
 
 <Popover
   data-testid={testid || 'ui-copy'}
-  onopen={updateButton}
+  bind:open
+  triggerTypes={[]}
   color="secondary"
   placement="bottom"
 >
@@ -72,7 +80,7 @@
       onclick={(event: MouseEvent) => {
         // Keeps the click from reaching a clickable table row around the button.
         event.stopPropagation();
-        props.onclick?.(event);
+        void copy();
       }}
     >
       {#if useIcon}
@@ -82,5 +90,5 @@
       {/if}
     </Button>
   {/snippet}
-  {altText}
+  {result === 'failed' ? 'Copy failed' : altText}
 </Popover>

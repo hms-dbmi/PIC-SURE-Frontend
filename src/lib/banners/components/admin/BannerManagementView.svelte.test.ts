@@ -584,6 +584,58 @@ describe('BannerManagementView', () => {
     expect(reorderBanners).toHaveBeenCalledWith([third.uuid, base.uuid]);
   });
 
+  it('keeps a banner disabled during a drag out of the order when that drag is cancelled', async () => {
+    const third = {
+      ...base,
+      uuid: '66666666-6666-6666-6666-666666666666',
+      htmlContent: '<p>Third active notice</p>',
+      title: 'Third notice',
+      priority: 12,
+    };
+    const disabled = {
+      ...scheduled,
+      status: 'DISABLED' as const,
+      lifecycle: 'DISABLED' as const,
+      disabledAt: '2026-08-27T13:00:00Z',
+      disabledBy: 'super-id',
+    };
+    let resolveDisable!: (banner: ManagedBanner) => void;
+    vi.mocked(getManagedBanners).mockResolvedValue([base, scheduled, third]);
+    vi.mocked(disableBanner).mockReturnValue(
+      new Promise<ManagedBanner>((resolve) => (resolveDisable = resolve)),
+    );
+    render(BannerManagementView);
+    await screen.findByText('System maintenance tonight');
+
+    const scheduledRow = document.querySelector<HTMLElement>(
+      `[data-banner-row="${scheduled.uuid}"]`,
+    )!;
+    await fireEvent.click(within(scheduledRow).getByRole('button', { name: /^Details for / }));
+    await fireEvent.click(
+      within(scheduledRow).getByRole('button', { name: /^Disable banner for / }),
+    );
+    await fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Yes' }),
+    );
+    await waitFor(() => expect(disableBanner).toHaveBeenCalledOnce());
+
+    // The keyboard drag starts while the disable request is still in flight.
+    const shared = globalThis as typeof globalThis & { __bannerDndEvent?: unknown };
+    shared.__bannerDndEvent = { operation: { source: { id: third.uuid }, target: null } };
+    await fireEvent.click(screen.getByTestId('dnd-start'));
+    resolveDisable(disabled);
+    await waitFor(() => expect(bannerRowOrder()).toEqual([base.uuid, third.uuid]));
+    shared.__bannerDndEvent = {
+      operation: { source: { id: third.uuid }, target: null },
+      canceled: true,
+    };
+    await fireEvent.click(screen.getByTestId('dnd-end'));
+
+    expect(bannerRowOrder()).toEqual([base.uuid, third.uuid]);
+    expect(screen.queryByText('Position 3')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save order' })).not.toBeInTheDocument();
+  });
+
   it('groups loaded rows under lifecycle tabs and filters plain text without pagination', async () => {
     const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
     render(BannerManagementView);

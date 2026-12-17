@@ -67,13 +67,16 @@
   }
 
   async function resetField() {
-    if (!apiRow?.uuid) return;
+    if (saving || !apiRow?.uuid) return;
+    saving = true;
     try {
       await adminConfig.remove(kind, apiRow.uuid);
       toaster.success({ title: `Reset ${label} to default` });
     } catch (e) {
       console.error(e);
       toaster.error({ title: `Failed to reset ${label}` });
+    } finally {
+      saving = false;
     }
   }
 </script>
@@ -129,7 +132,7 @@
             type="button"
             class="text-xs font-semibold opacity-70 hover:opacity-100 hover:underline"
             data-testid={`admin-config-field-reset-${schema.name}`}
-            disabled={editDisabled}
+            disabled={editDisabled || saving}
             onclick={resetField}
           >
             Reset to default

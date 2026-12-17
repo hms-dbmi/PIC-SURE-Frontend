@@ -57,9 +57,7 @@ describe('configCache', () => {
         import.meta.env[key] = savedEnv[key];
       }
     }
-    vi.mocked(console.error).mockRestore();
-    vi.mocked(console.warn).mockRestore();
-    vi.mocked(console.log).mockRestore();
+    vi.restoreAllMocks();
   });
 
   it('caches a kind that succeeds even though another kind fails', async () => {
@@ -115,15 +113,142 @@ describe('configCache', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(settingsAttempts).toBe(1);
 
+    vi.advanceTimersByTime(30_000);
     const second = getConfig();
     await vi.runAllTimersAsync();
     const result = await second;
 
     // features/branding are still fresh and shouldn't be re-fetched; settings failed
-    // last time so it's retried.
+    // and its cooldown has passed, so it's retried.
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(settingsAttempts).toBe(2);
     expect(result.features).toEqual(featuresData);
     expect(result.settings).toEqual([]);
+  });
+
+  it('serves cached data without fetching or sleeping during the cooldown after a failure', async () => {
+    fetchMock.mockRejectedValue(new Error('network error'));
+
+    const { getConfig } = await loadConfigCache();
+
+    const first = getConfig();
+    await vi.runAllTimersAsync();
+    await first;
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(29_999);
+    // Awaited without running timers, so it resolves without any backoff sleep.
+    await getConfig();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(1);
+    const afterCooldown = getConfig();
+    await vi.runAllTimersAsync();
+    await afterCooldown;
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('fetches on a forced refresh during the cooldown', async () => {
+    fetchMock.mockRejectedValue(new Error('network error'));
+
+    const { getConfig } = await loadConfigCache();
+    const first = getConfig();
+    await vi.runAllTimersAsync();
+    await first;
+
+    const featuresData = [{ name: 'FEATURE_A', value: 'true' }];
+    fetchMock.mockResolvedValue(jsonResponse(featuresData));
+    const forced = getConfig(true);
+    await vi.runAllTimersAsync();
+    const result = await forced;
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(result.features).toEqual(featuresData);
+  });
+
+  it('gives a forced refresh rows from a request that started after it was called', async () => {
+    let value = 'old';
+    const pending: Array<() => void> = [];
+    fetchMock.mockImplementation(() => {
+      const rows = [{ name: 'X', value }];
+      return new Promise((resolve) => pending.push(() => resolve(jsonResponse(rows))));
+    });
+
+    const { getConfig } = await loadConfigCache();
+
+    const unforced = getConfig();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    value = 'new';
+    const forced = getConfig(true);
+    pending.splice(0).forEach((release) => release());
+    await unforced;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    pending.splice(0).forEach((release) => release());
+
+    const result = await forced;
+    expect(result.features).toEqual([{ name: 'X', value: 'new' }]);
+  });
+
+  it('shares one fetch between concurrent unforced callers', async () => {
+    fetchMock.mockResolvedValue(jsonResponse([]));
+
+    const { getConfig } = await loadConfigCache();
+    const both = Promise.all([getConfig(), getConfig()]);
+    await vi.runAllTimersAsync();
+    await both;
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps cached data when a forced refresh fails', async () => {
+    const featuresData = [{ name: 'FEATURE_A', value: 'true' }];
+    fetchMock.mockResolvedValue(jsonResponse(featuresData));
+
+    const { getConfig } = await loadConfigCache();
+    const first = getConfig();
+    await vi.runAllTimersAsync();
+    await first;
+
+    fetchMock.mockRejectedValue(new Error('network error'));
+    const forced = getConfig(true);
+    await vi.runAllTimersAsync();
+    const result = await forced;
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(result.features).toEqual(featuresData);
+  });
+
+  it('starts the cache TTL when a fetch completes, not when it starts', async () => {
+    import.meta.env.VITE_MAX_CONFIG_RETRIES = '1';
+    // No jitter, so every kind's single 5s backoff ends at the same moment.
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    let attempts = 0;
+    fetchMock.mockImplementation(() => {
+      attempts += 1;
+      return attempts <= 3
+        ? Promise.reject(new Error('network error'))
+        : Promise.resolve(jsonResponse([]));
+    });
+
+    const { getConfig } = await loadConfigCache();
+    const start = Date.now();
+    const first = getConfig();
+    await vi.runAllTimersAsync();
+    await first;
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(Date.now() - start).toBe(5000);
+
+    vi.advanceTimersByTime(4 * 60 * 60 * 1000 - 1);
+    await getConfig();
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+
+    vi.advanceTimersByTime(1);
+    const expired = getConfig();
+    await vi.runAllTimersAsync();
+    await expired;
+    expect(fetchMock).toHaveBeenCalledTimes(9);
   });
 });

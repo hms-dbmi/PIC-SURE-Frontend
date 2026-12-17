@@ -26,7 +26,12 @@ import {
 } from '#lib/banners/model/schedule.ts';
 import { toaster } from '#lib/ui/toaster.ts';
 
-export type BannerEditorMode = 'create' | 'edit' | 'restore';
+/** What the editor opens on: a new banner, or an existing one to edit or restore a copy of. */
+export type BannerEditorView =
+  | { kind: 'create' }
+  | { kind: 'edit' | 'restore'; banner: ManagedBanner };
+/** What the banner management view shows: the list, or the editor. */
+export type BannerView = { kind: 'list' } | BannerEditorView;
 export type TargetedPage = Exclude<BannerPageTarget, { kind: 'ALL' }>;
 type PublishIntent = 'restore' | 'schedule-restore' | 'update-published' | 'schedule' | 'publish';
 
@@ -90,7 +95,7 @@ function targetedPages(targets: BannerPageTarget[]): TargetedPage[] {
  */
 export class BannerDraftForm {
   readonly banner: ManagedBanner | null;
-  readonly mode: BannerEditorMode;
+  readonly mode: BannerEditorView['kind'];
   readonly timeZone: string;
   readonly #initialStartLocal: string;
   readonly #initialEndLocal: string;
@@ -113,11 +118,9 @@ export class BannerDraftForm {
   working: 'save' | 'publish' | null = $state(null);
   #savedSnapshot = $state('');
 
-  constructor(
-    banner: ManagedBanner | null,
-    mode: BannerEditorMode = banner ? 'edit' : 'create',
-    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-  ) {
+  constructor(view: BannerEditorView, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+    const banner = view.kind === 'create' ? null : view.banner;
+    const mode = view.kind;
     this.banner = banner;
     this.mode = mode;
     this.timeZone = timeZone;

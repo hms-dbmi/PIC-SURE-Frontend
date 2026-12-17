@@ -50,8 +50,9 @@ const disconnected: SessionShell = {
   showAccessUnavailable: () => {},
 };
 
-// A 401 has already started a logout, which navigates to /login. Callers that retried, toasted
-// or navigated on top of it would race that logout.
+// A 401 has already started a logout, which navigates to /login, or answers a token that has
+// since been replaced or removed. Callers that retried, toasted or navigated on top of it would
+// race that logout or act on a token that is no longer current.
 const sessionEndedBy = (error: unknown) =>
   error instanceof ApiError && error.code === 'unauthorized';
 
@@ -136,7 +137,7 @@ export class Session {
       console.log('Clearing expired token from storage.');
       this.clear();
       log(createLog('AUTH', 'session.expired'));
-    } else {
+    } else if (token) {
       this.#token = token;
       this.user = restoreUser();
     }
@@ -453,9 +454,12 @@ export class Session {
     }
   }
 
-  /** Takes a refreshed token for the signed-in user. One that arrives after a logout is ignored. */
+  /**
+   * Takes a refreshed token for the signed-in user. One that arrives during or after a logout is
+   * ignored.
+   */
   refresh(token: string): Promise<void> {
-    if (!untrack(() => this.isLoggedIn)) return Promise.resolve();
+    if (this.#pendingLogout || !untrack(() => this.isLoggedIn)) return Promise.resolve();
     return this.login(token);
   }
 

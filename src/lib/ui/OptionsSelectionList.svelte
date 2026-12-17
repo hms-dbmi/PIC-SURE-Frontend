@@ -34,7 +34,6 @@
     onselectall,
   }: Props = $props();
 
-  let currentlyLoadingSelected: boolean = $state(false);
   let unselectedOptionsContainer: HTMLElement = $state() as HTMLElement;
   let selectedOptionsContainer: HTMLElement = $state() as HTMLElement;
 
@@ -58,11 +57,9 @@
 
   function loadMoreSelectedOptions() {
     if (!selectedOptionsContainer) return;
-    currentlyLoadingSelected = true;
     if (shouldLoadMore(selectedOptionsContainer, allSelectedOptionsLoaded)) {
       selectedOptionEndLocation = selectedOptionEndLocation + 20;
     }
-    currentlyLoadingSelected = false;
   }
 
   function onSearch() {
@@ -207,9 +204,6 @@
             {option}
           </label>
         {/each}
-        {#if currentlyLoadingSelected}
-          <Loading />
-        {/if}
       </div>
     </section>
   </div>

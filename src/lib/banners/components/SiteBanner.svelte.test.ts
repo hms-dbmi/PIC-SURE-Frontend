@@ -12,7 +12,8 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   },
 }));
 
-vi.mock('#lib/telemetry/logger.ts', () => ({
+vi.mock('#lib/telemetry/logger.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#lib/telemetry/logger.ts')>()),
   log: vi.fn(),
   createLog: vi.fn((eventType: string, action: string, metadata: unknown) => ({
     event_type: eventType,

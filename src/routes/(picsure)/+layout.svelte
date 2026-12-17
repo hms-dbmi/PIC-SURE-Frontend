@@ -18,7 +18,6 @@
   import FilterWarning from '#lib/explorer/components/FilterWarning.svelte';
 
   let { children }: { children?: Snippet } = $props();
-  let filterWarningModal: boolean = $state(false);
   let filterWarningTrigger: HTMLElement | undefined = $state();
   setTableEvents(tableEvents);
 
@@ -53,13 +52,12 @@
       const active = document.activeElement;
       filterWarningTrigger =
         active instanceof HTMLElement && active !== document.body ? active : undefined;
-      filterWarningModal = true;
     }
   });
 </script>
 
 <Toaster />
-<FilterWarning bind:open={filterWarningModal} returnFocus={filterWarningTrigger} />
+<FilterWarning returnFocus={filterWarningTrigger} />
 <Shell>
   {#snippet header()}
     <SiteBannerRegion />

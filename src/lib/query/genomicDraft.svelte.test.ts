@@ -1,6 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
-import { GenomicDraft } from '#lib/query/genomicDraft.svelte.ts';
+const discardListeners = vi.hoisted(() => [] as (() => (() => void) | void)[]);
+vi.mock('#lib/auth/session.svelte.ts', () => ({
+  session: {
+    onQueryDiscard: (listener: () => (() => void) | void) => discardListeners.push(listener),
+  },
+}));
+
+import { GenomicDraft, genomicDraft } from '#lib/query/genomicDraft.svelte.ts';
 import { createGenomicFilter } from '#lib/query/filter.svelte.ts';
 import variantData from '#lib/query/variant-data.json';
 
@@ -40,5 +47,17 @@ describe('GenomicDraft', () => {
 
     draft.deleteSnp({ search: 'chr1,1,A,G', constraint: '1/1' });
     expect(draft.toSnpFilter().snpValues).toEqual([{ search: 'chr2,2,C,T', constraint: '0/1' }]);
+  });
+
+  it('drops the selections when a logout discards the query', () => {
+    genomicDraft.genes = ['BRCA1'];
+    genomicDraft.frequency = ['Rare'];
+    genomicDraft.saveSnp({ search: 'chr1,1,A,G', constraint: '0/1' });
+
+    for (const listener of discardListeners) listener()?.();
+
+    expect(genomicDraft.genes).toEqual([]);
+    expect(genomicDraft.frequency).toEqual([]);
+    expect(genomicDraft.snps).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   import { config } from '#lib/config/config.svelte.ts';
   import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
@@ -22,9 +22,10 @@
   interface Props {
     query: QueryRequest;
     rows: ExportRowInterface[];
+    loadingSampleIds?: boolean;
   }
 
-  let { query, rows }: Props = $props();
+  let { query, rows, loadingSampleIds = $bindable(false) }: Props = $props();
 
   const columns: Column<ExportRowInterface>[] = [
     { dataElement: 'name', label: 'Variable Name', sort: true },
@@ -32,13 +33,15 @@
     { dataElement: 'type', label: 'Type', sort: true, class: 'text-center' },
   ];
 
-  let loadingSampleIds = $state(false);
   let sampleIds = $state(false);
   // The sample identifiers the box added, so unticking it removes them.
   let lastExports: ExportInterface[] = $state.raw([]);
   let checkingSampleIds = $state(false);
+  let gone = false;
+  onDestroy(() => (gone = true));
 
   onMount(async () => {
+    if (exportState.savedDataset) return;
     const exportedSampleIds = exportState.variables.filter((e: ExportInterface) =>
       e.conceptPath.includes('SAMPLE_ID'),
     );
@@ -105,11 +108,13 @@
       }
 
       const genomicConcepts = await getGenomicConcepts();
+      if (gone) return;
 
       const newExports = genomicConcepts.map(mapSearchResultAsExport);
       exportState.addAll(newExports);
       lastExports = newExports;
     } catch (error) {
+      if (gone) return;
       console.error('Error in toggleSampleIds', error);
       toaster.error({
         description:
@@ -122,45 +127,52 @@
   }
 </script>
 
-<div id="export-review-step" class="flex flex-col w-full h-full items-center">
+<div id="export-review-step" class="flex flex-col w-full h-full">
+  {#if !exportState.savedDataset}
+    <p id="export-review-intro" class="mx-0 mt-0 mb-3">
+      If you would like to add additional variables, click the Back to Explore button.
+      {#if config.features.explorer.enableSampleIdCheckbox}
+        If you would like to include the sample identifiers of your cohort, click the checkbox
+        below.
+      {/if}
+    </p>
+  {/if}
+  {#if config.features.explorer.enableSampleIdCheckbox && !exportState.savedDataset}
+    <div class="flex items-center gap-2 mb-5">
+      <label
+        for="export-sample-ids"
+        class="flex items-center gap-2"
+        data-testid="export-sample-ids-label"
+      >
+        {#if checkingSampleIds}
+          <Loading size="micro" ring />
+        {:else}
+          <input
+            type="checkbox"
+            data-testid="export-sample-ids-checkbox"
+            id="export-sample-ids"
+            bind:checked={sampleIds}
+            disabled={loadingSampleIds}
+            onchange={toggleSampleIds}
+          />
+        {/if}
+        <span>Include sample identifiers</span>
+      </label>
+      {#if loadingSampleIds}
+        <Loading ring size="micro" label="Loading sample IDs" />
+      {/if}
+    </div>
+  {/if}
   <Summary />
   <section class="w-full">
-    <!-- The table and the sample-ID box stay, so ticking the box can be undone. -->
     <DataLimitWarning data-testid="export-review-error" />
-    {#if !loadingSampleIds}
-      <ClientTable
-        tableName="ExportSummary"
-        data-testid="export-summary-table"
-        id="export-summary-table"
-        ariaLabel="Export summary"
-        {rows}
-        {columns}
-      />
-      {#if config.features.explorer.enableSampleIdCheckbox}
-        <div>
-          <label
-            for="export-sample-ids"
-            class="flex items-center"
-            data-testid="export-sample-ids-label"
-          >
-            {#if checkingSampleIds}
-              <Loading size="micro" ring />
-            {:else}
-              <input
-                type="checkbox"
-                class="mr-1"
-                data-testid="export-sample-ids-checkbox"
-                id="export-sample-ids"
-                bind:checked={sampleIds}
-                onchange={toggleSampleIds}
-              />
-            {/if}
-            <span>Include sample identifiers</span>
-          </label>
-        </div>
-      {/if}
-    {:else}
-      <Loading ring size="micro" label="Loading sample IDs" />
-    {/if}
+    <ClientTable
+      tableName="ExportSummary"
+      data-testid="export-summary-table"
+      id="export-summary-table"
+      ariaLabel="Export summary"
+      {rows}
+      {columns}
+    />
   </section>
 </div>

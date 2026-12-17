@@ -35,6 +35,15 @@ function hasConsentForFilter(filter: Filter, consents: string[]): boolean {
   return filterDataset.length > 0 && consents.some((consent) => consent.includes(filterDataset));
 }
 
+/**
+ * The filters in `tree` the user lacks consent for, as `hasConsentForFilter` decides. None when the
+ * deployment has no consent model, which shows as an empty consent list.
+ */
+export function unconsentedFilters(tree: LogicTree<FilterInterface>, consents: string[]): Filter[] {
+  if (consents.length === 0) return [];
+  return (tree.leafNodes as Filter[]).filter((filter) => !hasConsentForFilter(filter, consents));
+}
+
 function emptyTree(): LogicTree<FilterInterface> {
   return new LogicTree<FilterInterface>(createFilterGroup);
 }
@@ -123,9 +132,7 @@ export class FilterState {
    */
   get hasInvalidFilter(): boolean {
     const consents = session.user?.consents;
-    if (this.#phenotypic.length === 0 || !consents?.length) return false;
-
-    return this.#phenotypic.some((filter) => !hasConsentForFilter(filter, consents));
+    return consents !== undefined && unconsentedFilters(this.#tree, consents).length > 0;
   }
 
   byType(type: string): Filter[] {
@@ -245,11 +252,10 @@ export class FilterState {
     if (this.#phenotypic.length === 0) return;
 
     const consents = await session.ensureConsentsLoaded();
-    if (!consents?.length) return;
+    if (!consents) return;
 
-    const count = this.#removeWhere(
-      (filter) => !isGenomic(filter) && !hasConsentForFilter(filter, consents),
-    );
+    const unconsented = unconsentedFilters(this.#tree, consents);
+    const count = this.#removeWhere((filter) => unconsented.includes(filter));
     if (count > 0) log(createLog('FILTER', 'filter.remove_invalid', { count }));
   }
 

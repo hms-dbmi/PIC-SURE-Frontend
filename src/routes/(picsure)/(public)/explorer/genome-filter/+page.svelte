@@ -37,7 +37,6 @@
     const filter =
       selectedOption === Option.Genomic ? genomicDraft.toGeneFilter() : genomicDraft.toSnpFilter();
     filterState.add(filter);
-    clearFilters();
     explorerPanel.show();
     goto(resolve('explorer'));
   }
@@ -52,7 +51,10 @@
     }
   }
 
-  onMount(populateExistingFilters);
+  onMount(() => {
+    populateExistingFilters();
+    return clearFilters;
+  });
 
   function onSelectFilterType(option: Option) {
     selectedOption = option;
@@ -69,14 +71,7 @@
   <title>{config.branding.applicationName} | Genomic Filter</title>
 </svelte:head>
 
-<Content
-  full
-  title="Genomic Filtering"
-  backUrl="/explorer"
-  backAction={clearFilters}
-  backTitle="Back to Explore"
-  transition
->
+<Content full title="Genomic Filtering" backUrl="/explorer" backTitle="Back to Explore" transition>
   {#if config.features.enableGENEQuery && config.features.enableSNPQuery}
     <FilterType class="my-4" onselect={onSelectFilterType} active={selectedOption} />
   {/if}
