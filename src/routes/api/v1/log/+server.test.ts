@@ -200,8 +200,25 @@ describe('POST /api/v1/log', () => {
     });
 
     it.each([
+      ['an open-access session token', `Bearer picsure_s_${makeJwt()}`],
+      ['an API key', 'Bearer picsure_u_AbCd1234'],
+    ])(
+      'is withheld for %s, which goes to neither PSAMA nor the logging service',
+      async (_case, header) => {
+        const fetchSpy = mockBackends();
+
+        await post({ Authorization: header });
+
+        expect(callsTo(fetchSpy, '/token/identity')).toHaveLength(0);
+        const { headers } = forwarded(fetchSpy);
+        expect(headers['X-Audit-Identity']).toBe('withheld');
+        expect(headers).not.toHaveProperty('Authorization');
+      },
+    );
+
+    it.each([
       ['signed', { body: { verified: true, sub: 'user-1' } }, true],
-      ['rejected', { body: { verified: false, sub: null } }, false],
+      ['rejected', { body: { verified: false, sub: null } }, true],
       ['unverified', { status: 404 }, true],
       ['unverified', { status: 500 }, true],
     ])('is %s for PSAMA answer %j', async (identity, psama, forwardsToken) => {
@@ -233,9 +250,10 @@ describe('POST /api/v1/log', () => {
 
     it('forwards only the headers it builds, never the browser’s', async () => {
       const fetchSpy = mockBackends({ body: { verified: false, sub: null } });
+      const jwt = makeJwt();
 
       await post({
-        Authorization: `Bearer ${makeJwt()}`,
+        Authorization: `Bearer ${jwt}`,
         'X-Audit-Identity': 'verified',
         'X-API-Key': 'browser-key',
         Cookie: 'session=1',
@@ -246,6 +264,7 @@ describe('POST /api/v1/log', () => {
         'Content-Type': 'application/json',
         'X-API-Key': 'test-api-key-123',
         'X-Audit-Identity': 'rejected',
+        Authorization: `Bearer ${jwt}`,
       });
     });
 

@@ -37,6 +37,13 @@ describe('parseAuthorization', () => {
     expect(parseAuthorization(header)).toBe('rejected');
   });
 
+  it.each(['Bearer picsure_s_a.b.c', 'Bearer picsure_u_AbCd1234', 'bearer picsure_p_a.b.c'])(
+    'withholds a PIC-SURE key, even one shaped like a JWT: %s',
+    (header) => {
+      expect(parseAuthorization(header)).toBe('withheld');
+    },
+  );
+
   it('returns the token with a SHA-256 key that does not contain it', () => {
     const jwt = makeJwt();
     const token = parseAuthorization(`bearer ${jwt}`);

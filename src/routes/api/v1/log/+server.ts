@@ -89,8 +89,9 @@ async function readBody(
  * A token PSAMA has already checked is limited per user. Everything else is limited per client
  * address and globally before PSAMA is asked, so a flood of made-up tokens never reaches it.
  * The outbound headers are built from scratch: nothing the browser sent is forwarded as a header
- * except a token that PSAMA accepted or couldn't check. A redirect from the logging service is
- * not followed, because it would carry the token and API key somewhere else.
+ * except a bearer JWT, whose claims pic-sure-logging trusts or keeps apart by the verdict. A value
+ * that is not a JWT, or a PIC-SURE API or open-access key, is never forwarded. A redirect from the logging
+ * service is not followed, because it would carry the token and API key somewhere else.
  */
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   summarizeDrops();
@@ -154,7 +155,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (LOGGING_API_KEY) {
     headers['X-API-Key'] = LOGGING_API_KEY;
   }
-  if (token && identity !== 'rejected') {
+  if (token) {
     headers['Authorization'] = `Bearer ${token.jwt}`;
   }
 
