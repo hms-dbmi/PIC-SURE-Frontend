@@ -29,6 +29,7 @@ import {
   genomicClausesToFilter,
   genomicClausesToFilters,
   estimateQuery,
+  getExports,
   pathToSearchResult,
   queryToFilterTree,
   loadQuerySummaryData,
@@ -39,9 +40,11 @@ import {
 vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
 const mockGetConceptDetails = vi.fn<ConceptLookup['getConceptDetails']>();
+const mockGetConceptSummaries = vi.fn<ConceptLookup['getConceptSummaries']>();
 const mockGetConceptTree = vi.fn<ConceptLookup['getConceptTree']>();
 const lookup = {
   getConceptDetails: mockGetConceptDetails,
+  getConceptSummaries: mockGetConceptSummaries,
   getConceptTree: mockGetConceptTree,
   bypassConceptLookup: [] as string[],
 };
@@ -707,6 +710,11 @@ describe('loadQuerySummaryData', () => {
     mockGetConceptDetails.mockImplementation((conceptPath: string, _dataset: string) =>
       Promise.resolve(makeSearchResult({ conceptPath })),
     );
+    mockGetConceptSummaries.mockImplementation((conceptPaths) =>
+      Promise.resolve(
+        new Map(conceptPaths.map((path) => [path, makeSearchResult({ conceptPath: path })])),
+      ),
+    );
   });
 
   it('V3: returns select paths as fields and maps genomicFilters', async () => {
@@ -778,6 +786,83 @@ describe('loadQuerySummaryData', () => {
 
     // Then
     expect(data.filterTree.leafNodes).toHaveLength(1);
+  });
+});
+
+describe('getExports', () => {
+  const age = '\\dataset\\age\\';
+  const sex = '\\dataset\\sex\\';
+  const consents = '\\_consents\\';
+
+  beforeEach(() => {
+    mockGetConceptSummaries.mockReset();
+    mockGetConceptDetails.mockReset();
+    lookup.bypassConceptLookup = [];
+  });
+
+  it('looks up every selected variable in one call, in the order selected', async () => {
+    mockGetConceptSummaries.mockResolvedValue(
+      new Map([
+        [sex, makeSearchResult({ conceptPath: sex, display: 'Sex' })],
+        [age, makeSearchResult({ conceptPath: age, display: 'Age', type: 'Continuous' })],
+      ]),
+    );
+    const errors: string[] = [];
+
+    const exports = await getExports(lookup, { select: [age, sex] }, errors);
+
+    expect(mockGetConceptSummaries).toHaveBeenCalledOnce();
+    expect(mockGetConceptSummaries).toHaveBeenCalledWith([age, sex]);
+    expect(mockGetConceptDetails).not.toHaveBeenCalled();
+    expect(exports.map(({ display, type }) => [display, type])).toEqual([
+      ['Age', 'Continuous'],
+      ['Sex', 'Categorical'],
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it('gives a variable the dictionary does not return a default entry and reports it', async () => {
+    mockGetConceptSummaries.mockResolvedValue(
+      new Map([[age, makeSearchResult({ conceptPath: age })]]),
+    );
+    const errors: string[] = [];
+
+    const exports = await getExports(lookup, { select: [age, sex] }, errors);
+
+    expect(exports[1]).toMatchObject({ conceptPath: sex, name: 'sex', dataset: 'dataset' });
+    expect(errors).toEqual([sex]);
+  });
+
+  it('gives every variable a default entry and reports each when the lookup fails', async () => {
+    mockGetConceptSummaries.mockRejectedValue(new Error('unavailable'));
+    const errors: string[] = [];
+
+    const exports = await getExports(lookup, { select: [age, sex] }, errors);
+
+    expect(exports.map(({ conceptPath }) => conceptPath)).toEqual([age, sex]);
+    expect(errors).toEqual([age, sex]);
+  });
+
+  it('leaves the bypass paths out of the lookup', async () => {
+    lookup.bypassConceptLookup = [consents];
+    mockGetConceptSummaries.mockResolvedValue(
+      new Map([[age, makeSearchResult({ conceptPath: age })]]),
+    );
+    const errors: string[] = [];
+
+    const exports = await getExports(lookup, { select: [consents, age] }, errors);
+
+    expect(mockGetConceptSummaries).toHaveBeenCalledWith([age]);
+    expect(exports[0]).toMatchObject({ conceptPath: consents, name: '_consents' });
+    expect(errors).toEqual([]);
+  });
+
+  it('sends no lookup when every path is bypassed', async () => {
+    lookup.bypassConceptLookup = [consents];
+
+    await getExports(lookup, { select: [consents] });
+
+    expect(mockGetConceptSummaries).not.toHaveBeenCalled();
   });
 });
 

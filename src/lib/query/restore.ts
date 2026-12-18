@@ -29,6 +29,11 @@ import { LogicTree } from '#lib/query/logicTree.svelte.ts';
 /** The dictionary lookups a restore needs, injected so restoring does no I/O of its own. */
 export interface ConceptLookup {
   getConceptDetails(conceptPath: string, dataset: string): Promise<SearchResult>;
+  /**
+   * Many concepts at once, without their values, ranges, table or study, keyed by the path as it
+   * was given. A path the dictionary does not know is left out.
+   */
+  getConceptSummaries(conceptPaths: string[]): Promise<Map<string, SearchResult>>;
   /** The concept with all its descendants. */
   getConceptTree(dataset: string, conceptPath: string): Promise<SearchResult>;
   /** Concept paths to restore without a dictionary lookup (`settings.dataset.bypassConceptLookup`). */
@@ -201,26 +206,37 @@ export function genomicClausesToFilter(gfs: GenomicClause[]): Filter {
 
 // ----------------------------- Unified loader ----------------------------- //
 
-/** The query's selected variables, each a default entry when its lookup fails. */
-export function getExports(
+/**
+ * The query's selected variables, looked up together. A variable the dictionary does not return,
+ * or every variable when the lookup fails, gets a default entry and its path goes in `errors`.
+ */
+export async function getExports(
   lookup: ConceptLookup,
   query: Pick<Query, 'select'>,
   errors: string[] = [],
 ): Promise<SearchResult[]> {
-  return Promise.all(
-    query.select.map(async (conceptPath) => {
-      let searchResult: SearchResult;
-      try {
-        searchResult = await pathToSearchResult(lookup, conceptPath);
-      } catch (err) {
-        console.error(`Failed to retrieve results for: ${conceptPath}`, err);
-        searchResult = defaultSearchResult(conceptPath);
-        errors.push(conceptPath);
-      }
+  const toLookUp = query.select.filter((path) => !lookup.bypassConceptLookup.includes(path));
+  let found = new Map<string, SearchResult>();
+  if (toLookUp.length > 0) {
+    try {
+      found = await lookup.getConceptSummaries(toLookUp);
+    } catch (err) {
+      console.error('Failed to retrieve the selected variables', err);
+    }
+  }
 
+  return query.select.map((conceptPath) => {
+    const searchResult = defaultSearchResult(conceptPath);
+    if (lookup.bypassConceptLookup.includes(conceptPath)) return searchResult;
+
+    const concept = found.get(conceptPath);
+    if (!concept) {
+      console.error(`Failed to retrieve results for: ${conceptPath}`);
+      errors.push(conceptPath);
       return searchResult;
-    }),
-  );
+    }
+    return { ...searchResult, ...concept };
+  });
 }
 
 export type QuerySummaryData = {

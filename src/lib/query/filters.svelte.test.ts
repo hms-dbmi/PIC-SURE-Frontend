@@ -131,6 +131,7 @@ describe('restoring a saved dataset', () => {
   it('keeps its top-level filters removable', async () => {
     const lookup = {
       getConceptDetails: async (conceptPath: string) => mockSearchResult(conceptPath, 'phs1'),
+      getConceptSummaries: async () => new Map(),
       getConceptTree: async (_dataset: string, conceptPath: string) =>
         mockSearchResult(conceptPath, 'phs1'),
       bypassConceptLookup: [],
