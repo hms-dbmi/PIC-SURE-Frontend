@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto';
 /**
  * Sent as X-Audit-Identity. `signed` means PSAMA issued the token for this user, and nothing more:
  * expiry, session and user state are not checked, so the frontend never claims `verified`.
+ * `withheld` is a PIC-SURE API or open-access key, which is never forwarded.
  */
-export type AuditIdentity = 'signed' | 'rejected' | 'unverified' | 'anonymous';
+export type AuditIdentity = 'signed' | 'rejected' | 'unverified' | 'anonymous' | 'withheld';
 
 export interface BearerToken {
   jwt: string;
@@ -12,7 +13,7 @@ export interface BearerToken {
 }
 
 export interface Verdict {
-  identity: Exclude<AuditIdentity, 'anonymous'>;
+  identity: Exclude<AuditIdentity, 'anonymous' | 'withheld'>;
   sub?: string;
 }
 
@@ -26,6 +27,8 @@ interface Entry {
 
 const AUTHORIZATION_MAX = 8192;
 const BEARER_JWT = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i;
+// An open-access session token is a JWT behind this prefix, so it would otherwise pass as one
+const PICSURE_KEY = /^Bearer\s+picsure_[ups]_/i;
 
 /**
  * How long a verdict is kept. PSAMA checks only the signature, so asking again cannot change the
@@ -43,11 +46,15 @@ const UNVERIFIED: Verdict = { identity: 'unverified' };
 
 /**
  * A bearer JWT, or the identity to report when the header holds none. `key` is the JWT's SHA-256,
- * so the verdict cache never holds a token.
+ * so the verdict cache never holds a token. A PIC-SURE key is a live credential, so it is withheld
+ * from both PSAMA and pic-sure-logging.
  */
-export function parseAuthorization(header: string | null): BearerToken | 'anonymous' | 'rejected' {
+export function parseAuthorization(
+  header: string | null,
+): BearerToken | 'anonymous' | 'rejected' | 'withheld' {
   if (!header) return 'anonymous';
   if (header.length > AUTHORIZATION_MAX) return 'rejected';
+  if (PICSURE_KEY.test(header)) return 'withheld';
   const jwt = BEARER_JWT.exec(header)?.[1];
   if (!jwt) return 'rejected';
   return { jwt, key: createHash('sha256').update(jwt).digest('hex') };
@@ -64,8 +71,8 @@ function toVerdict(body: unknown): Verdict {
 
 /**
  * Decides who an audit event belongs to before the /api/v1/log proxy forwards it. PSAMA confirms
- * the token's signature; the verdict goes to pic-sure-logging as X-Audit-Identity, and the token
- * itself only when it may be genuine.
+ * the token's signature; the verdict goes to pic-sure-logging as X-Audit-Identity with the token,
+ * so a rejected token's claims are kept apart rather than lost.
  *
  * `cached` answers without a network call, so the caller can apply rate limits before deciding
  * whether to `verify`. A redirect from PSAMA is not followed, because it would carry the token
