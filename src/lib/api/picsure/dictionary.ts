@@ -75,6 +75,22 @@ export async function getConceptDetail(
   );
 }
 
+/**
+ * Looks up several concepts in one request. Each result has the concept's names, type,
+ * description, dataset and meta, but no `values`, `min`, `max`, `table` or `study`. A path that
+ * matches no concept is left out of the response.
+ */
+export async function getConceptSummaries(conceptPaths: string[]): Promise<SearchResult[]> {
+  return toConcepts(
+    await request(Picsure.Concept.Detail, {
+      method: 'POST',
+      body: conceptPaths,
+      auth: 'open',
+    }),
+    'concept detail',
+  );
+}
+
 export async function getConceptHierarchy(
   dataset: string,
   conceptPath: string,

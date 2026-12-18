@@ -17,6 +17,7 @@ import { log, createLog } from '#lib/telemetry/logger.ts';
 
 const dictonaryCacheMap = new Map<string, SearchResult>();
 export const ENSURE_MAX_DEPTH = 100;
+export const SUMMARY_BATCH_SIZE = 500;
 
 function cacheResult(key: string, value: SearchResult) {
   if (!key || !value) return;
@@ -106,6 +107,39 @@ export async function getConceptDetails(
   return response;
 }
 
+/**
+ * Looks up many concepts in as few requests as it can, for lists that show names and types only.
+ * Paths already in the detail cache are answered from it. The rest go out in batches of
+ * `SUMMARY_BATCH_SIZE`, and their results are not cached, because they lack the values and
+ * ranges a filter needs.
+ *
+ * @returns each found concept, keyed by the path as it was given; a path the dictionary does not
+ *   know is left out
+ */
+export async function getConceptSummaries(
+  conceptPaths: string[],
+): Promise<Map<string, SearchResult>> {
+  const rawPaths = new Map(
+    conceptPaths.map((path) => [path, String.raw`${path.replace(/\\\\/g, '\\')}`]),
+  );
+  const uncached = [...new Set(rawPaths.values())].filter((raw) => !dictonaryCacheMap.has(raw));
+  const batches = Array.from({ length: Math.ceil(uncached.length / SUMMARY_BATCH_SIZE) }, (_, i) =>
+    uncached.slice(i * SUMMARY_BATCH_SIZE, (i + 1) * SUMMARY_BATCH_SIZE),
+  );
+  const fetched = new Map(
+    (await Promise.all(batches.map((batch) => dictionary.getConceptSummaries(batch))))
+      .flat()
+      .map((concept) => [concept.conceptPath, concept]),
+  );
+
+  const found = new Map<string, SearchResult>();
+  for (const [path, raw] of rawPaths) {
+    const concept = dictonaryCacheMap.get(raw) ?? fetched.get(raw);
+    if (concept) found.set(path, concept);
+  }
+  return found;
+}
+
 export async function getHierarchyConcepts(
   dataset: string,
   conceptPath: string,
@@ -150,6 +184,7 @@ export async function getInitialTree(depth: number = 1): Promise<SearchResult[]>
 /** The dictionary lookups that read a saved dataset's query back into filters and variables. */
 export const conceptLookup: ConceptLookup = {
   getConceptDetails,
+  getConceptSummaries,
   getConceptTree: (dataset, conceptPath) => getConceptTree(dataset, ENSURE_MAX_DEPTH, conceptPath),
   get bypassConceptLookup() {
     return config.settings.dataset.bypassConceptLookup;

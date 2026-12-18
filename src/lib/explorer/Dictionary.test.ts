@@ -48,7 +48,12 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
 
 import type { DictionaryFacetResult } from '#lib/api/picsure/dictionary.types.ts';
 import { config } from '#lib/config/config.svelte.ts';
-import { conceptLookup, searchFacets, searchDictionary } from '#lib/explorer/Dictionary.ts';
+import {
+  SUMMARY_BATCH_SIZE,
+  conceptLookup,
+  searchFacets,
+  searchDictionary,
+} from '#lib/explorer/Dictionary.ts';
 
 function facetResponse(categoryName: string, zeroCountFacet = 'empty'): DictionaryFacetResult[] {
   return [
@@ -222,6 +227,41 @@ describe('conceptLookup', () => {
       expect.stringContaining('phs1'),
       expect.objectContaining({ query: { depth: 100 }, body: conceptPath }),
     );
+  });
+
+  it('looks up many concepts in batches, keyed by the paths as given', async () => {
+    const paths = Array.from({ length: SUMMARY_BATCH_SIZE + 1 }, (_, i) => `\\\\phs1\\\\v${i}\\\\`);
+    mockState.requestSpy.mockImplementation(async (_path: string, { body }: { body: string[] }) =>
+      body.map((conceptPath) => ({ conceptPath })),
+    );
+
+    const found = await conceptLookup.getConceptSummaries(paths);
+
+    expect(mockState.requestSpy).toHaveBeenCalledTimes(2);
+    expect(mockState.requestSpy.mock.calls.map(([, { body }]) => body.length)).toEqual([
+      SUMMARY_BATCH_SIZE,
+      1,
+    ]);
+    expect(mockState.requestSpy.mock.calls[0][1].body[0]).toBe('\\phs1\\v0\\');
+    expect(found.get(paths[0])).toEqual({ conceptPath: '\\phs1\\v0\\' });
+    expect(found.size).toBe(paths.length);
+  });
+
+  it('answers a cached concept without asking for it, and leaves out an unknown one', async () => {
+    const cached = '\\phs1\\cached\\';
+    const unknown = '\\phs1\\unknown\\';
+    mockState.requestSpy.mockResolvedValueOnce({ conceptPath: cached, values: ['a'] });
+    await conceptLookup.getConceptDetails(cached, 'phs1');
+    mockState.requestSpy.mockResolvedValueOnce([]);
+
+    const found = await conceptLookup.getConceptSummaries([cached, unknown]);
+
+    expect(mockState.requestSpy).toHaveBeenLastCalledWith(
+      'picsure/dictionary/concepts/detail',
+      expect.objectContaining({ method: 'POST', body: [unknown] }),
+    );
+    expect(found.get(cached)).toEqual({ conceptPath: cached, values: ['a'] });
+    expect(found.has(unknown)).toBe(false);
   });
 
   it('skips the lookup for the bypass paths configured now, not at load', () => {

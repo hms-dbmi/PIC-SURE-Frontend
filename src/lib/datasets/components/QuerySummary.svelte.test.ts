@@ -82,6 +82,7 @@ describe('QuerySummary', () => {
     if (!dataset.query) throw new Error('the V2 query did not convert');
     const lookup: ConceptLookup = {
       getConceptDetails: vi.fn().mockRejectedValue(new Error('not in the dictionary')),
+      getConceptSummaries: vi.fn().mockResolvedValue(new Map()),
       getConceptTree: vi.fn(),
       bypassConceptLookup: [],
     };

@@ -72,6 +72,14 @@ on('POST', path(`${Picsure.Concept.Detail}/:dataset`), ({ params, body, res }) =
   json(res, lookupConcept(datasetDetails.concepts, conceptPath, params.dataset, detailResponseCat));
 });
 
+on('POST', path(Picsure.Concept.Detail), ({ body, res }) => {
+  const conceptPaths = Array.isArray(body) ? (body as string[]) : [];
+  json(
+    res,
+    conceptPaths.map((conceptPath) => datasetDetails.concepts[conceptPath]).filter(Boolean),
+  );
+});
+
 on('POST', path(`${Picsure.Concept.Hierarchy}/:dataset`), ({ res }) => {
   json(res, hierarchyResponse);
 });

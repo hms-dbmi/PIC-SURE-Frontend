@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   runCount: vi.fn(),
-  getConceptDetails: vi.fn(),
+  getConceptSummaries: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('#lib/api/picsure/query.ts', () => ({ runCount: mocks.runCount }));
 vi.mock('#lib/explorer/Dictionary.ts', () => ({
   conceptLookup: {
-    getConceptDetails: mocks.getConceptDetails,
+    getConceptDetails: vi.fn(),
+    getConceptSummaries: mocks.getConceptSummaries,
     getConceptTree: vi.fn(),
     bypassConceptLookup: [],
   },
@@ -36,12 +37,20 @@ const dataset = { ...makeDataSet({ uuid: 'dataset-uuid', name: 'Adults' }), quer
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.runCount.mockResolvedValue(1861);
-  mocks.getConceptDetails.mockImplementation(async (conceptPath: string) => ({
-    conceptPath,
-    display: 'Age at screening',
-    description: 'Age in years',
-    type: 'Continuous',
-  }));
+  mocks.getConceptSummaries.mockImplementation(
+    async (conceptPaths: string[]) =>
+      new Map(
+        conceptPaths.map((conceptPath) => [
+          conceptPath,
+          {
+            conceptPath,
+            display: 'Age at screening',
+            description: 'Age in years',
+            type: 'Continuous',
+          },
+        ]),
+      ),
+  );
 });
 
 describe('canExportAgain', () => {
@@ -81,6 +90,13 @@ describe('loadSavedExport', () => {
         ref: expect.objectContaining({ conceptPath: '\\phs1\\age\\' }),
       }),
     ]);
+  });
+
+  it('looks up the stored columns in one request', async () => {
+    await loadSavedExport(dataset);
+
+    expect(mocks.getConceptSummaries).toHaveBeenCalledOnce();
+    expect(mocks.getConceptSummaries).toHaveBeenCalledWith(['\\phs1\\age\\']);
   });
 
   it('leaves the participants unknown when the count fails', async () => {
