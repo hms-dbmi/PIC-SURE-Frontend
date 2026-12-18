@@ -31,7 +31,10 @@ privileges, connections, users, applications, TOS). See `index.ts` for the full 
 Audit-log forwarding (`src/routes/api/v1/log`) targets a gateway sidecar at
 `http://localhost/picsure/logging/audit` by default, which nothing provides locally -
 set `LOGGING_TARGET=http://localhost:9000/picsure/logging/audit` in `.env` to send those
-events here instead of ECONNREFUSED-ing on every logged action.
+events here instead of ECONNREFUSED-ing on every logged action. The route also checks the
+caller's token with PSAMA at `http://localhost/psama/token/identity`; set
+`IDENTITY_TARGET=http://localhost:9000/psama/token/identity` to have this server answer (it
+accepts every token). Without it, logged-in events are forwarded marked `unverified`.
 
 This favors "good enough to click through the app" over exactly replicating backend
 business logic - search relevance, filter math, and real query execution aren't reproduced.

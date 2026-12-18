@@ -4,7 +4,22 @@ vi.mock('#lib/config/config.svelte.ts', () => ({
   config: { settings: { distributionExplorer: { graphColors: ['#111111', '#222222'] } } },
 }));
 
-import { createCategoryPlot, createContinuousPlot } from '#lib/explorer/visualizations/plotly.ts';
+vi.mock('#lib/telemetry/logger.ts', () => ({
+  log: vi.fn(),
+  createLog: (event_type: string, action: string, metadata: Record<string, unknown>) => ({
+    event_type,
+    action,
+    metadata,
+  }),
+}));
+
+import type { ModeBarButton, PlotlyHTMLElement } from 'plotly.js-basic-dist-min';
+import { log } from '#lib/telemetry/logger.ts';
+import {
+  createCategoryPlot,
+  createContinuousPlot,
+  plotConfig,
+} from '#lib/explorer/visualizations/plotly.ts';
 import type {
   CategoricalPlotData,
   ContinuousPlotData,
@@ -122,5 +137,46 @@ describe('createContinuousPlot', () => {
     expect(solid.y).toEqual([600, 700]);
     expect(hatched.y).toEqual([0, 0]);
     expect(hatched.text).toEqual(['600', '700']);
+  });
+});
+
+describe('plotConfig', () => {
+  const meta = {
+    isCategorical: true,
+    unformatedTitle: 'Any tests today?',
+    conceptPath: '\\phs000001\\tests_today\\',
+  };
+
+  function imageButton(downloadImage = vi.fn().mockResolvedValue('Any tests today?.png')) {
+    const camera = { width: 1, height: 1, path: 'M0' };
+    // Only the icon the button uses.
+    const plotly = { downloadImage, Icons: { camera } } as unknown as Parameters<
+      typeof plotConfig
+    >[0];
+    const config = plotConfig(plotly, meta);
+    expect(config.modeBarButtonsToRemove).toContain('toImage');
+    const [button] = (config.modeBarButtonsToAdd ?? []) as ModeBarButton[];
+    return { button, downloadImage, camera };
+  }
+
+  it('replaces the image button with one that logs the download, then downloads', () => {
+    const { button, downloadImage, camera } = imageButton();
+    const plot = {} as PlotlyHTMLElement;
+    expect(button.icon).toBe(camera);
+
+    button.click(plot, {} as MouseEvent);
+
+    expect(log).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith({
+      event_type: 'DOWNLOAD',
+      action: 'visualization.image_download',
+      metadata: { title: meta.unformatedTitle, conceptPath: meta.conceptPath, format: 'png' },
+    });
+    expect(downloadImage).toHaveBeenCalledWith(plot, {
+      format: 'png',
+      filename: meta.unformatedTitle,
+      width: null,
+      height: null,
+    });
   });
 });
