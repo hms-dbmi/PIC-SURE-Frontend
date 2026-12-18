@@ -4,7 +4,6 @@ import { assertNoSsrWrite } from '#lib/utils/ssrWrite.ts';
 
 import { browser } from '$app/env';
 import { session } from '#lib/auth/session.svelte.ts';
-import type { ConsentsMap } from '#lib/auth/model/user.ts';
 import { getConceptDetails } from '#lib/explorer/Dictionary.ts';
 import {
   log,
@@ -27,27 +26,21 @@ function isGenomic(filter: Filter): boolean {
 }
 
 /**
- * A study filter needs its study among the `\_consents\` grants. A DCC Harmonized filter belongs to no
- * single study, so, as the backend's ConsentFilterBuilder does, it needs any harmonized consent.
+ * A study filter needs its study among the user's consents. A DCC Harmonized filter is always
+ * allowed: it belongs to no single study, and the query only reads the user's own consents.
  */
-function hasConsentForFilter(filter: Filter, consents: ConsentsMap): boolean {
-  if (filter.id.startsWith(harmonizedPathPrefix)) {
-    return (consents['\\_harmonized_consent\\']?.length ?? 0) > 0;
-  }
+function hasConsentForFilter(filter: Filter, consents: string[]): boolean {
+  if (filter.id.startsWith(harmonizedPathPrefix)) return true;
   const filterDataset = filter.dataset || '';
-  const studies = consents['\\_consents\\'] ?? [];
-  return filterDataset.length > 0 && studies.some((consent) => consent.includes(filterDataset));
+  return filterDataset.length > 0 && consents.some((consent) => consent.includes(filterDataset));
 }
 
 /**
  * The filters in `tree` the user lacks consent for, as `hasConsentForFilter` decides. None when the
- * deployment has no consent model, which shows as a map without `\_consents\`.
+ * deployment has no consent model, which shows as an empty consent list.
  */
-export function unconsentedFilters(
-  tree: LogicTree<FilterInterface>,
-  consents: ConsentsMap,
-): Filter[] {
-  if (!consents['\\_consents\\']) return [];
+export function unconsentedFilters(tree: LogicTree<FilterInterface>, consents: string[]): Filter[] {
+  if (consents.length === 0) return [];
   return (tree.leafNodes as Filter[]).filter((filter) => !hasConsentForFilter(filter, consents));
 }
 
