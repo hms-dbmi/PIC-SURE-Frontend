@@ -25,6 +25,8 @@
   const pageOf = (index: number) => pages[index] ?? 0;
   const turn = (index: number, by: number) => (pages[index] = pageOf(index) + by);
 
+  const lines = $derived(cell.code.trimEnd().split('\n').length);
+
   const changeText = $derived(
     cell.change?.kind === 'replaced'
       ? replacedBy
@@ -57,9 +59,12 @@
     {/if}
   </header>
 
-  <pre class="overflow-x-auto px-3 py-2 font-mono text-sm" data-testid="workbench-cell-code"><code
-      >{cell.code}</code
-    ></pre>
+  <details class="px-3 py-2 text-sm">
+    <summary class="cursor-pointer">Code ({lines} {lines === 1 ? 'line' : 'lines'})</summary>
+    <pre class="mt-1 overflow-x-auto font-mono" data-testid="workbench-cell-code"><code
+        >{cell.code}</code
+      ></pre>
+  </details>
 
   {#if cell.status === 'running'}
     <p class="px-3 py-2 text-sm" role="status" data-testid="workbench-progress">Running…</p>
@@ -141,9 +146,12 @@
           <div class="text-sm text-error-600-400" data-testid="workbench-error">
             <p class="font-semibold">{item.ename}: {item.evalue}</p>
             {#if item.traceback.length}
-              <pre class="overflow-x-auto whitespace-pre-wrap">{item.traceback
-                  .map(stripAnsi)
-                  .join('\n')}</pre>
+              <details>
+                <summary class="cursor-pointer">Traceback</summary>
+                <pre class="overflow-x-auto whitespace-pre-wrap">{item.traceback
+                    .map(stripAnsi)
+                    .join('\n')}</pre>
+              </details>
             {/if}
           </div>
         {:else if item.kind === 'withheld'}

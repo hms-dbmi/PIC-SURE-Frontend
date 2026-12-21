@@ -10,6 +10,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../workbench/api.ts', () => api);
 vi.mock('#lib/telemetry/logger.ts', () => ({
+  getPageContext: () => 'explorer',
+  registerSignedInUser: vi.fn(),
+  registerAssociatedStudies: vi.fn(),
   log: vi.fn(),
   createLog: (eventType: string, action?: string) => ({ event_type: eventType, action }),
 }));

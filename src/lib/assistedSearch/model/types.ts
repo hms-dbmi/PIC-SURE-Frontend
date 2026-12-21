@@ -83,4 +83,6 @@ export type SavedChat = {
   messages: ChatMessage[];
   open: boolean;
   savedAt: number;
+  /** Which kind of page the conversation is from: true for Discover. */
+  openAccess?: boolean;
 };

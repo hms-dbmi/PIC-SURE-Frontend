@@ -521,6 +521,21 @@ test.describe('Assisted search per page', () => {
       await userIsLoggedIn(page);
       await expect(page.getByTestId('explorer-assistant-toggle')).toBeVisible();
     });
+
+    test('warns that moving to Discover starts over, and then does', async ({ page }) => {
+      await page.route(chatPath, (route) => route.fulfill({ json: { response: 'Hello.' } }));
+      await openChat(page);
+      await ask(page, 'hi');
+      await expect(page.getByTestId('explorer-assistant-switch-note')).toBeVisible();
+      const sent = page.getByTestId('explorer-assistant-message-user');
+      await expect(sent).toHaveCount(1);
+
+      await page.locator('a[href="/discover"]').first().click();
+
+      await expect(page).toHaveURL(/\/discover/);
+      await expect(page.getByTestId('explorer-assistant-window')).toBeVisible();
+      await expect(sent).toHaveCount(0);
+    });
   });
 
   test.describe('with the privilege but only the Explorer flag', () => {

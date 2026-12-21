@@ -1445,3 +1445,79 @@ describe('workbench replies', () => {
     expect(reply?.cohortLoads).toBeUndefined();
   });
 });
+
+describe('moving between Explore and Discover', () => {
+  function setup() {
+    let saved: SavedChat | null = null;
+    let openAccess = false;
+    const deps = {
+      readScreen: () => ({
+        query: { select: [], phenotypicClause: null, genomicFilters: [] },
+        facets: [],
+        search: '',
+      }),
+      openAccess: () => openAccess,
+      applyScreen: async () => {},
+      send: vi.fn(async () => ({ response: 'ok' }) as ChatResponse),
+      fetchResult: async () => ({ response: 'ok' }) as ChatResponse,
+      newId: (() => {
+        let id = 0;
+        return () => `page-${++id}`;
+      })(),
+      store: {
+        load: () => saved,
+        save: (chat: SavedChat) => void (saved = chat),
+        clear: () => void (saved = null),
+      },
+    };
+    return { deps, goDiscover: () => (openAccess = true) };
+  }
+
+  it('keeps the chat on the same kind of page', async () => {
+    const { deps } = setup();
+    const chat = new ChatSession(deps);
+    await chat.send('how many?');
+
+    chat.enterPage(false);
+
+    expect(chat.messages).toHaveLength(2);
+  });
+
+  it('starts over on the other kind, so its counts cannot be repeated there', async () => {
+    const { deps } = setup();
+    const chat = new ChatSession(deps);
+    chat.setOpen(true);
+    await chat.send('how many?');
+
+    chat.enterPage(true);
+
+    expect(chat.messages).toEqual([]);
+    expect(chat.conversationId).toBeNull();
+    expect(chat.open).toBe(true);
+  });
+
+  it('starts over when the saved chat came from the other page and is not restored yet', async () => {
+    const { deps } = setup();
+    const before = new ChatSession(deps);
+    before.setOpen(true);
+    await before.send('how many?');
+
+    const afterRefresh = new ChatSession(deps);
+    afterRefresh.enterPage(true);
+    await afterRefresh.restore();
+
+    expect(afterRefresh.messages).toEqual([]);
+    expect(afterRefresh.open).toBe(true);
+  });
+
+  it('remembers the page across a refresh', async () => {
+    const { deps } = setup();
+    await new ChatSession(deps).send('how many?');
+
+    const afterRefresh = new ChatSession(deps);
+    await afterRefresh.restore();
+    afterRefresh.enterPage(false);
+
+    expect(afterRefresh.messages).toHaveLength(2);
+  });
+});

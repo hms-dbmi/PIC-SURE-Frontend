@@ -138,6 +138,8 @@ export class ChatSession {
   // Bumped when the screen changes, so undo state derived from the live screen re-evaluates.
   #screenVersion = $state(0);
   #conversationId: string | null = null;
+  /** The `openAccess` the conversation was asked with; one conversation never has both. */
+  #openAccess: boolean | undefined;
   // Bumped by reset(), so a turn from the old conversation can tell it must not touch the new one.
   #epoch = 0;
   /** When the thread last had contact with the service; the save's age counts from here. */
@@ -177,6 +179,18 @@ export class ChatSession {
   }
 
   /**
+   * Starts over when the conversation is from the other kind of page, so counts from Explore are not
+   * repeated on Discover, or the reverse. Works before `restore()` too.
+   */
+  enterPage(openAccess: boolean): void {
+    const saved = this.messages.length ? undefined : this.#deps.store?.load();
+    const from = saved ? saved.openAccess : this.#openAccess;
+    if (from === undefined || from === openAccess) return;
+    if (saved) this.open = saved.open;
+    this.reset();
+  }
+
+  /**
    * Brings back the saved thread. Called once the page is up rather than on construction, so the
    * first render matches the server's. A turn that was still being answered is fetched by its
    * requestId, which the service keeps for as long as it keeps the conversation.
@@ -186,6 +200,7 @@ export class ChatSession {
     const saved = this.#deps.store?.load();
     if (!saved) return;
     this.#conversationId = saved.conversationId;
+    this.#openAccess = saved.openAccess;
     // Through the same filter as a save, so what an older save kept is not shown or saved again.
     this.messages = saved.messages.map(forStorage);
     this.open = saved.open;
@@ -338,6 +353,7 @@ export class ChatSession {
     // the same turn picks up the stored reply or the one still being made.
     const stopped = this.#stopped;
     this.#stopped = undefined;
+    this.#openAccess = content.openAccess;
     const resumed = stopped && JSON.stringify(stopped.content) === JSON.stringify(content);
     if (resumed) {
       requestId = stopped.requestId;
@@ -418,6 +434,7 @@ export class ChatSession {
     this.recovering = false;
     this.messages = [];
     this.#conversationId = null;
+    this.#openAccess = undefined;
     this.#persist();
     // On logout the token is already gone, so a log request for an empty chat would only fail.
     if (hadConversation) this.#deps.log?.('chat.reset');
@@ -530,6 +547,7 @@ export class ChatSession {
       messages: $state.snapshot(this.messages).map(forStorage),
       open: this.open,
       savedAt: this.#savedAt,
+      openAccess: this.#openAccess,
     });
   }
 

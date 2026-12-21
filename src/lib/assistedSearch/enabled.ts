@@ -1,6 +1,7 @@
 import { config } from '#lib/config/config.svelte.ts';
 import { session } from '#lib/auth/session.svelte.ts';
 import { PicsurePrivileges } from '#lib/auth/model/privilege.ts';
+import { exploreMode } from '#lib/explorer/index.ts';
 
 /**
  * Whether the assistant is on for this page: the deployment offers it (the feature flag for
@@ -17,7 +18,14 @@ export function assistedSearchEnabled(discover: boolean): boolean {
   return offered && session.isLoggedIn && held.includes(PicsurePrivileges.ASSISTED_SEARCH);
 }
 
-/** The API has no workbench privilege of its own, so `ASSISTED_SEARCH` decides. */
+/**
+ * The API has no workbench privilege of its own, so `ASSISTED_SEARCH` decides. Never on Discover:
+ * the workbench refuses open-access requests.
+ */
 export function workbenchEnabled(): boolean {
-  return config.features.enableAnalysisWorkbench && assistedSearchEnabled(false);
+  return (
+    exploreMode() !== 'discover' &&
+    config.features.enableAnalysisWorkbench &&
+    assistedSearchEnabled(false)
+  );
 }

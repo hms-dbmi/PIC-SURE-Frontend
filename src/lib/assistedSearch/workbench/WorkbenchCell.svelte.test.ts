@@ -31,6 +31,26 @@ describe('WorkbenchCell', () => {
     expect(screen.getByTestId('workbench-cell-code').textContent).toContain('df.describe()');
   });
 
+  it('starts with the code collapsed behind a summary of its length', () => {
+    render(WorkbenchCell, { cell: cell({ code: 'a = 1\nb = 2\nprint(a + b)\n' }) });
+    const code = screen.getByTestId('workbench-cell-code').closest('details');
+    expect(code).not.toBeNull();
+    expect(code?.open).toBe(false);
+    expect(code?.querySelector('summary')?.textContent?.trim()).toBe('Code (3 lines)');
+  });
+
+  it('keeps an error message in view and collapses its traceback', () => {
+    render(WorkbenchCell, {
+      cell: cell({
+        items: [{ kind: 'error', ename: 'KeyError', evalue: 'age', traceback: ['line 13'] }],
+      }),
+    });
+    expect(screen.getByText('KeyError: age').closest('details')).toBeNull();
+    const trace = screen.getByText('line 13').closest('details');
+    expect(trace).not.toBeNull();
+    expect(trace?.open).toBe(false);
+  });
+
   it('renders a table with its columns and rows', () => {
     render(WorkbenchCell, {
       cell: cell({

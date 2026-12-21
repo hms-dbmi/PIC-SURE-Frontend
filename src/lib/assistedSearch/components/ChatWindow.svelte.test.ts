@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+
+import { applyConfig, resetConfig } from '#lib/config/config.svelte.ts';
+import { session as authSession } from '#lib/auth/session.svelte.ts';
+import { PicsurePrivileges } from '#lib/auth/model/privilege.ts';
 
 import ChatWindow from './ChatWindow.svelte';
 import ChatToggleButton from './ChatToggleButton.svelte';
@@ -10,6 +14,9 @@ import { ChatSession, type ChatDeps } from '../chat.svelte.ts';
 import type { ChatResponse, ScreenState } from '../model/types.ts';
 
 vi.mock('#lib/telemetry/logger.ts', () => ({
+  getPageContext: () => 'explorer',
+  registerSignedInUser: vi.fn(),
+  registerAssociatedStudies: vi.fn(),
   log: vi.fn(),
   createLog: (eventType: string, action?: string) => ({ event_type: eventType, action }),
 }));
@@ -551,5 +558,56 @@ describe('ChatMessage copy', () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('the page switch note', () => {
+  afterEach(() => {
+    authSession.clear();
+    resetConfig();
+  });
+
+  function signIn(...flags: string[]) {
+    applyConfig({
+      features: flags.map((name) => ({ name, value: 'true' })),
+      settings: [],
+      branding: [],
+    });
+    authSession.setToken('token');
+    authSession.user = { privileges: [PicsurePrivileges.ASSISTED_SEARCH] };
+  }
+
+  const note = () => screen.queryByTestId('explorer-assistant-switch-note');
+
+  it('warns, once there is a chat, that switching pages starts a new one', async () => {
+    signIn('ENABLE_ASSISTED_SEARCH', 'ENABLE_ASSISTED_SEARCH_DISCOVER');
+    const chat = session({ response: 'ok' });
+    render(ChatWindow, { session: chat });
+    expect(note()).toBeNull();
+
+    await chat.send('hi');
+
+    await waitFor(() => expect(note()?.textContent).toContain('starts a new conversation'));
+    expect(note()?.textContent).not.toContain('analysis');
+  });
+
+  it('tells a workbench user to download their code first', async () => {
+    signIn('ENABLE_ASSISTED_SEARCH', 'ENABLE_ASSISTED_SEARCH_DISCOVER');
+    const chat = session({ response: 'ok' });
+    render(ChatWindow, { session: chat, workbench: true });
+
+    await chat.send('hi');
+
+    await waitFor(() => expect(note()?.textContent).toContain('Download your analysis code'));
+  });
+
+  it('is not shown when only one page has the assistant', async () => {
+    signIn('ENABLE_ASSISTED_SEARCH');
+    const chat = session({ response: 'ok' });
+    render(ChatWindow, { session: chat });
+
+    await chat.send('hi');
+
+    expect(note()).toBeNull();
   });
 });

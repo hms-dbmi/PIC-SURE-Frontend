@@ -4,10 +4,11 @@ const mocks = vi.hoisted(() => ({
   sendChat: vi.fn(),
   sendWorkbenchChat: vi.fn(),
   fetchWorkbenchResult: vi.fn(),
+  page: { url: new URL('http://localhost/explorer'), data: { mode: 'explorer' } },
 }));
 
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/explorer') } }));
+vi.mock('$app/state', () => ({ page: mocks.page }));
 vi.mock('./api.ts', () => ({
   sendChat: mocks.sendChat,
   fetchChatResult: vi.fn(async () => undefined),
@@ -74,6 +75,25 @@ describe('which endpoint the chat uses', () => {
     await chat.restore();
     expect(mocks.fetchWorkbenchResult).toHaveBeenCalledTimes(1);
     expect(chat.messages.at(-1)?.text).toBe('back');
+  });
+
+  it('is the plain chat on Discover, even with the workbench flag on', async () => {
+    applyConfig({
+      features: [
+        on('ENABLE_ASSISTED_SEARCH'),
+        on('ENABLE_ASSISTED_SEARCH_DISCOVER'),
+        on('ENABLE_ANALYSIS_WORKBENCH'),
+      ],
+      settings: [],
+      branding: [],
+    });
+    mocks.page.data.mode = 'discover';
+
+    await chat.send('how many?');
+
+    expect(mocks.sendChat).toHaveBeenCalledOnce();
+    expect(mocks.sendWorkbenchChat).not.toHaveBeenCalled();
+    mocks.page.data.mode = 'explorer';
   });
 
   it('is the workbench chat with the flag on', async () => {

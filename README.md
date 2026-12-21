@@ -86,6 +86,8 @@ The assistant (the chat toggle on Explorer and Discover) shows only when both of
 - **The deployment offers it on that page:** the `ENABLE_ASSISTED_SEARCH` feature flag for Explorer, `ENABLE_ASSISTED_SEARCH_DISCOVER` for Discover. Some environments grant the privilege automatically to users but do not want the feature on so this enables or disables that feature in the UI. (The API has its own gating mechanism.)
 - **The signed-in user holds the `ASSISTED_SEARCH` privilege** (`PicsurePrivileges.ASSISTED_SEARCH`), granted through roles like any other privilege. Currently, a logged-out visitor (open-access) never sees the assistant.
 
+Moving between Explore and Discover starts a new conversation, so one page's counts are not repeated on the other, and the analysis workbench is offered on Explorer only.
+
 Each page gets one kind of count: the UI sends `openAccess: true` from Discover, so the assistant counts with open access there, and `false` from Explorer, where a signed-in researcher gets exact counts only.
 
 The API enforces the same privilege: `POST /picsure/ai/chat` and `GET /picsure/ai/chat/{requestId}` answer 403 without it, so hiding the toggle is a convenience, not the access check. The backend switch `AI_ENABLED` is separate; when it is off the endpoints answer 404 (see the [ai-service README](https://github.com/hms-dbmi/pic-sure/blob/main/services/pic-sure-ai-service/README.md#who-may-use-the-assistant)). To try it locally with the e2e mock server, set `VITE_ENABLE_ASSISTED_SEARCH=true` and log in as the `assistant` persona.

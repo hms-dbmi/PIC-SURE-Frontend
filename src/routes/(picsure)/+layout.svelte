@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { page } from '$app/state';
   import { beforeNavigate } from '$app/navigation';
 
@@ -47,6 +47,13 @@
     // Only the page itself, not its sub pages (the sidebar's `showSidebar` handles those the same way).
     const mode = showSidebar ? exploreMode() : undefined;
     return chat.open && mode !== undefined && assistedSearchEnabled(mode === 'discover');
+  });
+
+  // Only a page that offers the assistant ends the other page's chat; a look around elsewhere keeps it.
+  $effect(() => {
+    const mode = exploreMode();
+    if (!mode || !assistedSearchEnabled(mode === 'discover')) return;
+    untrack(() => chat.enterPage(mode === 'discover'));
   });
 
   beforeNavigate(({ to, cancel }) => {

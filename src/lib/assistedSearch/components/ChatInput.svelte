@@ -94,7 +94,8 @@
 
 <style>
   .chat-box {
-    border-radius: 9999px;
+    /* A fixed radius: a pill radius grows with the box and clips the text of a long draft. */
+    border-radius: 1.25rem;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
     /* A long paste scrolls inside the box rather than pushing the search and facets away. */
@@ -105,6 +106,8 @@
   :global(.chat-button) {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+    border-top-right-radius: 1.25rem;
+    border-bottom-right-radius: 1.25rem;
     padding-right: 1rem;
     padding-left: 0.75rem;
   }

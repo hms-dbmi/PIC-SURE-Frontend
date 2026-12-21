@@ -5,6 +5,7 @@
   import TimedLoading, { type TimedMessage } from '#lib/ui/TimedLoading.svelte';
 
   import type { ChatSession } from '../chat.svelte.ts';
+  import { assistedSearchEnabled } from '../enabled.ts';
   import ChatInput from './ChatInput.svelte';
   import ChatMessage from './ChatMessage.svelte';
   import WorkbenchActions from '../workbench/WorkbenchActions.svelte';
@@ -38,6 +39,10 @@
     'Find variables about smoking',
     'What can you help me with?',
   ];
+
+  let switchNote = $derived(
+    session.messages.length > 0 && assistedSearchEnabled(false) && assistedSearchEnabled(true),
+  );
 
   let thread: HTMLElement | undefined = $state();
   let confirmNew = $state(false);
@@ -154,6 +159,13 @@
       </div>
     {/if}
   </div>
+  {#if switchNote}
+    <p class="px-5 pb-1 text-xs text-surface-600-400" data-testid="explorer-assistant-switch-note">
+      Switching between Explore and Discover starts a new conversation.{#if workbench}
+        Download your analysis code first if you want to keep it.
+      {/if}
+    </p>
+  {/if}
   {#if workbench}
     <WorkbenchActions
       conversationId={session.conversationId}

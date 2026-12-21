@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const page = vi.hoisted(() => ({ data: {} as { mode?: string } }));
+
 vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('$app/state', () => ({ page }));
 
 import { applyConfig, resetConfig } from '#lib/config/config.svelte.ts';
 import { session } from '#lib/auth/session.svelte.ts';
@@ -98,6 +101,15 @@ describe('workbenchEnabled', () => {
     configure('ENABLE_ASSISTED_SEARCH', 'ENABLE_ANALYSIS_WORKBENCH');
     session.user = { privileges: [PicsurePrivileges.QUERY] };
     expect(workbenchEnabled()).toBe(false);
+  });
+
+  it('is off on Discover, whose open-access requests the workbench refuses', () => {
+    configure(...BOTH, 'ENABLE_ANALYSIS_WORKBENCH');
+    session.user = holder;
+    page.data.mode = 'discover';
+    expect(workbenchEnabled()).toBe(false);
+    page.data.mode = 'explorer';
+    expect(workbenchEnabled()).toBe(true);
   });
 
   it('is on with both flags and the privilege', () => {
