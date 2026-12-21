@@ -44,7 +44,7 @@ async function queryToState(query: ChatQuery) {
     data.errors,
   ]);
   if (errors.length) throw new Error(`Could not load: ${errors.join(', ')}`);
-  // The service cannot tell Discover from Explorer, so the rules Discover applies to hand-made
+  // Discover's openAccess flag only picks the counts, so the rules Discover applies to hand-made
   // filters (see the layout's navigation guard) are enforced here, refusing the query whole.
   if (
     exploreMode() === 'discover' &&

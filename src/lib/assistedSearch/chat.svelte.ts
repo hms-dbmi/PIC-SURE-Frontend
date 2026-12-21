@@ -20,6 +20,8 @@ export type UndoState = 'undo' | 'redo' | 'locked';
 
 export type ChatDeps = {
   readScreen: () => ScreenState;
+  /** Whether the page being asked from gives open-access counts. */
+  openAccess?: () => boolean;
   /** `stillWanted` is asked just before the first write; when it says no, nothing is written. */
   applyScreen: (parts: Partial<ScreenState>, stillWanted?: () => boolean) => Promise<void>;
   send: (request: ChatRequest, signal: AbortSignal) => Promise<ChatResponse>;
@@ -296,7 +298,12 @@ export class ChatSession {
     let requestId = this.#deps.newId();
     this.#conversationId ??= this.#deps.newId();
     const conversationId = this.#conversationId;
-    const content = { message, conversationId, ...this.#deps.readScreen() };
+    const content = {
+      message,
+      conversationId,
+      openAccess: this.#deps.openAccess?.(),
+      ...this.#deps.readScreen(),
+    };
     // Stop leaves the turn running on the service, which treats the same content under a new
     // requestId as a duplicate of it and has nothing stored under the new id. Sending it again as
     // the same turn picks up the stored reply or the one still being made.

@@ -1,6 +1,6 @@
 import { createLog, log } from '#lib/telemetry/logger.ts';
 import { session } from '#lib/auth/session.svelte.ts';
-import { explorerPanel, explorerSearch } from '#lib/explorer/index.ts';
+import { exploreMode, explorerPanel, explorerSearch } from '#lib/explorer/index.ts';
 import { genericUUID } from '#lib/utils/uuid.ts';
 
 import { fetchChatResult, sendChat } from './api.ts';
@@ -11,6 +11,7 @@ import { clearSavedChat, loadSavedChat, saveChat } from './storage.ts';
 /** The one conversation for this browser tab. */
 export const chat = new ChatSession({
   readScreen,
+  openAccess: () => exploreMode() === 'discover',
   applyScreen,
   send: sendChat,
   fetchResult: fetchChatResult,

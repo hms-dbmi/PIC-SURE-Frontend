@@ -23,6 +23,8 @@ export type ChatRequest = {
   message: string;
   conversationId: string;
   requestId: string;
+  /** True on Discover, so the assistant counts with open access only. */
+  openAccess?: boolean;
   query?: ChatQuery;
   facets?: SlimFacet[];
   search?: string;

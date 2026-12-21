@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ sendChat: vi.fn(), log: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  sendChat: vi.fn(),
+  log: vi.fn(),
+  page: { url: new URL('http://localhost/explorer'), data: { mode: 'explorer' } },
+}));
 
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/explorer') } }));
+vi.mock('$app/state', () => ({ page: mocks.page }));
 vi.mock('./api.ts', () => ({
   sendChat: mocks.sendChat,
   fetchChatResult: vi.fn(async () => undefined),
@@ -86,5 +90,24 @@ describe('resetting the search and the assistant', () => {
     expect(chat.messages).toEqual([]);
     expect(chat.open).toBe(false);
     expect(loadSavedChat()).toBeNull();
+  });
+});
+
+describe('which counts the assistant is asked for', () => {
+  beforeEach(() => {
+    chat.reset();
+    mocks.sendChat.mockReset();
+    mocks.sendChat.mockResolvedValue({ response: 'ok' });
+  });
+
+  it.each([
+    ['discover', true],
+    ['explorer', false],
+  ])('on %s asks for open access: %s', async (mode, openAccess) => {
+    mocks.page.data.mode = mode;
+
+    await chat.send('how many?');
+
+    expect(mocks.sendChat.mock.calls[0]![0]).toMatchObject({ openAccess });
   });
 });
