@@ -48,6 +48,33 @@ describe('ChatMessage with workbench output', () => {
     );
   });
 
+  it('shows the updates in order above the reply, as sanitized markdown', () => {
+    render(ChatMessage, {
+      message: reply({
+        updates: [
+          { text: 'Loading **40** people.<img src=x onerror=alert(1)>' },
+          { text: 'Next.' },
+        ],
+      }),
+    });
+    const updates = screen.getAllByTestId('workbench-update');
+    expect(updates[0].textContent).toContain('Loading 40 people.');
+    expect(updates[1].textContent).toContain('Next.');
+    expect(updates[0].querySelector('strong')?.textContent).toBe('40');
+    expect(updates[0].querySelector('img')).toBeNull();
+    const order = [...document.querySelectorAll('[data-testid]')].map((e) =>
+      e.getAttribute('data-testid'),
+    );
+    expect(order.lastIndexOf('workbench-update')).toBeLessThan(
+      order.indexOf('explorer-assistant-message-text'),
+    );
+  });
+
+  it('shows no updates for a reply without them', () => {
+    render(ChatMessage, { message: reply() });
+    expect(screen.queryByTestId('workbench-update')).toBeNull();
+  });
+
   it('says how many rows and columns a cohort load brought in', () => {
     render(ChatMessage, { message: reply({ cohortLoads: [{ rows: 1204, columns: 7 }] }) });
     const note = screen.getByTestId('workbench-cohort-load').textContent ?? '';

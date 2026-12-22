@@ -597,6 +597,8 @@ on('GET', path(`${Picsure.Chat}/:requestId`), ({ params, res }) => {
  * session, after which every view is a 404 until the next workbench turn. Replies are kept by
  * requestId like the plain chat. A message with "slow" is answered after 6s; until then
  * GET /picsure/ai/workbench/chat/:requestId is a 202 with one update and a cell that runs for 4s.
+ * POST /picsure/ai/workbench/paper reads any file as a paper of 25 pages, or refuses it as locked when
+ * it contains "locked". A message with a paperId is slow, and its reply repeats the update.
  * ------------------------------------------------------------------------------------- */
 
 function histogramPng(): string {
@@ -681,6 +683,10 @@ const workbenchRunning = new Map<string, number>();
 const SLOW_TURN_MS = 6000;
 const SLOW_CELL_MS = 4000;
 
+const WORKBENCH_UPDATES = [
+  { text: 'Your cohort has **1,204** participants. Running the analysis now.' },
+];
+
 const workbenchProgress = (startedAt: number) => {
   const cell = { language: 'python', code: 'df.head(120)' };
   return {
@@ -689,7 +695,7 @@ const workbenchProgress = (startedAt: number) => {
         ? { ...cell, status: 'running' }
         : { ...cell, cellId: 'c1', status: 'done', outcome: 'SUCCEEDED', viewRef: 'view-table' },
     ],
-    updates: [{ text: 'Your cohort has **1,204** participants. Running the analysis now.' }],
+    updates: WORKBENCH_UPDATES,
   };
 };
 
@@ -713,10 +719,13 @@ on('POST', path(Picsure.WorkbenchChat), async ({ body, res }) => {
   const conversationId = (body as { conversationId?: string }).conversationId;
   if (conversationId) workbenchConversations.add(conversationId);
   workbenchSessionClosed = false;
-  const slow = /\bslow\b/i.test(message);
+  const paperId = (body as { paperId?: string }).paperId;
+  const slow = Boolean(paperId) || /\bslow\b/i.test(message);
   if (slow && requestId) workbenchRunning.set(requestId, Date.now());
   await sleep(slow ? SLOW_TURN_MS : 600);
-  const reply = workbenchReply(message);
+  const reply = paperId
+    ? { ...workbenchReply('analyse'), updates: WORKBENCH_UPDATES }
+    : workbenchReply(message);
   if (requestId) {
     workbenchReplies.set(requestId, reply);
     if (workbenchReplies.size > CHAT_HISTORY_MAX)
@@ -732,6 +741,25 @@ on('GET', path(`${Picsure.WorkbenchChat}/:requestId`), ({ params, res }) => {
   if (reply) json(res, reply);
   else if (startedAt) json(res, workbenchProgress(startedAt), 202);
   else noContent(res, 202);
+});
+
+const workbenchPapers = new Set<string>();
+
+on('POST', path(Picsure.WorkbenchPaper), async ({ query, body, res }) => {
+  const conversationId = query.get('conversationId') ?? '';
+  await sleep(600);
+  const refuse = (errorType: string, message: string) => json(res, { errorType, message }, 422);
+  if (workbenchPapers.has(conversationId)) {
+    refuse(
+      'paper_already_attached',
+      'This conversation already has a paper. Start a new conversation to use a different one.',
+    );
+  } else if (String(body).includes('locked')) {
+    refuse('paper_locked', 'This PDF is password-protected or locked.');
+  } else {
+    workbenchPapers.add(conversationId);
+    json(res, { paperId: `paper-${workbenchPapers.size}`, pages: 25 });
+  }
 });
 
 on('GET', path(`${Picsure.WorkbenchView}/:ref`), ({ params, res }) => {
@@ -778,6 +806,7 @@ on('GET', path(Picsure.WorkbenchDownload), ({ query, res }) => {
 });
 
 on('DELETE', path(Picsure.WorkbenchSession), ({ res }) => {
+  workbenchPapers.clear();
   workbenchSessionClosed = true;
   res.writeHead(204);
   res.end();

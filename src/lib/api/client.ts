@@ -36,7 +36,7 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Appended to the path as search params; undefined values are left out. */
   query?: Record<string, string | number | boolean | undefined>;
-  /** Sent as JSON. A string is sent as it is. */
+  /** Sent as JSON. A string or a `Blob` is sent as it is; give a `Blob`'s type in `headers`. */
   body?: unknown;
   headers?: Record<string, string>;
   auth?: Auth;
@@ -88,10 +88,12 @@ async function send(path: string, opts: RequestOptions): Promise<unknown> {
   const init: RequestInit = { method };
   const headers: Record<string, string> = {
     ...CLIENT_TYPE_HEADERS,
-    ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    ...(body === undefined || body instanceof Blob ? {} : { 'Content-Type': 'application/json' }),
     ...opts.headers,
   };
-  if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+  if (body !== undefined) {
+    init.body = typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body);
+  }
   if (softFail) init.cache = 'no-store';
 
   // an anonymous request with the open-access session as its bearer, if it got one

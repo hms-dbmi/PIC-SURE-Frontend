@@ -197,6 +197,17 @@ describe('request', () => {
       expect(sent().body).toBeUndefined();
     });
 
+    it('sends a Blob as it is, with the Content-Type the caller gives', async () => {
+      const file = new Blob(['%PDF-1.7'], { type: 'text/html' });
+      await request('picsure/test', {
+        method: 'POST',
+        body: file,
+        headers: { 'Content-Type': 'application/pdf' },
+      });
+      expect(sent().body).toBe(file);
+      expect(sent().headers['Content-Type']).toBe('application/pdf');
+    });
+
     it('lets custom headers override the content type but not the credentials', async () => {
       token = 'my-token';
       await request('picsure/test', {

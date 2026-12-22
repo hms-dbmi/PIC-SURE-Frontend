@@ -9,6 +9,7 @@ import {
   fetchView,
   fetchWorkbenchResult,
   sendWorkbenchChat,
+  uploadPaper,
 } from './api.ts';
 
 const chatRequest = { message: 'hi', conversationId: 'c', requestId: 'r' };
@@ -43,6 +44,41 @@ describe('sendWorkbenchChat', () => {
     await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
     request.mockResolvedValue({ response: 'x', cells: [{ ...cell, change: { kind: 'moved' } }] });
     await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
+  });
+});
+
+describe('the updates of a reply', () => {
+  it('keeps them, and refuses a reply whose updates are malformed', async () => {
+    request.mockResolvedValue({ response: 'Done.', updates: [{ text: 'Loading.' }] });
+    expect((await sendWorkbenchChat(chatRequest)).updates).toEqual([{ text: 'Loading.' }]);
+    request.mockResolvedValue({ response: 'Done.', updates: [{ text: 5 }] });
+    await expect(sendWorkbenchChat(chatRequest)).rejects.toThrow('Unexpected chat response');
+  });
+});
+
+describe('uploadPaper', () => {
+  const file = new File(['%PDF-1.7'], 'secret-name.pdf', { type: 'application/pdf' });
+
+  it('posts the file itself with the conversation, and never its name', async () => {
+    request.mockResolvedValue({ paperId: 'p1', pages: 25 });
+    expect(await uploadPaper(file, 'c 1')).toEqual({ paperId: 'p1', pages: 25 });
+    const [path, options] = request.mock.calls[0];
+    expect(path).toBe('picsure/ai/workbench/paper');
+    expect(options).toMatchObject({
+      method: 'POST',
+      query: { conversationId: 'c 1' },
+      headers: { 'Content-Type': 'application/pdf' },
+      auth: 'user',
+    });
+    expect(options.body).toBe(file);
+    expect(JSON.stringify([path, options.query, options.headers])).not.toContain('secret-name');
+  });
+
+  it('refuses an answer that is not a paper', async () => {
+    for (const body of [undefined, {}, { paperId: 'p1' }, { paperId: 5, pages: 2 }]) {
+      request.mockResolvedValue(body);
+      await expect(uploadPaper(file, 'c')).rejects.toThrow('Unexpected paper');
+    }
   });
 });
 

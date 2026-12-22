@@ -43,6 +43,18 @@ describe('saved chat storage', () => {
     expect(sessionStorage.getItem('assistedSearchChat')).toBeNull();
   });
 
+  it('drops a damaged paper but keeps the chat', () => {
+    const paper = { id: 'p1', name: 'paper.pdf', pages: 25 };
+    saveChat(chat({ paper }));
+    expect(loadSavedChat(2_000)?.paper).toEqual(paper);
+    for (const bad of [{ id: 'p1' }, { ...paper, pages: 'many' }, 'paper.pdf']) {
+      saveChat(chat({ paper: bad as never }));
+      const loaded = loadSavedChat(2_000);
+      expect(loaded?.messages).toHaveLength(1);
+      expect(loaded?.paper).toBeUndefined();
+    }
+  });
+
   it('clears', () => {
     saveChat(chat());
     clearSavedChat();

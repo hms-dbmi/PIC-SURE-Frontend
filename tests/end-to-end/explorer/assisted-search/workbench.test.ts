@@ -196,6 +196,70 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await expect(page.getByTestId('workbench-cell')).toHaveCount(1);
   });
 
+  test('attaches a paper, sends it with the message, and keeps the update above the reply', async ({
+    page,
+  }) => {
+    const update = { text: 'Loading adults with **asthma**. Age: matched.' };
+    const uploads: { url: string; type?: string }[] = [];
+    let locked = true;
+    await page.route('**/picsure/ai/workbench/paper*', (route) => {
+      const request = route.request();
+      uploads.push({ url: request.url(), type: request.headers()['content-type'] });
+      return locked
+        ? route.fulfill({
+            status: 422,
+            json: {
+              errorType: 'paper_locked',
+              message: 'This PDF is password-protected or locked.',
+            },
+          })
+        : route.fulfill({ json: { paperId: 'paper-1', pages: 25 } });
+    });
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const sent: { paperId?: string; conversationId?: string }[] = [];
+    await page.route(workbenchPath, async (route) => {
+      sent.push(route.request().postDataJSON());
+      await released;
+      await route.fulfill({ json: { response: 'It differs in one way.', updates: [update] } });
+    });
+    await page.route(`${workbenchPath}/*`, (route) =>
+      route.fulfill({ status: 202, json: { cells: [], updates: [update] } }),
+    );
+    await openChat(page);
+
+    const pdf = { name: 'paper.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
+    const attach = async () => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByTestId('workbench-paper-attach').press('Enter');
+      await (await chooser).setFiles(pdf);
+    };
+    await attach();
+    await expect(page.getByTestId('workbench-paper-error')).toHaveText(
+      'This PDF is password-protected or locked.',
+    );
+    locked = false;
+    await attach();
+    await expect(page.getByTestId('workbench-paper')).toContainText('paper.pdf · 25 pages');
+    await expect(page.getByTestId('workbench-paper')).toContainText('Only the text was read');
+    await expect(page.getByTestId('workbench-paper-error')).toHaveCount(0);
+
+    await ask(page, 'reproduce this paper');
+    await expect(page.getByTestId('workbench-update')).toContainText('Loading adults with asthma');
+    await expect(page.getByTestId('explorer-assistant-message-assistant')).toHaveCount(0);
+    release();
+    await expect(page.getByTestId('explorer-assistant-message-text')).toContainText(
+      'It differs in one way.',
+    );
+    await expect(page.getByTestId('workbench-update')).toHaveCount(1);
+
+    expect(sent[0].paperId).toBe('paper-1');
+    const last = uploads.at(-1)!;
+    expect(new URL(last.url).searchParams.get('conversationId')).toBe(sent[0].conversationId);
+    expect(last.type).toBe('application/pdf');
+    expect(last.url).not.toContain('paper.pdf');
+  });
+
   test('downloads the code as a notebook and as a .py file, and says outputs are not included', async ({
     page,
   }) => {

@@ -1,4 +1,4 @@
-import type { ChatCell, CohortLoad } from './../workbench/types.ts';
+import type { AttachedPaper, ChatCell, CohortLoad, TurnUpdate } from './../workbench/types.ts';
 import type { GenomicClause, PhenotypicClause } from '#lib/query/query.ts';
 
 /** The slimmed facet shape the AI service reads and writes; the UI's `Facet` is display state. */
@@ -29,6 +29,8 @@ export type ChatRequest = {
   query?: ChatQuery;
   facets?: SlimFacet[];
   search?: string;
+  /** The conversation's paper. Workbench turns only. */
+  paperId?: string;
 };
 
 /** Each of `query`/`facets`/`search` is present only when the turn changed it. */
@@ -42,6 +44,8 @@ export type ChatResponse = {
   /** Workbench turns only. */
   cells?: ChatCell[];
   cohortLoads?: CohortLoad[];
+  /** What the assistant sent while it was still working, in the order sent. */
+  updates?: TurnUpdate[];
 };
 
 export type ChatMessage = {
@@ -56,9 +60,10 @@ export type ChatMessage = {
   unloaded?: boolean;
   /** The service's note beside the reply, shown apart from it. */
   notice?: string;
-  /** The cells and cohort loads of a workbench reply; fetched back with the reply, never saved. */
+  /** The rest of a workbench reply; fetched back with the reply, never saved. */
   cells?: ChatCell[];
   cohortLoads?: CohortLoad[];
+  updates?: TurnUpdate[];
   /** Parts of the screen this reply changed. */
   changed?: ScreenPart[];
   /** The screen as it was before this reply changed it. */
@@ -85,4 +90,5 @@ export type SavedChat = {
   savedAt: number;
   /** Which kind of page the conversation is from: true for Discover. */
   openAccess?: boolean;
+  paper?: AttachedPaper;
 };

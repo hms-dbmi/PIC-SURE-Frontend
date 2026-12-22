@@ -18,6 +18,7 @@ export const Picsure = {
   WorkbenchChat: `${PREFIX}/ai/workbench/chat`,
   WorkbenchView: `${PREFIX}/ai/workbench/view`,
   WorkbenchDownload: `${PREFIX}/ai/workbench/download`,
+  WorkbenchPaper: `${PREFIX}/ai/workbench/paper`,
   WorkbenchSession: `${PREFIX}/ai/workbench/session`,
   Concepts: `${DICT}/concepts`,
   Concept: {

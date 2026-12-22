@@ -1,4 +1,5 @@
 import type { ChatMessage, SavedChat, ScreenState } from './model/types.ts';
+import type { AttachedPaper } from './workbench/types.ts';
 
 const KEY = 'assistedSearchChat';
 
@@ -54,6 +55,12 @@ function withValidUndo(m: ChatMessage): ChatMessage {
   return kept;
 }
 
+const isPaper = (p: unknown): p is AttachedPaper =>
+  isObject(p) &&
+  typeof p.id === 'string' &&
+  typeof p.name === 'string' &&
+  typeof p.pages === 'number';
+
 export function loadSavedChat(now = Date.now()): SavedChat | null {
   try {
     const raw = storage()?.getItem(KEY);
@@ -68,7 +75,13 @@ export function loadSavedChat(now = Date.now()): SavedChat | null {
       clearSavedChat();
       return null;
     }
-    return { ...saved, messages: saved.messages.map(withValidUndo), open: saved.open === true };
+    const { paper, ...rest } = saved;
+    return {
+      ...rest,
+      messages: saved.messages.map(withValidUndo),
+      open: saved.open === true,
+      ...(isPaper(paper) ? { paper } : {}),
+    };
   } catch {
     clearSavedChat();
     return null;

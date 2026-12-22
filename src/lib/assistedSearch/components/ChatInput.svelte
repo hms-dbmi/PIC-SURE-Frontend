@@ -3,11 +3,13 @@
 
   interface Props {
     pending: boolean;
+    /** Holds a message back without a turn to stop, such as while a paper is being read. */
+    held?: boolean;
     onsend: (text: string) => void;
     onstop: () => void;
   }
 
-  let { pending, onsend, onstop }: Props = $props();
+  let { pending, held = false, onsend, onstop }: Props = $props();
 
   const focusRing =
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500';
@@ -25,7 +27,7 @@
 
   function submit() {
     const message = text.trim();
-    if (!message || pending) return;
+    if (!message || pending || held) return;
     onsend(message);
     text = '';
     // Send disables while the turn runs, which would drop focus to the page.
@@ -82,7 +84,7 @@
       class="w-32 justify-start chat-button disabled:opacity-50 {focusRing}"
       title="Send (Enter)"
       data-testid="explorer-assistant-send"
-      disabled={pending || !text.trim()}
+      disabled={pending || held || !text.trim()}
     >
       <i class="fas fa-paper-plane" aria-hidden="true"></i> Send
     </Button>

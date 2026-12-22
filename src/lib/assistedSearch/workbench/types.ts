@@ -48,6 +48,9 @@ export type ChatCell = {
 /** A message the assistant sent while still working on the turn: the markdown a reply allows. */
 export type TurnUpdate = { text: string };
 
+/** The paper of a conversation. Its file name stays in this browser. */
+export type AttachedPaper = { id: string; name: string; pages: number };
+
 /** A cell of a turn that is still running. `cellId`, `outcome` and `viewRef` come once it is done. */
 export type ProgressCell = {
   cellId?: string;

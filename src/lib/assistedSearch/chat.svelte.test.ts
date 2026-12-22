@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ChatSession,
   FALLBACK_ERROR,
+  PAPER_ERROR,
+  PAPER_GONE_ERROR,
   REPLY_NOT_LOADED,
   REPLY_UNAVAILABLE,
   TIMEOUT_ERROR,
@@ -1729,5 +1731,277 @@ describe('following a running turn', () => {
     expect(deps.fetchResult).not.toHaveBeenCalled();
     answer('hi');
     await turn;
+  });
+});
+
+describe('attaching a paper', () => {
+  const pdf = (name = 'my-secret-paper.pdf', type = 'application/pdf') =>
+    new File(['%PDF-1.7'], name, { type });
+  const refusal = (status: number, errorType?: string, message?: string) =>
+    Object.assign(new Error('http'), { status, body: { errorType, message } });
+
+  function memoryStore() {
+    let saved: SavedChat | null = null;
+    return {
+      load: () => saved,
+      save: (chat: SavedChat) => void (saved = JSON.parse(JSON.stringify(chat))),
+      clear: () => void (saved = null),
+      current: () => saved,
+    };
+  }
+
+  const withUpload = (over: Partial<ChatDeps> = {}) =>
+    setup({ uploadPaper: vi.fn(async () => ({ paperId: 'p1', pages: 25 })), ...over });
+
+  it('makes the conversation the first message then uses, and names the paper in it', async () => {
+    const { chat, deps } = withUpload();
+    await chat.attachPaper(pdf());
+
+    expect(chat.paper).toEqual({ id: 'p1', name: 'my-secret-paper.pdf', pages: 25 });
+    expect(chat.attaching).toBe(false);
+    const conversationId = vi.mocked(deps.uploadPaper!).mock.calls[0][1];
+    expect(conversationId).toBeTruthy();
+
+    await chat.send('reproduce it');
+    await chat.send('and then?');
+    for (const [request] of vi.mocked(deps.send).mock.calls) {
+      expect(request).toMatchObject({ conversationId, paperId: 'p1' });
+    }
+  });
+
+  it('sends no paperId without a paper', async () => {
+    const { chat, deps } = withUpload();
+    await chat.send('hi');
+    expect(vi.mocked(deps.send).mock.calls[0][0]).not.toHaveProperty('paperId');
+  });
+
+  it('attaches mid-conversation, in the same conversation', async () => {
+    const { chat, deps } = withUpload();
+    await chat.send('hi');
+    await chat.attachPaper(pdf());
+    expect(vi.mocked(deps.uploadPaper!).mock.calls[0][1]).toBe(chat.conversationId);
+    expect(vi.mocked(deps.send).mock.calls[0][0].conversationId).toBe(chat.conversationId);
+  });
+
+  it('refuses a file that is not a PDF, or is over 10 MB, without a request', async () => {
+    const { chat, deps } = withUpload();
+    await chat.attachPaper(pdf('notes.docx', 'application/msword'));
+    expect(chat.paperError).toBe('Only PDF files are accepted.');
+
+    const big = pdf();
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
+    await chat.attachPaper(big);
+    expect(chat.paperError).toBe('This PDF is over the 10 MB limit.');
+
+    const limit = pdf();
+    Object.defineProperty(limit, 'size', { value: 10 * 1024 * 1024 });
+    expect(deps.uploadPaper).not.toHaveBeenCalled();
+    await chat.attachPaper(limit);
+    expect(chat.paperError).toBeUndefined();
+    expect(chat.paper?.id).toBe('p1');
+  });
+
+  it('takes a .pdf the browser gives no type for', async () => {
+    const { chat } = withUpload();
+    await chat.attachPaper(pdf('paper.PDF', ''));
+    expect(chat.paper?.name).toBe('paper.PDF');
+  });
+
+  it('shows the service’s message for a refusal, and another file can be attached', async () => {
+    const uploadPaper = vi
+      .fn()
+      .mockRejectedValueOnce(
+        refusal(422, 'paper_locked', 'This PDF is password-protected or locked.'),
+      )
+      .mockResolvedValueOnce({ paperId: 'p2', pages: 3 });
+    const { chat } = withUpload({ uploadPaper });
+    await chat.attachPaper(pdf());
+    expect(chat.paperError).toBe('This PDF is password-protected or locked.');
+    expect(chat.paper).toBeUndefined();
+
+    await chat.attachPaper(pdf());
+    expect(chat.paperError).toBeUndefined();
+    expect(chat.paper?.id).toBe('p2');
+  });
+
+  it('shows the size message for a 413 from the gateway, and its own for the rest', async () => {
+    const uploadPaper = vi
+      .fn()
+      .mockRejectedValueOnce(refusal(413, 'REQUEST_BODY_TOO_LARGE', 'Request body too large'))
+      .mockRejectedValueOnce(refusal(413, 'paper_too_large', 'This PDF is over the 5 MB limit.'))
+      .mockRejectedValueOnce(refusal(502, undefined, 'upstream connect error'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { chat } = withUpload({ uploadPaper });
+    const errors: (string | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      await chat.attachPaper(pdf());
+      errors.push(chat.paperError);
+    }
+    expect(errors).toEqual([
+      'This PDF is over the 10 MB limit.',
+      'This PDF is over the 5 MB limit.',
+      PAPER_ERROR,
+      PAPER_ERROR,
+    ]);
+  });
+
+  it('starts from a new conversation after a lost answer, so a paper kept there is not in the way', async () => {
+    const uploadPaper = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ paperId: 'p1', pages: 1 });
+    const { chat } = withUpload({ uploadPaper });
+    await chat.attachPaper(pdf());
+    await chat.attachPaper(pdf());
+    expect(uploadPaper.mock.calls[0][1]).not.toBe(uploadPaper.mock.calls[1][1]);
+    expect(chat.conversationId).toBe(uploadPaper.mock.calls[1][1]);
+  });
+
+  it('refuses a second paper without a request', async () => {
+    const { chat, deps } = withUpload();
+    await chat.attachPaper(pdf());
+    await chat.attachPaper(pdf('other.pdf'));
+    expect(deps.uploadPaper).toHaveBeenCalledTimes(1);
+    expect(chat.paper?.name).toBe('my-secret-paper.pdf');
+    expect(chat.paperError).toBe(
+      'This conversation already has a paper. Start a new conversation to use a different one.',
+    );
+  });
+
+  it('does not attach during a turn, nor send while attaching', async () => {
+    let finishTurn!: (r: ChatResponse) => void;
+    let finishUpload!: (p: { paperId: string; pages: number }) => void;
+    const { chat, deps } = withUpload({
+      send: vi.fn(() => new Promise<ChatResponse>((r) => (finishTurn = r))),
+      uploadPaper: vi.fn(
+        () => new Promise<{ paperId: string; pages: number }>((r) => (finishUpload = r)),
+      ),
+    });
+    const turn = chat.send('hi');
+    await chat.attachPaper(pdf());
+    expect(deps.uploadPaper).not.toHaveBeenCalled();
+    finishTurn({ response: 'done' });
+    await turn;
+
+    const attach = chat.attachPaper(pdf());
+    expect(chat.attaching).toBe(true);
+    await chat.send('too early');
+    expect(deps.send).toHaveBeenCalledTimes(1);
+    finishUpload({ paperId: 'p1', pages: 1 });
+    await attach;
+    expect(chat.attaching).toBe(false);
+  });
+
+  it('comes back after a refresh, before any message, with the panel closed', async () => {
+    const store = memoryStore();
+    const { chat } = withUpload({ store });
+    chat.setOpen(true);
+    await chat.attachPaper(pdf());
+    chat.setOpen(false);
+
+    const { chat: again, deps } = withUpload({ store });
+    await again.restore();
+    expect(again.paper).toEqual({ id: 'p1', name: 'my-secret-paper.pdf', pages: 25 });
+    await again.send('reproduce it');
+    expect(vi.mocked(deps.send).mock.calls[0][0]).toMatchObject({
+      conversationId: chat.conversationId,
+      paperId: 'p1',
+    });
+  });
+
+  it('never saves the updates, and fetches them back after a refresh', async () => {
+    const store = memoryStore();
+    const updates = [{ text: 'Loading 40 people.' }];
+    const { chat } = withUpload({
+      store,
+      send: vi.fn(async () => ({ response: 'Done.', updates })),
+    });
+    await chat.send('reproduce it');
+    expect(chat.messages[1].updates).toEqual(updates);
+    expect(JSON.stringify(store.current())).not.toContain('Loading 40 people.');
+
+    const { chat: again } = withUpload({
+      store,
+      fetchResult: vi.fn(async () => ({ response: 'Done.', updates })),
+    });
+    await again.restore();
+    expect(again.messages[1].updates).toEqual(updates);
+  });
+
+  it('forgets a paper the service no longer has, says so, and takes another', async () => {
+    const store = memoryStore();
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(
+        refusal(410, 'paper_gone', 'The paper is no longer available. Please attach it again.'),
+      )
+      .mockResolvedValue({ response: 'ok' });
+    const { chat } = withUpload({ store, send });
+    await chat.attachPaper(pdf());
+    await chat.send('reproduce it');
+
+    expect(chat.messages.at(-1)).toMatchObject({ failed: true, text: PAPER_GONE_ERROR });
+    expect(chat.paper).toBeUndefined();
+    expect(store.current()?.paper).toBeUndefined();
+    expect(store.current()?.messages.at(-1)?.text).toBe(PAPER_GONE_ERROR);
+    await chat.attachPaper(pdf());
+    expect(chat.paper?.id).toBe('p1');
+  });
+
+  it('is cleared by a reset, and by closing the session', async () => {
+    const store = memoryStore();
+    const { chat } = withUpload({ store });
+    await chat.attachPaper(pdf());
+    chat.reset();
+    expect(chat.paper).toBeUndefined();
+    expect(store.current()).toBeNull();
+
+    await chat.attachPaper(pdf());
+    chat.markWorkbenchClosed();
+    expect(chat.paper).toBeUndefined();
+    expect(store.current()?.paper).toBeUndefined();
+  });
+
+  it('a paper that arrives after a reset is not attached to the new conversation', async () => {
+    let finish!: (p: { paperId: string; pages: number }) => void;
+    let signal: AbortSignal | undefined;
+    const { chat } = withUpload({
+      uploadPaper: vi.fn((_file, _id, s) => {
+        signal = s;
+        return new Promise<{ paperId: string; pages: number }>((r) => (finish = r));
+      }),
+    });
+    const attach = chat.attachPaper(pdf());
+    chat.reset();
+    expect(chat.attaching).toBe(false);
+    expect(signal?.aborted).toBe(true);
+    finish({ paperId: 'p1', pages: 1 });
+    await attach;
+    expect(chat.paper).toBeUndefined();
+    expect(chat.paperError).toBeUndefined();
+  });
+
+  it('starts over when the paper was attached on the other kind of page', async () => {
+    const store = memoryStore();
+    const { chat } = withUpload({ store, openAccess: () => false });
+    await chat.attachPaper(pdf());
+    chat.enterPage(true);
+    expect(chat.paper).toBeUndefined();
+  });
+
+  it('logs an attach and a refusal without the file name', async () => {
+    const log = vi.fn();
+    const uploadPaper = vi
+      .fn()
+      .mockRejectedValueOnce(refusal(422, 'paper_locked', 'Locked.'))
+      .mockResolvedValueOnce({ paperId: 'p1', pages: 25 });
+    const { chat } = withUpload({ log, uploadPaper });
+    await chat.attachPaper(pdf());
+    await chat.attachPaper(pdf());
+    expect(log.mock.calls.map(([action]) => action)).toEqual([
+      'chat.paper.error',
+      'chat.paper.attach',
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('my-secret-paper');
   });
 });

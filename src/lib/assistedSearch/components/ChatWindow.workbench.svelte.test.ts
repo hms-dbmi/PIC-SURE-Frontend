@@ -28,7 +28,7 @@ const reply: ChatResponse = {
   ],
 };
 
-function chatSession(response: ChatResponse) {
+function chatSession(response: ChatResponse, over: Partial<ChatDeps> = {}) {
   const screenState: ScreenState = {
     query: { select: [], phenotypicClause: null, genomicFilters: [] },
     facets: [],
@@ -41,6 +41,7 @@ function chatSession(response: ChatResponse) {
     send: vi.fn(async () => response),
     fetchResult: vi.fn(async () => undefined),
     newId: () => `id-${++id}`,
+    ...over,
   };
   return new ChatSession(deps);
 }
@@ -142,5 +143,51 @@ describe('ChatWindow while a turn runs', () => {
     expect(screen.queryByTestId('workbench-turn-progress')).toBeNull();
     finish();
     await turn;
+  });
+});
+
+describe('ChatWindow with a paper', () => {
+  const file = new File(['%PDF-1.7'], 'paper.pdf', { type: 'application/pdf' });
+
+  it('has no attach control with the workbench off', () => {
+    render(ChatWindow, { session: chatSession(reply), workbench: false });
+    expect(screen.queryByTestId('workbench-paper-attach')).toBeNull();
+  });
+
+  it('holds the message until the paper is read, then shows the paper above the input', async () => {
+    let finish!: (p: { paperId: string; pages: number }) => void;
+    const chat = chatSession(reply, {
+      uploadPaper: () => new Promise((resolve) => (finish = resolve)),
+    });
+    render(ChatWindow, { session: chat, workbench: true });
+    const box = screen.getByTestId<HTMLTextAreaElement>('explorer-assistant-input');
+    await fireEvent.input(box, { target: { value: 'reproduce it' } });
+    const attach = chat.attachPaper(file);
+    const send = screen.getByTestId<HTMLButtonElement>('explorer-assistant-send');
+    await waitFor(() => expect(send.disabled).toBe(true));
+    await fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box.value).toBe('reproduce it');
+    expect(chat.messages).toHaveLength(0);
+    expect(screen.queryByTestId('explorer-assistant-stop')).toBeNull();
+
+    finish({ paperId: 'p1', pages: 25 });
+    await attach;
+    await waitFor(() => expect(send.disabled).toBe(false));
+    const order = [...document.querySelectorAll('[data-testid]')].map((e) =>
+      e.getAttribute('data-testid'),
+    );
+    expect(order).toContain('workbench-paper');
+    expect(order.indexOf('workbench-paper')).toBeLessThan(
+      order.indexOf('explorer-assistant-input'),
+    );
+  });
+
+  it('can start over to use another paper before any message', async () => {
+    const chat = chatSession(reply, { uploadPaper: async () => ({ paperId: 'p1', pages: 1 }) });
+    render(ChatWindow, { session: chat, workbench: true });
+    const fresh = screen.getByTestId<HTMLButtonElement>('explorer-assistant-new');
+    expect(fresh.disabled).toBe(true);
+    await chat.attachPaper(file);
+    await waitFor(() => expect(fresh.disabled).toBe(false));
   });
 });

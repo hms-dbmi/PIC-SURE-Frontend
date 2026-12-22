@@ -9,6 +9,7 @@
   import ChatInput from './ChatInput.svelte';
   import ChatMessage from './ChatMessage.svelte';
   import TurnProgress from '../workbench/TurnProgress.svelte';
+  import PaperAttachment from '../workbench/PaperAttachment.svelte';
   import WorkbenchActions from '../workbench/WorkbenchActions.svelte';
 
   let { session, workbench = false }: { session: ChatSession; workbench?: boolean } = $props();
@@ -90,7 +91,7 @@
         type="button"
         class="{ghost} disabled:opacity-50 disabled:hover:bg-transparent"
         data-testid="explorer-assistant-new"
-        disabled={!session.messages.length}
+        disabled={!session.messages.length && !session.paper}
         onclick={() => (confirmNew = true)}>New conversation</button
       >
       <button
@@ -130,8 +131,9 @@
           {#each SUGGESTIONS as suggestion (suggestion)}
             <button
               type="button"
-              class="rounded-full border border-surface-300-700 bg-surface-100-900 px-3 py-1.5 text-sm text-primary-600-400 hover:bg-primary-50-950"
+              class="rounded-full border border-surface-300-700 bg-surface-100-900 px-3 py-1.5 text-sm text-primary-600-400 hover:bg-primary-50-950 disabled:opacity-50"
               data-testid="explorer-assistant-suggestion"
+              disabled={session.attaching}
               onclick={() => session.send(suggestion)}>{suggestion}</button
             >
           {/each}
@@ -180,8 +182,18 @@
       onclosed={() => session.markWorkbenchClosed()}
     />
   {/if}
+  {#if workbench}
+    <PaperAttachment
+      paper={session.paper}
+      error={session.paperError}
+      attaching={session.attaching}
+      busy={session.pending}
+      onattach={(file) => session.attachPaper(file)}
+    />
+  {/if}
   <ChatInput
     pending={session.pending}
+    held={session.attaching}
     onsend={(text) => session.send(text)}
     onstop={() => session.stop()}
   />

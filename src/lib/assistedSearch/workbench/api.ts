@@ -35,12 +35,14 @@ const isProgressCell = (v: unknown) =>
   (isAbsent(v.outcome) || isOutcome(v.outcome)) &&
   (isAbsent(v.viewRef) || isString(v.viewRef));
 
+const isUpdate = (v: unknown) => isObject(v) && isString(v.text);
+
 const isProgress = (v: unknown): v is TurnProgress =>
   isObject(v) &&
   Array.isArray(v.cells) &&
   v.cells.every(isProgressCell) &&
   Array.isArray(v.updates) &&
-  v.updates.every((update) => isObject(update) && isString(update.text));
+  v.updates.every(isUpdate);
 
 const isCohortLoad = (v: unknown) => isObject(v) && isCount(v.rows) && isCount(v.columns);
 
@@ -50,7 +52,13 @@ const isList = (v: unknown, ok: (item: unknown) => boolean) =>
 function asResponse(body: unknown): ChatResponse {
   if (isChatResponse(body)) {
     const r = body as Record<string, unknown>;
-    if (isList(r.cells, isCell) && isList(r.cohortLoads, isCohortLoad)) return body;
+    if (
+      isList(r.cells, isCell) &&
+      isList(r.cohortLoads, isCohortLoad) &&
+      isList(r.updates, isUpdate)
+    ) {
+      return body;
+    }
   }
   throw new Error('Unexpected chat response');
 }
@@ -145,6 +153,29 @@ export async function downloadCode(
   });
   if (body instanceof ArrayBuffer) return body;
   throw new Error('Unexpected download');
+}
+
+/**
+ * Attaches a paper to a conversation. The file's name is not sent. Rejects with an `ApiError`; a
+ * refusal's `errorType` starts with `paper_` and its message is for the researcher.
+ */
+export async function uploadPaper(
+  file: File,
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<{ paperId: string; pages: number }> {
+  const body = await request(Picsure.WorkbenchPaper, {
+    method: 'POST',
+    query: { conversationId },
+    headers: { 'Content-Type': 'application/pdf' },
+    body: file,
+    auth: 'user',
+    signal,
+  });
+  if (isObject(body) && isString(body.paperId) && isCount(body.pages)) {
+    return { paperId: body.paperId, pages: body.pages };
+  }
+  throw new Error('Unexpected paper');
 }
 
 export async function closeWorkbenchSession(signal?: AbortSignal): Promise<void> {

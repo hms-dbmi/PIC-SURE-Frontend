@@ -6,7 +6,7 @@ import { genericUUID } from '#lib/utils/uuid.ts';
 import { fetchChatResult, sendChat } from './api.ts';
 import { ChatSession } from './chat.svelte.ts';
 import { workbenchEnabled } from './enabled.ts';
-import { fetchWorkbenchResult, sendWorkbenchChat } from './workbench/api.ts';
+import { fetchWorkbenchResult, sendWorkbenchChat, uploadPaper } from './workbench/api.ts';
 import { applyScreen, readScreen, watchScreen } from './screen.svelte.ts';
 import { clearSavedChat, loadSavedChat, saveChat } from './storage.ts';
 
@@ -22,6 +22,7 @@ export const chat = new ChatSession({
       ? fetchWorkbenchResult(requestId, signal, onprogress)
       : fetchChatResult(requestId, signal),
   followProgress: () => workbenchEnabled(),
+  uploadPaper,
   newId: genericUUID,
   log: (action, details) => log(createLog('CHAT', action, details)),
   watch: watchScreen,

@@ -103,7 +103,9 @@ The chat then uses `/picsure/ai/workbench/chat` instead of `/picsure/ai/chat`. T
 
 To try it with the mock server (`pnpm run mock-api`), set `VITE_ENABLE_ASSISTED_SEARCH=true` and `VITE_ENABLE_ANALYSIS_WORKBENCH=true`, log in as the `assistant` persona, and send a message containing `analyse`, `plot`, `table` or `cell`.
 
-While a workbench turn runs, the chat asks `GET /picsure/ai/workbench/chat/{requestId}` every 2 seconds what it has done so far and shows it above "Thinking…": the assistant's updates, and each cell as running or finished. The reply replaces it. If the request itself gives up after 60 seconds, the polling carries on until the reply is stored, and each new cell or update restarts that wait. Send `slow analysis` to the mock server to see it.
+While a workbench turn runs, the chat asks `GET /picsure/ai/workbench/chat/{requestId}` every 2 seconds what it has done so far and shows it above "Thinking…": the assistant's updates, and each cell as running or finished. The reply replaces it. If the request itself gives up after 60 seconds, the polling carries on until the reply is stored, and each new cell or update restarts that wait. Send `slow analysis` to the mock server to see it. The reply keeps the updates above its text.
+
+A researcher can also attach a research paper (PDF, up to 10 MB) to the conversation. It is uploaded to `POST /picsure/ai/workbench/paper`, without its file name, and every later message then names it by `paperId`. A conversation takes one paper; a new conversation or closing the session drops it. The paper's id, file name and page count are kept in session storage with the thread. When the service no longer has the paper (a 410 `paper_gone`), the chat says so and offers the attach button again.
 
 ### Testing configuration
 

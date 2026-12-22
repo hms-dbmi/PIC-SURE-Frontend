@@ -7,7 +7,7 @@ import type {
   ScreenPart,
   ScreenState,
 } from './model/types.ts';
-import type { TurnProgress } from './workbench/types.ts';
+import type { AttachedPaper, TurnProgress } from './workbench/types.ts';
 
 export type ChatStore = {
   /** The saved chat, or null when there is none or it has expired. */
@@ -34,6 +34,12 @@ export type ChatDeps = {
   ) => Promise<ChatResponse | undefined>;
   /** Whether to ask what a turn has done so far while its own request is still outstanding. */
   followProgress?: () => boolean;
+  /** Attaches a paper to the conversation. Without it, none can be attached. */
+  uploadPaper?: (
+    file: File,
+    conversationId: string,
+    signal: AbortSignal,
+  ) => Promise<{ paperId: string; pages: number }>;
   newId: () => string;
   log?: (action: string, details?: Record<string, unknown>) => void;
   store?: ChatStore;
@@ -56,8 +62,17 @@ export const REPLY_UNAVAILABLE =
   'This reply is no longer available. The service only keeps a conversation for a short while.';
 export const REPLY_NOT_LOADED = 'This reply could not be loaded. Refresh the page to try again.';
 
+export const PAPER_ERROR = 'The paper could not be attached. Please try again.';
+export const PAPER_GONE_ERROR = 'The paper is no longer available. Please attach it again.';
+const PAPER_NOT_PDF = 'Only PDF files are accepted.';
+const PAPER_TOO_LARGE = 'This PDF is over the 10 MB limit.';
+const PAPER_ALREADY_ATTACHED =
+  'This conversation already has a paper. Start a new conversation to use a different one.';
+/** The most the gateway lets through; the service may be set lower, and says so itself. */
+const PAPER_MAX_BYTES = 10 * 1024 * 1024;
+
 // The only prose that may be saved: ours, never the model's or the service's.
-const SAVED_ERRORS = new Set([FALLBACK_ERROR, TIMEOUT_ERROR, REPLY_UNAVAILABLE]);
+const SAVED_ERRORS = new Set([FALLBACK_ERROR, TIMEOUT_ERROR, REPLY_UNAVAILABLE, PAPER_GONE_ERROR]);
 
 // A reply is saved as booleans, numbers and the validated query and facets only; its text and
 // notice come back from the service. A failed turn keeps its message only when it is one of ours.
@@ -67,6 +82,7 @@ const forStorage = (m: ChatMessage): ChatMessage => {
   delete saved.notice;
   delete saved.cells;
   delete saved.cohortLoads;
+  delete saved.updates;
   delete saved.unloaded;
   delete saved.loading;
   if (m.failed) {
@@ -111,6 +127,27 @@ function messageOf(e: unknown): string {
   return typeof text === 'string' && text ? text : FALLBACK_ERROR;
 }
 
+const errorTypeOf = (e: unknown) => {
+  const type = (e as { body?: { errorType?: unknown } } | undefined)?.body?.errorType;
+  return typeof type === 'string' ? type : undefined;
+};
+
+const isPaperGone = (e: unknown) => statusOf(e) === 410 && errorTypeOf(e) === 'paper_gone';
+
+// Some systems give a PDF no type, so its name decides then. The service checks the content.
+const isPdf = (file: File) =>
+  file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name));
+
+// Only a refusal from the paper endpoint is worded for the researcher; the gateway refuses a large
+// body itself, in its own words.
+function paperErrorOf(e: unknown): string {
+  if (errorTypeOf(e)?.startsWith('paper_')) {
+    const message = messageOf(e);
+    return message === FALLBACK_ERROR ? PAPER_ERROR : message;
+  }
+  return statusOf(e) === 413 ? PAPER_TOO_LARGE : PAPER_ERROR;
+}
+
 const entriesIn = (progress: TurnProgress | undefined) =>
   progress ? progress.cells.length + progress.updates.length : 0;
 
@@ -133,7 +170,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * The thread is kept in the tab's session storage so a refresh resumes it; `reset()` starts a
  * new conversation. The assistant's prose (reply text, notice, error text) is never stored: a
  * refresh fetches each reply back from the service by its requestId. Only the validated query and
- * facets of a reply and its flags are kept.
+ * facets of a reply and its flags are kept, and the attached paper's id, file name and page count.
  */
 export class ChatSession {
   messages = $state<ChatMessage[]>([]);
@@ -142,6 +179,11 @@ export class ChatSession {
   recovering = $state(false);
   /** What the turn being answered has done so far; undefined when nothing is known, or no turn is. */
   progress = $state<TurnProgress | undefined>();
+  /** The conversation's paper; every message names it. */
+  paper = $state<AttachedPaper | undefined>();
+  /** Why the last file could not be attached. */
+  paperError = $state<string | undefined>();
+  attaching = $state(false);
   open = $state(false);
   /** The compact panel's transcript is short; expanded it takes most of the viewport. */
   tall = $state(false);
@@ -158,6 +200,7 @@ export class ChatSession {
   /** When the thread last had contact with the service; the save's age counts from here. */
   #savedAt = 0;
   #controller: AbortController | undefined;
+  #upload: AbortController | undefined;
   /** The turn being asked, and the last one the researcher stopped waiting on (same conversation). */
   #sent: { requestId: string; content: Omit<ChatRequest, 'requestId'> } | undefined;
   #stopped: { requestId: string; content: Omit<ChatRequest, 'requestId'> } | undefined;
@@ -209,7 +252,7 @@ export class ChatSession {
    * requestId, which the service keeps for as long as it keeps the conversation.
    */
   async restore(): Promise<void> {
-    if (this.messages.length || this.pending) return;
+    if (this.messages.length || this.pending || this.paper || this.attaching) return;
     const saved = this.#deps.store?.load();
     if (!saved) return;
     this.#conversationId = saved.conversationId;
@@ -217,6 +260,7 @@ export class ChatSession {
     // Through the same filter as a save, so what an older save kept is not shown or saved again.
     this.messages = saved.messages.map(forStorage);
     this.open = saved.open;
+    this.paper = saved.paper;
     this.#savedAt = saved.savedAt;
     for (const m of this.messages) if (m.role === 'assistant' && !m.failed) m.loading = true;
 
@@ -256,6 +300,8 @@ export class ChatSession {
               else delete reply.cells;
               if (result.cohortLoads?.length) reply.cohortLoads = result.cohortLoads;
               else delete reply.cohortLoads;
+              if (result.updates?.length) reply.updates = result.updates;
+              else delete reply.updates;
             } else {
               reply.text = REPLY_NOT_LOADED;
               reply.unloaded = true;
@@ -268,6 +314,7 @@ export class ChatSession {
                 'notice',
                 'cells',
                 'cohortLoads',
+                'updates',
                 'changed',
                 'before',
                 'after',
@@ -349,15 +396,66 @@ export class ChatSession {
     return ran.length > 0 && ran.every((m) => m.sessionClosed);
   }
 
-  /** Marks the replies so far only, so a later turn that runs code starts a new session. */
+  /**
+   * Marks the replies so far only, so a later turn that runs code starts a new session. The service
+   * drops the paper with the session.
+   */
   markWorkbenchClosed(): void {
+    this.#dropPaper();
     for (const m of this.messages) if (m.cells?.length) m.sessionClosed = true;
     this.#persist(false);
   }
 
+  /** Attaches a PDF to the conversation, starting one if there is none. Failing sets `paperError`. */
+  async attachPaper(file: File): Promise<void> {
+    const upload = this.#deps.uploadPaper;
+    if (!upload || this.pending || this.attaching) return;
+    this.paperError = undefined;
+    if (this.paper) this.paperError = PAPER_ALREADY_ATTACHED;
+    else if (!isPdf(file)) this.paperError = PAPER_NOT_PDF;
+    else if (file.size > PAPER_MAX_BYTES) this.paperError = PAPER_TOO_LARGE;
+    if (this.paperError) return;
+
+    const controller = new AbortController();
+    this.#upload = controller;
+    this.attaching = true;
+    this.#conversationId ??= this.#deps.newId();
+    const conversationId = this.#conversationId;
+    this.#openAccess = this.#deps.openAccess?.();
+    // Aborted when the paper is no longer wanted here: a reset, or the session closed.
+    const { signal } = controller;
+    try {
+      const { paperId, pages } = await upload(file, conversationId, signal);
+      if (signal.aborted) return;
+      this.paper = { id: paperId, name: file.name, pages };
+      this.#persist();
+      this.#deps.log?.('chat.paper.attach', { conversationId, pages });
+    } catch (e) {
+      if (signal.aborted) return;
+      this.paperError = paperErrorOf(e);
+      // The service may have kept the paper although its answer was lost, and then refuses another
+      // in the same conversation. With nothing said yet, the next try can start a new one.
+      if (!this.messages.length) this.#conversationId = null;
+      this.#deps.log?.('chat.paper.error', { status: statusOf(e), errorType: errorTypeOf(e) });
+    } finally {
+      if (this.#upload === controller) {
+        this.attaching = false;
+        this.#upload = undefined;
+      }
+    }
+  }
+
+  #dropPaper(): void {
+    this.#upload?.abort();
+    this.#upload = undefined;
+    this.attaching = false;
+    this.paper = undefined;
+    this.paperError = undefined;
+  }
+
   async send(text: string): Promise<void> {
     const message = text.trim();
-    if (!message || this.pending) return;
+    if (!message || this.pending || this.attaching) return;
 
     let requestId = this.#deps.newId();
     this.#conversationId ??= this.#deps.newId();
@@ -367,7 +465,9 @@ export class ChatSession {
       conversationId,
       openAccess: this.#deps.openAccess?.(),
       ...this.#deps.readScreen(),
+      ...(this.paper ? { paperId: this.paper.id } : {}),
     };
+    this.paperError = undefined;
     // Stop leaves the turn running on the service, which treats the same content under a new
     // requestId as a duplicate of it and has nothing stored under the new id. Sending it again as
     // the same turn picks up the stored reply or the one still being made.
@@ -445,7 +545,7 @@ export class ChatSession {
   }
 
   reset(): void {
-    const hadConversation = this.messages.length > 0;
+    const hadConversation = this.messages.length > 0 || !!this.paper;
     this.#epoch++;
     this.#stopped = undefined;
     this.stop();
@@ -453,6 +553,7 @@ export class ChatSession {
     this.pending = false;
     this.recovering = false;
     this.progress = undefined;
+    this.#dropPaper();
     this.messages = [];
     this.#conversationId = null;
     this.#openAccess = undefined;
@@ -490,7 +591,9 @@ export class ChatSession {
         contacted = statusOf(e) !== undefined;
         const timedOut = e instanceof TurnTimedOut;
         this.#deps.log?.('chat.error', { requestId, status: statusOf(e), timedOut });
-        const text = timedOut ? TIMEOUT_ERROR : messageOf(e);
+        // Forgotten here too, so it can be attached again.
+        if (isPaperGone(e)) this.#dropPaper();
+        const text = isPaperGone(e) ? PAPER_GONE_ERROR : timedOut ? TIMEOUT_ERROR : messageOf(e);
         this.messages.push({ id: requestId, role: 'assistant', text, failed: true });
       }
     } finally {
@@ -513,6 +616,7 @@ export class ChatSession {
     if (response.notice) reply.notice = response.notice;
     if (response.cells?.length) reply.cells = response.cells;
     if (response.cohortLoads?.length) reply.cohortLoads = response.cohortLoads;
+    if (response.updates?.length) reply.updates = response.updates;
     this.#deps.log?.('chat.response', { requestId, changed: partsOf(changes) });
 
     if (partsOf(changes).length) {
@@ -560,7 +664,7 @@ export class ChatSession {
     if (touch || !this.#savedAt) this.#savedAt = Date.now();
     const store = this.#deps.store;
     if (!store) return;
-    if (!this.open && !this.messages.length) {
+    if (!this.open && !this.messages.length && !this.paper) {
       store.clear();
       return;
     }
@@ -570,6 +674,7 @@ export class ChatSession {
       open: this.open,
       savedAt: this.#savedAt,
       openAccess: this.#openAccess,
+      ...(this.paper ? { paper: $state.snapshot(this.paper) } : {}),
     });
   }
 

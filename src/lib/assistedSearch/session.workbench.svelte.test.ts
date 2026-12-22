@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   sendWorkbenchChat: vi.fn(),
   fetchChatResult: vi.fn(async () => undefined),
   fetchWorkbenchResult: vi.fn(),
+  uploadPaper: vi.fn(async () => ({ paperId: 'p1', pages: 2 })),
   page: { url: new URL('http://localhost/explorer'), data: { mode: 'explorer' } },
 }));
 
@@ -17,6 +18,7 @@ vi.mock('./api.ts', () => ({
 vi.mock('./workbench/api.ts', () => ({
   sendWorkbenchChat: mocks.sendWorkbenchChat,
   fetchWorkbenchResult: mocks.fetchWorkbenchResult,
+  uploadPaper: mocks.uploadPaper,
 }));
 vi.mock('./screen.svelte.ts', () => ({
   readScreen: () => ({
