@@ -28,7 +28,7 @@ execution (cross counts, patient counts, variant export, dataframe export/status
 runtime + admin configuration, audit logging, and the full PSAMA admin surface (roles,
 privileges, connections, users, applications, TOS). Also the assisted-search chat
 (`POST /picsure/ai/chat`, canned keyword replies; set `VITE_ENABLE_ASSISTED_SEARCH=true` and log in as the `assistant` persona, which holds the assisted-search privilege).
-Also the analysis workbench (chat, views, download, session close; set `VITE_ENABLE_ANALYSIS_WORKBENCH=true` too). A message containing `analyse`, `plot`, `table` or `cell` returns sample cells and a cohort load.
+Also the analysis workbench (chat, views, download, session close; set `VITE_ENABLE_ANALYSIS_WORKBENCH=true` too). A message containing `analyse`, `plot`, `table` or `cell` returns sample cells and a cohort load. Add `slow` (`slow analysis`) to hold the reply for 6 seconds and see the turn's progress meanwhile: an update, and a cell that runs and then finishes.
 See `index.ts` for the full route table.
 
 Audit-log forwarding (`src/routes/api/v1/log`) targets a gateway sidecar at

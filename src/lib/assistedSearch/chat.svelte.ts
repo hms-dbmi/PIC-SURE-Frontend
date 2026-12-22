@@ -7,6 +7,7 @@ import type {
   ScreenPart,
   ScreenState,
 } from './model/types.ts';
+import type { TurnProgress } from './workbench/types.ts';
 
 export type ChatStore = {
   /** The saved chat, or null when there is none or it has expired. */
@@ -25,7 +26,14 @@ export type ChatDeps = {
   /** `stillWanted` is asked just before the first write; when it says no, nothing is written. */
   applyScreen: (parts: Partial<ScreenState>, stillWanted?: () => boolean) => Promise<void>;
   send: (request: ChatRequest, signal: AbortSignal) => Promise<ChatResponse>;
-  fetchResult: (requestId: string, signal: AbortSignal) => Promise<ChatResponse | undefined>;
+  /** `onprogress` gets what the turn has done so far, when it is still running and says so. */
+  fetchResult: (
+    requestId: string,
+    signal: AbortSignal,
+    onprogress?: (progress: TurnProgress) => void,
+  ) => Promise<ChatResponse | undefined>;
+  /** Whether to ask what a turn has done so far while its own request is still outstanding. */
+  followProgress?: () => boolean;
   newId: () => string;
   log?: (action: string, details?: Record<string, unknown>) => void;
   store?: ChatStore;
@@ -103,6 +111,9 @@ function messageOf(e: unknown): string {
   return typeof text === 'string' && text ? text : FALLBACK_ERROR;
 }
 
+const entriesIn = (progress: TurnProgress | undefined) =>
+  progress ? progress.cells.length + progress.updates.length : 0;
+
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
@@ -129,6 +140,8 @@ export class ChatSession {
   pending = $state(false);
   /** The turn's own request gave up and the stored reply is being fetched by its requestId. */
   recovering = $state(false);
+  /** What the turn being answered has done so far; undefined when nothing is known, or no turn is. */
+  progress = $state<TurnProgress | undefined>();
   open = $state(false);
   /** The compact panel's transcript is short; expanded it takes most of the viewport. */
   tall = $state(false);
@@ -301,13 +314,20 @@ export class ChatSession {
     requestId: string,
     signal: AbortSignal,
     ms: number,
+    onprogress?: (progress: TurnProgress) => void,
   ): Promise<ChatResponse | undefined> {
     const bound = new AbortController();
     const relay = () => bound.abort(signal.reason);
     signal.addEventListener('abort', relay, { once: true });
     const timer = setTimeout(() => bound.abort(new DOMException('patience', 'TimeoutError')), ms);
+    // A fetch that was given up on may still report, by when the turn can be over.
+    const report =
+      onprogress &&
+      ((progress: TurnProgress) => {
+        if (!bound.signal.aborted) onprogress(progress);
+      });
     try {
-      return await this.#deps.fetchResult(requestId, bound.signal);
+      return await this.#deps.fetchResult(requestId, bound.signal, report);
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', relay);
@@ -432,6 +452,7 @@ export class ChatSession {
     // The aborted turn's cleanup runs later; don't make the next message wait for it.
     this.pending = false;
     this.recovering = false;
+    this.progress = undefined;
     this.messages = [];
     this.#conversationId = null;
     this.#openAccess = undefined;
@@ -477,6 +498,7 @@ export class ChatSession {
       if (this.#controller === controller) {
         this.pending = false;
         this.recovering = false;
+        this.progress = undefined;
         this.#controller = undefined;
       }
       this.#persist(contacted && epoch === this.#epoch);
@@ -556,20 +578,44 @@ export class ChatSession {
   async #ask(request: ChatRequest, signal: AbortSignal): Promise<ChatResponse> {
     const { patienceMs = 60_000 } = this.#deps;
     const attempt = new AbortController();
-    const relay = () => attempt.abort(signal.reason);
+    const following = new AbortController();
+    const relay = () => {
+      attempt.abort(signal.reason);
+      following.abort(signal.reason);
+    };
     signal.addEventListener('abort', relay, { once: true });
     const timer = setTimeout(
       () => attempt.abort(new DOMException('patience', 'TimeoutError')),
       patienceMs,
     );
+    if (this.#deps.followProgress?.()) void this.#follow(request.requestId, following.signal);
     try {
       return await this.#deps.send(request, attempt.signal);
     } catch (e) {
       if (signal.aborted || !isTransient(e)) throw e;
-      return await this.#recover(request.requestId, signal);
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', relay);
+      following.abort();
+    }
+    return await this.#recover(request.requestId, signal);
+  }
+
+  // Shows what the turn has done while its own request is outstanding. The request is what answers
+  // the turn, so nothing here can fail it: an early poll gets a 404 before the service has the turn.
+  async #follow(requestId: string, signal: AbortSignal): Promise<void> {
+    const { patienceMs = 60_000, pollMs = 2_000 } = this.#deps;
+    while (!signal.aborted) {
+      try {
+        await sleep(pollMs, signal);
+        const reply = await this.#fetchWithin(requestId, signal, patienceMs, (progress) => {
+          this.progress = progress;
+        });
+        // Finished, so there is no more progress; the request is about to return the same reply.
+        if (reply) return;
+      } catch {
+        // The next poll may do better.
+      }
     }
   }
 
@@ -579,14 +625,29 @@ export class ChatSession {
     const { patienceMs = 60_000, pollMs = 2_000, maxPolls = 120 } = this.#deps;
     // The polls are bounded in time as well as in number: a GET that never returns is cut off at
     // the deadline, so the turn ends in a timeout rather than holding the composer until Stop.
-    const deadline = Date.now() + pollMs * maxPolls + patienceMs;
+    const patience = () => ({
+      polls: maxPolls,
+      deadline: Date.now() + pollMs * maxPolls + patienceMs,
+    });
+    let left = patience();
+    // A turn that starts a cell or sends an update is not stuck, so the wait starts over. The service
+    // limits both per turn, so this ends.
+    const onprogress = (progress: TurnProgress) => {
+      if (entriesIn(progress) > entriesIn(this.progress)) left = patience();
+      this.progress = progress;
+    };
     this.recovering = true;
-    for (let i = 0; i < maxPolls; i++) {
+    while (left.polls-- > 0) {
       await sleep(pollMs, signal);
-      const remaining = deadline - Date.now();
+      const remaining = left.deadline - Date.now();
       if (remaining <= 0) break;
       try {
-        const result = await this.#fetchWithin(requestId, signal, Math.min(patienceMs, remaining));
+        const result = await this.#fetchWithin(
+          requestId,
+          signal,
+          Math.min(patienceMs, remaining),
+          onprogress,
+        );
         if (result) return result;
       } catch (e) {
         // One bad poll is not a lost reply; the next may find it.

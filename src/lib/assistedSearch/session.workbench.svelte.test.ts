@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   sendChat: vi.fn(),
   sendWorkbenchChat: vi.fn(),
+  fetchChatResult: vi.fn(async () => undefined),
   fetchWorkbenchResult: vi.fn(),
   page: { url: new URL('http://localhost/explorer'), data: { mode: 'explorer' } },
 }));
@@ -11,7 +12,7 @@ vi.mock('$app/env', () => ({ browser: true }));
 vi.mock('$app/state', () => ({ page: mocks.page }));
 vi.mock('./api.ts', () => ({
   sendChat: mocks.sendChat,
-  fetchChatResult: vi.fn(async () => undefined),
+  fetchChatResult: mocks.fetchChatResult,
 }));
 vi.mock('./workbench/api.ts', () => ({
   sendWorkbenchChat: mocks.sendWorkbenchChat,
@@ -105,5 +106,47 @@ describe('which endpoint the chat uses', () => {
     await chat.send('hello');
     expect(mocks.sendWorkbenchChat).toHaveBeenCalledTimes(1);
     expect(mocks.sendChat).not.toHaveBeenCalled();
+  });
+
+  describe('while a turn runs', () => {
+    const progress = { cells: [], updates: [{ text: 'Loading the cohort' }] };
+    let answer: (reply: { response: string }) => void;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      const reply = new Promise((resolve) => (answer = resolve));
+      mocks.sendChat.mockReturnValue(reply);
+      mocks.sendWorkbenchChat.mockReturnValue(reply);
+      mocks.fetchChatResult.mockClear();
+      mocks.fetchWorkbenchResult.mockReset().mockImplementation(async (_id, _signal, report) => {
+        report(progress);
+        return undefined;
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('follows it with the workbench flag on', async () => {
+      applyConfig({
+        features: [on('ENABLE_ASSISTED_SEARCH'), on('ENABLE_ANALYSIS_WORKBENCH')],
+        settings: [],
+        branding: [],
+      });
+      const turn = chat.send('analyse');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(chat.progress).toEqual(progress);
+      answer({ response: 'done' });
+      await turn;
+      expect(chat.progress).toBeUndefined();
+    });
+
+    it('asks nothing for the plain chat', async () => {
+      applyConfig({ features: [on('ENABLE_ASSISTED_SEARCH')], settings: [], branding: [] });
+      const turn = chat.send('hello');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mocks.fetchChatResult).not.toHaveBeenCalled();
+      expect(mocks.fetchWorkbenchResult).not.toHaveBeenCalled();
+      answer({ response: 'plain' });
+      await turn;
+    });
   });
 });

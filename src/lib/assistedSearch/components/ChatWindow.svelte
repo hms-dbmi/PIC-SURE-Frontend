@@ -8,6 +8,7 @@
   import { assistedSearchEnabled } from '../enabled.ts';
   import ChatInput from './ChatInput.svelte';
   import ChatMessage from './ChatMessage.svelte';
+  import TurnProgress from '../workbench/TurnProgress.svelte';
   import WorkbenchActions from '../workbench/WorkbenchActions.svelte';
 
   let { session, workbench = false }: { session: ChatSession; workbench?: boolean } = $props();
@@ -62,6 +63,7 @@
 
   $effect(() => {
     void session.pending;
+    void session.progress;
     if (session.messages.at(-1)?.role === 'user') following = true;
     if (!following) return;
     tick().then(() => {
@@ -150,6 +152,9 @@
         />
       {/each}
     </div>
+    {#if session.pending && workbench}
+      <TurnProgress progress={session.progress} />
+    {/if}
     {#if session.pending}
       <div class="mt-2 text-sm text-surface-600-400" data-testid="explorer-assistant-thinking">
         <TimedLoading

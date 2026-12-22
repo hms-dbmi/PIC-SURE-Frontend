@@ -103,6 +103,8 @@ The chat then uses `/picsure/ai/workbench/chat` instead of `/picsure/ai/chat`. T
 
 To try it with the mock server (`pnpm run mock-api`), set `VITE_ENABLE_ASSISTED_SEARCH=true` and `VITE_ENABLE_ANALYSIS_WORKBENCH=true`, log in as the `assistant` persona, and send a message containing `analyse`, `plot`, `table` or `cell`.
 
+While a workbench turn runs, the chat asks `GET /picsure/ai/workbench/chat/{requestId}` every 2 seconds what it has done so far and shows it above "Thinking…": the assistant's updates, and each cell as running or finished. The reply replaces it. If the request itself gives up after 60 seconds, the polling carries on until the reply is stored, and each new cell or update restarts that wait. Send `slow analysis` to the mock server to see it.
+
 ### Testing configuration
 
 - **e2e (Playwright):** use `mockApiConfig(page, { features, settings, branding })` from `tests/end-to-end/custom-context.ts` to set per-test feature/setting/branding rows. It works by seeding a cookie that `src/routes/+layout.server.ts` reads and applies to that `BrowserContext`'s requests only — real config, real backend calls, and other concurrent tests are unaffected. The override is only honored when the app is built/served with `--mode test` (how Playwright's `webServer` always runs it); it's inert in dev and production builds.

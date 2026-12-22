@@ -44,3 +44,19 @@ export type ChatCell = {
   viewRef?: string;
   change?: CellChange;
 };
+
+/** A message the assistant sent while still working on the turn: the markdown a reply allows. */
+export type TurnUpdate = { text: string };
+
+/** A cell of a turn that is still running. `cellId`, `outcome` and `viewRef` come once it is done. */
+export type ProgressCell = {
+  cellId?: string;
+  language: 'python';
+  code: string;
+  status: 'running' | 'done';
+  outcome?: CellOutcome;
+  viewRef?: string;
+};
+
+/** What a running turn has done so far, in the order it happened. */
+export type TurnProgress = { cells: ProgressCell[]; updates: TurnUpdate[] };

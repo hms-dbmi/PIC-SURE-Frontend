@@ -54,6 +54,54 @@ describe('fetchWorkbenchResult', () => {
     request.mockResolvedValueOnce(undefined);
     expect(await fetchWorkbenchResult('r')).toBeUndefined();
   });
+
+  describe('while the turn runs', () => {
+    const progress = {
+      cells: [
+        {
+          cellId: 'c1',
+          language: 'python',
+          code: 'df.shape',
+          status: 'done',
+          outcome: 'SUCCEEDED',
+          viewRef: 'view-1',
+        },
+        { language: 'python', code: 'df.age.mean()', status: 'running' },
+      ],
+      updates: [{ text: 'Loading the cohort' }],
+    };
+
+    it('reports what the turn has done so far, and is still undefined', async () => {
+      const onprogress = vi.fn();
+      request.mockResolvedValue(progress);
+      expect(await fetchWorkbenchResult('r', undefined, onprogress)).toBeUndefined();
+      expect(onprogress).toHaveBeenCalledTimes(1);
+      expect(onprogress).toHaveBeenCalledWith(progress);
+      expect(await fetchWorkbenchResult('r')).toBeUndefined();
+    });
+
+    it.each([
+      ['no updates', { cells: [] }],
+      ['an unknown status', { ...progress, cells: [{ ...progress.cells[1], status: 'paused' }] }],
+      ['another language', { ...progress, cells: [{ ...progress.cells[1], language: 'r' }] }],
+      ['an update that is not text', { ...progress, updates: [{ text: 5 }] }],
+      ['a list', [progress]],
+    ])('reports nothing for a malformed body (%s)', async (_name, body) => {
+      const onprogress = vi.fn();
+      request.mockResolvedValue(body);
+      expect(await fetchWorkbenchResult('r', undefined, onprogress)).toBeUndefined();
+      expect(onprogress).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing for an empty 202, nor for the finished reply', async () => {
+      const onprogress = vi.fn();
+      request.mockResolvedValueOnce(undefined);
+      expect(await fetchWorkbenchResult('r', undefined, onprogress)).toBeUndefined();
+      request.mockResolvedValueOnce({ response: 'Done.', cells: [cell] });
+      expect((await fetchWorkbenchResult('r', undefined, onprogress))?.response).toBe('Done.');
+      expect(onprogress).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('fetchView', () => {

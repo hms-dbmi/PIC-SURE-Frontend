@@ -87,3 +87,60 @@ describe('ChatWindow workbench actions', () => {
     expect(screen.getByTestId('workbench-cell-code').textContent).toContain('df.head()');
   });
 });
+
+describe('ChatWindow while a turn runs', () => {
+  function slowSession() {
+    let answer!: (r: ChatResponse) => void;
+    const deps: ChatDeps = {
+      readScreen: () => ({
+        query: { select: [], phenotypicClause: null, genomicFilters: [] },
+        facets: [],
+        search: '',
+      }),
+      applyScreen: async () => {},
+      send: () => new Promise((resolve) => (answer = resolve)),
+      fetchResult: async (_id, _signal, onprogress) => {
+        onprogress?.({
+          cells: [{ language: 'python', code: 'time.sleep(20)', status: 'running' }],
+          updates: [{ text: 'Loading the cohort' }],
+        });
+        return undefined;
+      },
+      followProgress: () => true,
+      pollMs: 5,
+      newId: () => crypto.randomUUID(),
+    };
+    return { chat: new ChatSession(deps), finish: () => answer(reply) };
+  }
+
+  it('shows the update and the running cell above "Thinking…", and only until the reply', async () => {
+    const { chat, finish } = slowSession();
+    render(ChatWindow, { session: chat, workbench: true });
+    const turn = chat.send('analyse');
+
+    const update = await screen.findByTestId('workbench-update');
+    expect(update.textContent).toContain('Loading the cohort');
+    expect(screen.getByTestId('workbench-cell-code').textContent).toContain('time.sleep(20)');
+    expect(screen.getByTestId('workbench-progress')).toBeTruthy();
+    expect(
+      update.compareDocumentPosition(screen.getByTestId('explorer-assistant-thinking')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    finish();
+    await turn;
+    await waitFor(() => expect(screen.queryByTestId('workbench-turn-progress')).toBeNull());
+    expect(screen.queryByTestId('workbench-update')).toBeNull();
+    expect(screen.getByTestId('workbench-cell-code').textContent).toContain('df.head()');
+  });
+
+  it('adds nothing to the plain chat', async () => {
+    const { chat, finish } = slowSession();
+    render(ChatWindow, { session: chat, workbench: false });
+    const turn = chat.send('hello');
+    await screen.findByTestId('explorer-assistant-thinking');
+    expect(screen.queryByTestId('workbench-turn-progress')).toBeNull();
+    finish();
+    await turn;
+  });
+});

@@ -2,12 +2,15 @@ import { request } from '#lib/api/client.ts';
 import { Picsure } from '#lib/api/paths.ts';
 import type { ChatRequest, ChatResponse } from '../model/types.ts';
 import { isChatResponse } from '../api.ts';
-import type { CellItem } from './types.ts';
+import type { CellItem, TurnProgress } from './types.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+const isOutcome = (v: unknown) => ['SUCCEEDED', 'ERRORED', 'TIMED_OUT'].includes(v as string);
+const isAbsent = (v: unknown) => v === undefined || v === null;
 
 const isChange = (v: unknown) =>
   v === undefined ||
@@ -19,9 +22,25 @@ const isCell = (v: unknown) =>
   isString(v.cellId) &&
   v.language === 'python' &&
   isString(v.code) &&
-  ['SUCCEEDED', 'ERRORED', 'TIMED_OUT'].includes(v.outcome as string) &&
+  isOutcome(v.outcome) &&
   (v.viewRef === undefined || v.viewRef === null || isString(v.viewRef)) &&
   isChange(v.change);
+
+const isProgressCell = (v: unknown) =>
+  isObject(v) &&
+  (isAbsent(v.cellId) || isString(v.cellId)) &&
+  v.language === 'python' &&
+  isString(v.code) &&
+  (v.status === 'running' || v.status === 'done') &&
+  (isAbsent(v.outcome) || isOutcome(v.outcome)) &&
+  (isAbsent(v.viewRef) || isString(v.viewRef));
+
+const isProgress = (v: unknown): v is TurnProgress =>
+  isObject(v) &&
+  Array.isArray(v.cells) &&
+  v.cells.every(isProgressCell) &&
+  Array.isArray(v.updates) &&
+  v.updates.every((update) => isObject(update) && isString(update.text));
 
 const isCohortLoad = (v: unknown) => isObject(v) && isCount(v.rows) && isCount(v.columns);
 
@@ -50,16 +69,23 @@ export async function sendWorkbenchChat(
   );
 }
 
-/** The reply to an earlier workbench turn; undefined while it is still being answered (202). */
+/**
+ * The reply to an earlier workbench turn; undefined while it is still being answered (202). The 202
+ * may carry what the turn has done so far, which goes to `onprogress`; a malformed one is ignored.
+ */
 export async function fetchWorkbenchResult(
   requestId: string,
   signal?: AbortSignal,
+  onprogress?: (progress: TurnProgress) => void,
 ): Promise<ChatResponse | undefined> {
   const body = await request(`${Picsure.WorkbenchChat}/${encodeURIComponent(requestId)}`, {
     auth: 'user',
     signal,
   });
-  return body ? asResponse(body) : undefined;
+  // `request` does not give the status, but every reply has a `response` and progress never does.
+  if (isObject(body) && 'response' in body) return asResponse(body);
+  if (isProgress(body)) onprogress?.(body);
+  return undefined;
 }
 
 const isColumn = (v: unknown) => isObject(v) && isString(v.name);

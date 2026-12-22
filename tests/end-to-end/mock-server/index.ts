@@ -595,7 +595,8 @@ on('GET', path(`${Picsure.Chat}/:requestId`), ({ params, res }) => {
  * GET /picsure/ai/workbench/download?conversationId=&format=ipynb|py returns the kept code of a
  * conversation that has had a workbench turn; DELETE /picsure/ai/workbench/session closes the
  * session, after which every view is a 404 until the next workbench turn. Replies are kept by
- * requestId like the plain chat.
+ * requestId like the plain chat. A message with "slow" is answered after 6s; until then
+ * GET /picsure/ai/workbench/chat/:requestId is a 202 with one update and a cell that runs for 4s.
  * ------------------------------------------------------------------------------------- */
 
 function histogramPng(): string {
@@ -675,6 +676,23 @@ const workbenchReply = (message: string): ChatReply => {
 
 const workbenchReplies = new Map<string, ChatReply>();
 
+/** When each slow turn that is still being answered began, by requestId. */
+const workbenchRunning = new Map<string, number>();
+const SLOW_TURN_MS = 6000;
+const SLOW_CELL_MS = 4000;
+
+const workbenchProgress = (startedAt: number) => {
+  const cell = { language: 'python', code: 'df.head(120)' };
+  return {
+    cells: [
+      Date.now() - startedAt < SLOW_CELL_MS
+        ? { ...cell, status: 'running' }
+        : { ...cell, cellId: 'c1', status: 'done', outcome: 'SUCCEEDED', viewRef: 'view-table' },
+    ],
+    updates: [{ text: 'Your cohort has **1,204** participants. Running the analysis now.' }],
+  };
+};
+
 const workbenchConversations = new Set<string>();
 let workbenchSessionClosed = false;
 
@@ -688,22 +706,31 @@ on('POST', path(Picsure.WorkbenchChat), async ({ body, res }) => {
     json(res, { error: 'requestId already used' }, 422);
     return;
   }
+  if (requestId && workbenchRunning.has(requestId)) {
+    json(res, { message: 'This message is still being answered' }, 409);
+    return;
+  }
   const conversationId = (body as { conversationId?: string }).conversationId;
   if (conversationId) workbenchConversations.add(conversationId);
   workbenchSessionClosed = false;
-  await sleep(600);
+  const slow = /\bslow\b/i.test(message);
+  if (slow && requestId) workbenchRunning.set(requestId, Date.now());
+  await sleep(slow ? SLOW_TURN_MS : 600);
   const reply = workbenchReply(message);
   if (requestId) {
     workbenchReplies.set(requestId, reply);
     if (workbenchReplies.size > CHAT_HISTORY_MAX)
       workbenchReplies.delete(workbenchReplies.keys().next().value!);
+    workbenchRunning.delete(requestId);
   }
   json(res, reply);
 });
 
 on('GET', path(`${Picsure.WorkbenchChat}/:requestId`), ({ params, res }) => {
   const reply = workbenchReplies.get(params.requestId);
+  const startedAt = workbenchRunning.get(params.requestId);
   if (reply) json(res, reply);
+  else if (startedAt) json(res, workbenchProgress(startedAt), 202);
   else noContent(res, 202);
 });
 

@@ -17,10 +17,11 @@ export const chat = new ChatSession({
   applyScreen,
   send: (request, signal) =>
     workbenchEnabled() ? sendWorkbenchChat(request, signal) : sendChat(request, signal),
-  fetchResult: (requestId, signal) =>
+  fetchResult: (requestId, signal, onprogress) =>
     workbenchEnabled()
-      ? fetchWorkbenchResult(requestId, signal)
+      ? fetchWorkbenchResult(requestId, signal, onprogress)
       : fetchChatResult(requestId, signal),
+  followProgress: () => workbenchEnabled(),
   newId: genericUUID,
   log: (action, details) => log(createLog('CHAT', action, details)),
   watch: watchScreen,

@@ -153,6 +153,49 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await page.getByTestId('workbench-table-next').click();
     await expect(page.getByTestId('workbench-table-row').first()).toContainText('10');
   });
+  test('shows the assistant’s update and the running cell until the reply arrives', async ({
+    page,
+  }) => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(workbenchPath, async (route) => {
+      await released;
+      await route.fulfill({
+        json: {
+          response: 'It took a while.',
+          cells: [
+            { cellId: 'c1', language: 'python', code: 'time.sleep(20)', outcome: 'SUCCEEDED' },
+          ],
+        },
+      });
+    });
+    await page.route(`${workbenchPath}/*`, (route) =>
+      route.fulfill({
+        status: 202,
+        json: {
+          cells: [{ language: 'python', code: 'time.sleep(20)', status: 'running' }],
+          updates: [{ text: 'Loading the cohort' }],
+        },
+      }),
+    );
+    await openChat(page);
+    await ask(page, 'analyse my cohort');
+
+    await expect(page.getByTestId('workbench-update')).toHaveText('Loading the cohort');
+    await expect(page.getByTestId('workbench-progress')).toBeVisible();
+    await expect(page.getByTestId('workbench-cell-code')).toContainText('time.sleep(20)');
+    await expect(page.getByTestId('explorer-assistant-message-assistant')).toHaveCount(0);
+
+    release();
+    await expect(page.getByTestId('explorer-assistant-message-text')).toContainText(
+      'It took a while.',
+    );
+    await expect(page.getByTestId('workbench-turn-progress')).toHaveCount(0);
+    await expect(page.getByTestId('workbench-update')).toHaveCount(0);
+    await expect(page.getByTestId('workbench-progress')).toHaveCount(0);
+    await expect(page.getByTestId('workbench-cell')).toHaveCount(1);
+  });
+
   test('downloads the code as a notebook and as a .py file, and says outputs are not included', async ({
     page,
   }) => {

@@ -9,6 +9,7 @@ import {
   type ChatDeps,
 } from './chat.svelte.ts';
 import type { ChatResponse, SavedChat, ScreenState } from './model/types.ts';
+import type { TurnProgress } from './workbench/types.ts';
 
 const emptyScreen = (): ScreenState => ({
   query: { select: [], phenotypicClause: null, genomicFilters: [] },
@@ -227,7 +228,11 @@ describe('ChatSession', () => {
     });
     await chat.send('hello');
     expect(deps.send).toHaveBeenCalledTimes(1);
-    expect(fetchResult).toHaveBeenCalledWith(chat.messages[0].id, expect.any(AbortSignal));
+    expect(fetchResult).toHaveBeenCalledWith(
+      chat.messages[0].id,
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
     expect(chat.messages[1].text).toBe('recovered');
   });
 
@@ -704,7 +709,11 @@ describe('ChatSession persistence', () => {
 
     const second = setup({ store, fetchResult: vi.fn(async () => ({ response: 'hello' })) });
     await second.chat.restore();
-    expect(second.deps.fetchResult).toHaveBeenCalledWith('id-1', expect.any(AbortSignal));
+    expect(second.deps.fetchResult).toHaveBeenCalledWith(
+      'id-1',
+      expect.any(AbortSignal),
+      undefined,
+    );
     expect(second.chat.open).toBe(true);
     expect(second.chat.messages.map((m) => m.text)).toEqual(['one', 'hello']);
 
@@ -739,7 +748,11 @@ describe('ChatSession persistence', () => {
       fetchResult: vi.fn(async () => ({ response: 'finished while away' })),
     });
     await chat.restore();
-    expect(deps.fetchResult).toHaveBeenCalledWith('r1', expect.any(AbortSignal));
+    expect(deps.fetchResult).toHaveBeenCalledWith(
+      'r1',
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
     expect(deps.send).not.toHaveBeenCalled();
     expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'finished while away' });
   });
@@ -1519,5 +1532,202 @@ describe('moving between Explore and Discover', () => {
     afterRefresh.enterPage(false);
 
     expect(afterRefresh.messages).toHaveLength(2);
+  });
+});
+
+describe('following a running turn', () => {
+  const loading: TurnProgress = { cells: [], updates: [{ text: 'Loading the cohort' }] };
+  const running: TurnProgress = {
+    cells: [{ language: 'python', code: 'df.shape', status: 'running' }],
+    updates: loading.updates,
+  };
+  type Step = TurnProgress | 'nothing' | { status: number };
+
+  /** Each poll reports the next step; the last one repeats. The turn itself never finishes. */
+  const polls = (...steps: Step[]) => {
+    let next = 0;
+    return vi.fn<ChatDeps['fetchResult']>(async (_id, _signal, onprogress) => {
+      const step = steps[Math.min(next++, steps.length - 1)];
+      if (step === 'nothing') return undefined;
+      if ('status' in step) throw step;
+      onprogress?.(step);
+      return undefined;
+    });
+  };
+
+  /** A request that is answered when the test says so, or fails when it is given up on. */
+  const heldRequest = () => {
+    let answer!: (r: ChatResponse) => void;
+    const send = vi.fn<ChatDeps['send']>(
+      (_request, signal) =>
+        new Promise((resolve, reject) => {
+          answer = resolve;
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+    );
+    return { send, answer: (text: string) => answer({ response: text }) };
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('shows progress while the request is outstanding', async () => {
+    const { send, answer } = heldRequest();
+    const { chat, deps } = setup({
+      send,
+      fetchResult: polls(loading, running),
+      pollMs: 2_000,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.progress).toEqual(loading);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.progress).toEqual(running);
+    expect(chat.recovering).toBe(false);
+
+    answer('done');
+    await turn;
+    expect(chat.progress).toBeUndefined();
+    expect(chat.messages.map((m) => m.text)).toEqual(['analyse', 'done']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(deps.fetchResult).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a 404 from an early poll', async () => {
+    const { send, answer } = heldRequest();
+    const { chat } = setup({
+      send,
+      fetchResult: polls({ status: 404 }, loading),
+      pollMs: 2_000,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.pending).toBe(true);
+    expect(chat.messages).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.progress).toEqual(loading);
+    answer('done');
+    await turn;
+    expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'done' });
+  });
+
+  it('keeps progress when the request gives up and recovery starts', async () => {
+    const { chat, deps } = setup({
+      send: heldRequest().send,
+      fetchResult: polls(loading, 'nothing', 'nothing', running),
+      pollMs: 2_000,
+      patienceMs: 5_000,
+      maxPolls: 10,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chat.recovering).toBe(true);
+    expect(chat.progress).toEqual(loading);
+    expect(deps.fetchResult).toHaveBeenCalledTimes(2);
+
+    // Only the recovery polls now, so one interval is one request.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(deps.fetchResult).toHaveBeenCalledTimes(3);
+    expect(chat.progress).toEqual(loading);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.progress).toEqual(running);
+
+    vi.mocked(deps.fetchResult).mockResolvedValue({ response: 'late' });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await turn;
+    expect(chat.progress).toBeUndefined();
+    expect(chat.messages.at(-1)?.text).toBe('late');
+  });
+
+  it('a new entry restarts the wait', async () => {
+    // The patience is short, so the extra polls need a later deadline as well as a new count.
+    const { chat, deps } = setup({
+      send: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+      fetchResult: polls('nothing', 'nothing', loading),
+      pollMs: 1_000,
+      patienceMs: 10,
+      maxPolls: 3,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(5_500);
+    expect(chat.pending).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await turn;
+    expect(deps.fetchResult).toHaveBeenCalledTimes(6);
+    expect(chat.messages.at(-1)).toMatchObject({ failed: true, text: TIMEOUT_ERROR });
+    expect(chat.progress).toBeUndefined();
+  });
+
+  it.each(['stop', 'reset'] as const)('%s clears progress and ends the polling', async (end) => {
+    const { chat, deps } = setup({
+      send: heldRequest().send,
+      fetchResult: polls(running),
+      pollMs: 2_000,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(chat.progress).toEqual(running);
+
+    chat[end]();
+    await turn;
+    expect(chat.progress).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(chat.progress).toBeUndefined();
+    expect(deps.fetchResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('a late poll does not bring progress back', async () => {
+    const { send, answer } = heldRequest();
+    const { chat, deps } = setup({
+      send,
+      fetchResult: vi.fn(() => new Promise<undefined>(() => {})),
+      pollMs: 2_000,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(2_000);
+    const report = vi.mocked(deps.fetchResult).mock.calls[0][2]!;
+    answer('done');
+    await turn;
+    report(running);
+    expect(chat.progress).toBeUndefined();
+
+    const next = chat.send('and now?');
+    report(running);
+    expect(chat.progress).toBeUndefined();
+    answer('done again');
+    await next;
+  });
+
+  it('stops polling once a poll finds the reply, and still shows it once', async () => {
+    const { send, answer } = heldRequest();
+    const { chat, deps } = setup({
+      send,
+      fetchResult: vi.fn(async () => ({ response: 'done' })),
+      pollMs: 2_000,
+      followProgress: () => true,
+    });
+    const turn = chat.send('analyse');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(deps.fetchResult).toHaveBeenCalledTimes(1);
+    answer('done');
+    await turn;
+    expect(chat.messages.map((m) => m.text)).toEqual(['analyse', 'done']);
+  });
+
+  it('does not poll when followProgress is off', async () => {
+    const { send, answer } = heldRequest();
+    const { chat, deps } = setup({ send, pollMs: 2_000, followProgress: () => false });
+    const turn = chat.send('hello');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(deps.fetchResult).not.toHaveBeenCalled();
+    answer('hi');
+    await turn;
   });
 });
