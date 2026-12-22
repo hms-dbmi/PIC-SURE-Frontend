@@ -54,6 +54,7 @@ export class Datasets {
   reset = () => {
     this.#generation++;
     this.#list = [];
+    this.#showArchived = false;
   };
 }
 
