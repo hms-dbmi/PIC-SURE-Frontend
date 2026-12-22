@@ -22,6 +22,8 @@ const lookup: ConceptLookup = {
     ...searchResult(conceptPath),
     ...concepts[conceptPath],
   }),
+  getConceptSummaries: async (conceptPaths) =>
+    new Map(conceptPaths.map((path) => [path, { ...searchResult(path), ...concepts[path] }])),
   getConceptTree: async (_dataset, conceptPath) => searchResult(conceptPath),
   bypassConceptLookup: [],
 };

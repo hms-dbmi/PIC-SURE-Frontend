@@ -1146,6 +1146,7 @@ test.describe('Export from a saved dataset', () => {
     expect(JSON.parse(exploreFilters ?? '{}').children[0].id).toBe(mockData.content[0].conceptPath);
     await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
     await mockApiFail(page, `${conceptsDetailPath}/STUDY123`, 'failed');
+    await mockApiFail(page, conceptsDetailPath, 'failed');
     await mockDatasetSave(page);
     const submitted: unknown[] = [];
     await page.route(queryPath, async (route: Route) => {
@@ -1208,6 +1209,7 @@ test.describe('Export from a saved dataset', () => {
     await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
     await mockApiFail(page, countResultPath, 'failed');
     await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
+    await mockApiFail(page, conceptsDetailPath, 'failed');
 
     // When
     await page.goto(`/explorer/export?dataset=${saved.uuid}`);
@@ -1229,6 +1231,7 @@ test.describe('Export from a saved dataset', () => {
     await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
     await mockApiSuccess(page, countResultPath, 0);
     await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
+    await mockApiFail(page, conceptsDetailPath, 'failed');
 
     // When
     await page.goto(`/explorer/export?dataset=${saved.uuid}`);

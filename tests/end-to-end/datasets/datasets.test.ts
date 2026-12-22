@@ -43,9 +43,21 @@ function mockDictionaryAPI(
   });
 }
 
+/** Answers the batch concept lookup with each requested path found in `data`. */
+function mockConceptSummaries(
+  page: Page,
+  find: (conceptPath: string) => unknown = (conceptPath) => datasetDetails.concepts[conceptPath],
+) {
+  return page.route(conceptsDetailPath, (route: Route) => {
+    const conceptPaths: string[] = route.request().postDataJSON() ?? [];
+    return route.fulfill({ json: conceptPaths.map(find).filter(Boolean) });
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await mockApiConfig(page);
   await mockDictionaryAPI(page, `${conceptsDetailPath}/*`, datasetDetails.concepts);
+  await mockConceptSummaries(page);
   await mockDictionaryAPI(page, `${conceptTreePath}/*`, datasetDetails.tree);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
   await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', '9999');
@@ -502,31 +514,31 @@ const busyDataset = {
   },
 };
 
+function anyConcept(conceptPath: string) {
+  const parts = conceptPath.split('\\').filter(Boolean);
+  return {
+    conceptPath,
+    dataset: parts[0],
+    name: parts.at(-1),
+    display: conceptPath === busyPaths.age ? 'Age at screening' : parts.at(-1),
+    type: 'Categorical',
+    values: [],
+    description: null,
+    allowFiltering: true,
+    studyAcronym: 'NHANES',
+    children: null,
+    meta: {},
+    table: null,
+    study: null,
+  };
+}
+
 /** Answers every concept detail request with a concept named after its path's last part, except AGE. */
-function mockAnyConceptDetail(page: Page) {
-  return page.route(`${conceptsDetailPath}/**`, (route: Route) => {
-    const conceptPath = route.request().postData() ?? '';
-    const parts = conceptPath.split('\\').filter(Boolean);
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        conceptPath,
-        dataset: parts[0],
-        name: parts.at(-1),
-        display: conceptPath === busyPaths.age ? 'Age at screening' : parts.at(-1),
-        type: 'Categorical',
-        values: [],
-        description: null,
-        allowFiltering: true,
-        studyAcronym: 'NHANES',
-        children: null,
-        meta: {},
-        table: null,
-        study: null,
-      }),
-    });
-  });
+async function mockAnyConceptDetail(page: Page) {
+  await mockConceptSummaries(page, anyConcept);
+  await page.route(`${conceptsDetailPath}/**`, (route: Route) =>
+    route.fulfill({ json: anyConcept(route.request().postData() ?? '') }),
+  );
 }
 
 test.describe('dataset/[uuid]', () => {
