@@ -41,7 +41,7 @@
     "driver.js": "^1.9.0",
     "plotly.js-basic-dist-min": "^3.5.1",
     "quill": "^2.0.3",
-    "sanitize-html": "^2.18.1",
+    "sanitize-html": "^2.18.2",
     "shiki": "^4.4.3",
     "swagger-ui-dist": "^5.33.0",
     "uuid": "^14.0.2"
