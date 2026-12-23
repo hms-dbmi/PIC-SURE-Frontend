@@ -1,5 +1,5 @@
 # Step 1: Build the app with node
-FROM node:24.22.3-alpine3.23@sha256:3946fb783fdce8a2812136ea694bc95c698c4f4096f3fd18568dc27a8ac389dc AS builder
+FROM node:24.23.0-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35 AS builder
 RUN apk add --no-cache pnpm
 
 WORKDIR /app
