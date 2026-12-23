@@ -5,7 +5,8 @@ export type CellOutcome = 'SUCCEEDED' | 'ERRORED' | 'TIMED_OUT';
 export type TableColumn = { name: string; dtype?: string };
 
 export type CellItem =
-  | { kind: 'text'; text: string }
+  /** `stream` is absent for a result shown as text. */
+  | { kind: 'text'; text: string; stream?: 'stdout' | 'stderr' | null }
   | {
       kind: 'table';
       columns: TableColumn[];

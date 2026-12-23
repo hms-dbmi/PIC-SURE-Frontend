@@ -53,7 +53,8 @@
     textSize?: keyof typeof textSizes;
     'data-testid'?: string;
     trigger: Snippet<[PopoverTriggerProps]>;
-    children: Snippet;
+    /** Gets a function that closes the popover, for a menu whose items finish the job. */
+    children: Snippet<[() => void]>;
     /** Runs when a trigger opens it, and again when a click pins one that hover or focus opened. */
     onopen?: (by: TriggerType) => void;
     /** Bind to open or close the popover from outside its triggers. */
@@ -104,6 +105,11 @@
     hoverBlocked = true;
     open = false;
     openedBy = undefined;
+  }
+
+  function dismiss() {
+    hide();
+    reference?.focus();
   }
 
   const referenceKey = createAttachmentKey();
@@ -222,7 +228,7 @@
     {@attach floating}
     transition:fade={{ duration: 200 }}
   >
-    {@render children()}
+    {@render children(dismiss)}
     <svg
       data-popover-arrow
       class="pointer-events-none absolute {tones[color].arrow}"

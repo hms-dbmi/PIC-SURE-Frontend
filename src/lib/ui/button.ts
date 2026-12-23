@@ -5,6 +5,7 @@ export const buttonVariants = {
   filled: 'preset-filled-primary-500',
   'filled-surface': 'preset-filled-surface-500',
   'filled-error': 'preset-filled-error-500',
+  'filled-warning': 'preset-filled-warning-500',
   tonal: 'preset-tonal-primary border border-primary-500 hover:preset-filled-primary-500',
   'tonal-secondary':
     'preset-tonal-secondary border border-secondary-500 hover:preset-filled-secondary-500',

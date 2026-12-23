@@ -378,8 +378,8 @@ describe('ChatSession', () => {
     const { chat, deps } = setup();
     chat.setOpen(true);
     await chat.send('one');
-    chat.tall = true;
-    chat.tall = false;
+    chat.openWorkspace();
+    chat.closeWorkspace();
     chat.setOpen(false);
     expect(chat.messages).toHaveLength(2);
     chat.setOpen(true);
@@ -1936,6 +1936,24 @@ describe('attaching a paper', () => {
     expect(again.messages[1].updates).toEqual(updates);
   });
 
+  it('never saves that a reply stopped early, and learns it again after a refresh', async () => {
+    const store = memoryStore();
+    const { chat } = withUpload({
+      store,
+      send: vi.fn(async () => ({ response: 'Done.', unfinished: true })),
+    });
+    await chat.send('reproduce it');
+    expect(chat.messages[1].unfinished).toBe(true);
+    expect(JSON.stringify(store.current())).not.toContain('unfinished');
+
+    const { chat: again } = withUpload({
+      store,
+      fetchResult: vi.fn(async () => ({ response: 'Done.', unfinished: true })),
+    });
+    await again.restore();
+    expect(again.messages[1].unfinished).toBe(true);
+  });
+
   it('forgets a paper the service no longer has, says so, and takes another', async () => {
     const store = memoryStore();
     const send = vi
@@ -2011,5 +2029,45 @@ describe('attaching a paper', () => {
       'chat.paper.attach',
     ]);
     expect(JSON.stringify(log.mock.calls)).not.toContain('my-secret-paper');
+  });
+});
+
+describe('ChatSession workspace', () => {
+  const table = '| a | b |\n| --- | --- |\n| 1 | 2 |';
+
+  it('hiding the assistant leaves the workspace, so reopening shows the small panel', () => {
+    const { chat } = setup();
+    chat.setOpen(true);
+    chat.openWorkspace();
+    expect(chat.workspace).toBe(true);
+    chat.setOpen(false);
+    expect(chat.workspace).toBe(false);
+  });
+
+  it('notes new results until the workspace is opened', async () => {
+    const { chat } = setup({ send: async () => ({ response: table }) });
+    await chat.send('one');
+    expect(chat.newResults).toBe('ready');
+    chat.openWorkspace();
+    expect(chat.newResults).toBeUndefined();
+    await chat.send('two');
+    chat.closeWorkspace();
+    expect(chat.newResults).toBeUndefined();
+  });
+
+  it('keeps the note through a text reply, and drops it with the conversation', async () => {
+    const replies = [table, 'Just words.'];
+    const { chat } = setup({ send: async () => ({ response: replies.shift()! }) });
+    await chat.send('one');
+    await chat.send('two');
+    expect(chat.newResults).toBe('ready');
+    chat.reset();
+    expect(chat.newResults).toBeUndefined();
+  });
+
+  it('notes nothing for a text reply', async () => {
+    const { chat } = setup();
+    await chat.send('one');
+    expect(chat.newResults).toBeUndefined();
   });
 });

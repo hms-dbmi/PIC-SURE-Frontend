@@ -468,6 +468,7 @@ interface ChatBody {
 }
 
 interface ChatReply {
+  unfinished?: boolean;
   response: string;
   facets?: { category: string; name: string }[];
   search?: string;
@@ -649,11 +650,22 @@ const workbenchViews: Record<string, unknown[]> = {
     },
   ],
   'view-figure': [{ kind: 'figure', png: HISTOGRAM_PNG, alt: 'Age distribution' }],
-  'view-text': [{ kind: 'text', text: 'mean age: 44.2' }],
+  'view-text': [
+    {
+      kind: 'text',
+      text: '/tmp/ipykernel_1/1.py:1: FutureWarning: The default of observed=False is deprecated.',
+      stream: 'stderr',
+    },
+    { kind: 'text', text: 'mean age: 44.2', stream: 'stdout' },
+  ],
   'view-withheld': [{ kind: 'withheld', reason: 'It listed one row per participant.' }],
 };
 
+const UNFINISHED_REPLY =
+  'I reached the step limit for this message before the analysis was finished. Say "continue" to carry on.';
+
 const workbenchReply = (message: string): ChatReply => {
+  if (/unfinished/i.test(message)) return { response: UNFINISHED_REPLY, unfinished: true };
   if (!/analy|plot|table|\bcell/i.test(message)) return cannedReply(message);
   const code = (cellId: string, text: string) => ({
     cellId,

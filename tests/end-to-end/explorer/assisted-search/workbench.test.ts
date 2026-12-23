@@ -28,6 +28,15 @@ async function openChat(page: Page) {
   await page.getByTestId('explorer-assistant-toggle').click();
 }
 
+async function openWorkspace(page: Page) {
+  await page.getByTestId('explorer-assistant-open-workspace').click();
+}
+
+async function download(page: Page, format: 'ipynb' | 'py') {
+  await page.getByTestId('workbench-download-trigger').click();
+  await page.getByTestId(`workbench-download-${format}`).last().click();
+}
+
 test.beforeEach(async ({ page }) => {
   await mockApiSuccess(page, facetResultPath, facetsResponse);
   await mockApiSuccess(page, searchResultPath, searchResults);
@@ -127,6 +136,16 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await openChat(page);
     await ask(page, 'analyse my cohort');
 
+    await expect(page.getByTestId('workbench-summary')).toContainText(
+      'Ran 6 cells: 1 table, 1 figure, text',
+    );
+    await expect(page.getByTestId('workbench-cell')).toHaveCount(0);
+    await expect(page.getByTestId('workbench-actions')).toHaveCount(0);
+    await expect(page.getByTestId('explorer-assistant-open-workspace')).toContainText(
+      'Needs a look',
+    );
+    await page.getByTestId('workbench-summary').click();
+
     await expect(page.getByTestId('workbench-cell')).toHaveCount(6);
     await expect(page.getByTestId('workbench-cell-code')).toHaveText([
       /df\.head\(\)/,
@@ -136,6 +155,11 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
       /while True: pass/,
       /gone\(\)/,
     ]);
+    const code = page.getByTestId('workbench-cell-code').first();
+    await expect(code).toBeHidden();
+    await page.getByText('Code (1 line)').first().click();
+    await expect(code).toBeVisible();
+    await expect(code.locator('.shiki')).toHaveText('df.head()');
     await expect(page.getByTestId('workbench-cohort-load')).toContainText(
       '1,204 rows and 7 columns',
     );
@@ -144,6 +168,8 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await expect(page.getByTestId('workbench-text')).toHaveText('hello <b>there</b>');
     await expect(page.getByTestId('workbench-error')).toContainText('NameError');
     await expect(page.getByTestId('workbench-timeout')).toBeVisible();
+    await expect(page.getByTestId('workbench-change')).toBeHidden();
+    await page.getByTestId('workbench-earlier').getByText('1 earlier attempt').click();
     await expect(page.getByTestId('workbench-unavailable')).toContainText(
       'This result is no longer available',
     );
@@ -153,6 +179,33 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await page.getByTestId('workbench-table-next').click();
     await expect(page.getByTestId('workbench-table-row').first()).toContainText('10');
   });
+  test('a table and a figure from one cell share a row', async ({ page }) => {
+    await page.route(viewPath, (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              kind: 'table',
+              columns: [{ name: 'age' }],
+              rows: [[40]],
+              totalRows: 1,
+              truncated: false,
+            },
+            { kind: 'figure', png: PNG_1X1 },
+          ],
+        },
+      }),
+    );
+    await openChat(page);
+    await ask(page, 'analyse my cohort');
+    await openWorkspace(page);
+    const output = page.getByTestId('workbench-output').first();
+    const table = (await output.getByTestId('workbench-table').boundingBox())!;
+    const figure = (await output.locator('img').boundingBox())!;
+    expect(figure.x).toBeGreaterThan(table.x + table.width);
+    expect(figure.y).toBeLessThan(table.y + table.height);
+  });
+
   test('shows the assistant’s update and the running cell until the reply arrives', async ({
     page,
   }) => {
@@ -182,6 +235,8 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     await ask(page, 'analyse my cohort');
 
     await expect(page.getByTestId('workbench-update')).toHaveText('Loading the cohort');
+    await expect(page.getByTestId('explorer-assistant-thinking')).toHaveText('Running cell 1…');
+    await openWorkspace(page);
     await expect(page.getByTestId('workbench-progress')).toBeVisible();
     await expect(page.getByTestId('workbench-cell-code')).toContainText('time.sleep(20)');
     await expect(page.getByTestId('explorer-assistant-message-assistant')).toHaveCount(0);
@@ -275,17 +330,18 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     });
     await openChat(page);
     await ask(page, 'analyse my cohort');
+    await openWorkspace(page);
     await expect(page.getByTestId('workbench-actions')).toBeVisible();
 
     const notebook = page.waitForEvent('download');
-    await page.getByTestId('workbench-download-ipynb').click();
+    await download(page, 'ipynb');
     const nb = await notebook;
     expect(nb.suggestedFilename()).toBe('analysis.ipynb');
     expect(await readFile((await nb.path())!, 'utf8')).toBe('{"cells":[]}');
     await expect(page.getByTestId('workbench-download-note')).toContainText('not included');
 
     const script = page.waitForEvent('download');
-    await page.getByTestId('workbench-download-py').click();
+    await download(page, 'py');
     const py = await script;
     expect(py.suggestedFilename()).toBe('analysis.py');
     expect(await readFile((await py.path())!, 'utf8')).toBe('print(1)\n');
@@ -302,11 +358,12 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     );
     await openChat(page);
     await ask(page, 'analyse my cohort');
-    await page.getByTestId('workbench-download-py').click();
+    await openWorkspace(page);
+    await download(page, 'py');
     await expect(page.getByTestId('workbench-action-error')).toContainText(
       'No code to download yet.',
     );
-    await expect(page.getByTestId('workbench-download-py')).toBeEnabled();
+    await expect(page.getByTestId('workbench-download-trigger')).toBeEnabled();
     await ask(page, 'analyse again');
     await expect(page.getByTestId('explorer-assistant-message-assistant')).toHaveCount(2);
   });
@@ -321,6 +378,7 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     });
     await openChat(page);
     await ask(page, 'analyse my cohort');
+    await openWorkspace(page);
     await expect(page.getByTestId('workbench-text')).toBeVisible();
 
     await page.getByTestId('workbench-close').click();

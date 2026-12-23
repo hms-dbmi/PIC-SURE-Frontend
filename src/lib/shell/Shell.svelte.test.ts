@@ -32,6 +32,17 @@ describe('Shell', () => {
     expect(screen.getByText('Page content')).toBeInTheDocument();
   });
 
+  it('hides the page, but keeps it mounted, while something above it has the focus', async () => {
+    mockConfig.features.login.open = true;
+    const { rerender } = render(Shell, { children });
+    const content = screen.getByText('Page content');
+    await rerender({ children, focus: true });
+    expect(screen.getByText('Page content')).toBe(content);
+    expect(content.closest('main')).toHaveClass('hidden');
+    await rerender({ children, focus: false });
+    expect(content.closest('main')).not.toHaveClass('hidden');
+  });
+
   describe('on a closed deployment', () => {
     it('renders nothing for a signed-out visitor', () => {
       mockConfig.features.login.open = false;

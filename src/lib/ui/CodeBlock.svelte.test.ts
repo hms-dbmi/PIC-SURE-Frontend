@@ -29,6 +29,14 @@ describe('CodeBlock', () => {
     expect(pre).toHaveTextContent('print("hello world")');
   });
 
+  it('is dark unless asked to be light', () => {
+    const { container, unmount } = render(CodeBlock, { code });
+    expect(container.querySelector('pre')).toHaveClass('dark-plus');
+    unmount();
+    const light = render(CodeBlock, { code, tone: 'light' });
+    expect(light.container.querySelector('pre')).toHaveClass('light-plus');
+  });
+
   it('shows a copy button', () => {
     render(CodeBlock, { code, lang: 'python' });
 

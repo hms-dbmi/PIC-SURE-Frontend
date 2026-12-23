@@ -100,11 +100,7 @@ describe('WorkbenchCells numbering', () => {
     });
     expect(
       screen.getAllByTestId('workbench-cell-number').map((n) => n.textContent?.trim()),
-    ).toEqual([
-      expect.stringContaining('Cell 1'),
-      expect.stringContaining('Cell 2'),
-      expect.stringContaining('Cell 3'),
-    ]);
+    ).toEqual(['Cell 2', 'Cell 3', 'Cell 1']);
     expect(screen.getByTestId('workbench-change').textContent).toMatch(/replaced by cell 3/i);
   });
 });
@@ -119,5 +115,30 @@ describe('WorkbenchCells in a closed session', () => {
     expect(notes).toHaveLength(2);
     expect(notes[0].textContent).toMatch(/session is closed.*no longer open/i);
     expect(screen.queryByTestId('workbench-progress')).toBeNull();
+  });
+});
+
+describe('WorkbenchCells earlier attempts', () => {
+  it('folds replaced and dropped cells into one line, with their numbers', () => {
+    fetchView = vi.fn(async () => []);
+    render(WorkbenchCells, {
+      cells: [
+        cell({ cellId: 'a', viewRef: undefined, change: { kind: 'replaced', by: 'c' } }),
+        cell({ cellId: 'b', viewRef: undefined, change: { kind: 'dropped' } }),
+        cell({ cellId: 'c', viewRef: undefined }),
+      ],
+    });
+    const earlier = screen.getByTestId<HTMLDetailsElement>('workbench-earlier');
+    expect(earlier.open).toBe(false);
+    expect(earlier.querySelector('summary')?.textContent?.trim()).toBe('2 earlier attempts');
+    expect(earlier.textContent).toContain('Cell 1');
+    expect(earlier.textContent).toContain('Cell 2');
+    expect(earlier.textContent).not.toContain('Cell 3python');
+  });
+
+  it('has no such line when every cell was kept', () => {
+    fetchView = vi.fn(async () => []);
+    render(WorkbenchCells, { cells: [cell()] });
+    expect(screen.queryByTestId('workbench-earlier')).toBeNull();
   });
 });

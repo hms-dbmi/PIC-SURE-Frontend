@@ -49,6 +49,15 @@
     return chat.open && mode !== undefined && assistedSearchEnabled(mode === 'discover');
   });
 
+  // Follows the assistant, not only its flag, so a page without it is never left blank.
+  let workspace = $derived(showAssistedSearch && chat.workspace);
+
+  // Coming back to the page shows the search first: the workspace only opens when asked to. Here
+  // and not when the panel is destroyed, which a quick return during its outro skips.
+  $effect(() => {
+    if (!showAssistedSearch) untrack(() => chat.closeWorkspace());
+  });
+
   // Only a page that offers the assistant ends the other page's chat; a look around elsewhere keeps it.
   $effect(() => {
     const mode = exploreMode();
@@ -78,7 +87,7 @@
 
 <Toaster />
 <FilterWarning returnFocus={filterWarningTrigger} />
-<Shell>
+<Shell focus={workspace}>
   {#snippet header()}
     <SiteBannerRegion />
     <Navigation />

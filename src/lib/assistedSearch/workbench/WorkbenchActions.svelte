@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '#lib/ui/Button.svelte';
+  import Popover from '#lib/ui/popover/Popover.svelte';
   import ConfirmDialog from '#lib/ui/dialog/ConfirmDialog.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
 
@@ -12,11 +13,21 @@
     closed: boolean;
     busy: boolean;
     onclosed: () => void;
+    /** Whether to offer the actions, or only say when the session is closed. */
+    controls?: boolean;
   }
 
-  let { conversationId, open, closed, busy, onclosed }: Props = $props();
+  let { conversationId, open, closed, busy, onclosed, controls = true }: Props = $props();
 
   const FILE_NAMES: Record<DownloadFormat, string> = { ipynb: 'analysis.ipynb', py: 'analysis.py' };
+
+  const FORMATS: { format: DownloadFormat; label: string }[] = [
+    { format: 'ipynb', label: 'Notebook (.ipynb)' },
+    { format: 'py', label: 'Python (.py)' },
+  ];
+
+  const action =
+    'rounded-md px-2 py-1.5 hover:bg-surface-100-900 focus-visible:outline-2 focus-visible:outline-primary-500 disabled:opacity-50';
 
   let working = $state(false);
   let confirmClose = $state(false);
@@ -77,42 +88,53 @@
   }
 </script>
 
-{#if open}
-  <div
-    class="flex flex-wrap items-center gap-2 border-t border-surface-200-800 px-5 py-2 text-sm"
-    data-testid="workbench-actions"
-  >
-    <span class="text-surface-600-400">Analysis session</span>
-    <Button
-      variant="tonal-surface"
-      size="sm"
-      disabled={busy || working}
-      onclick={() => download('ipynb')}
-      data-testid="workbench-download-ipynb">Download notebook (.ipynb)</Button
+{#if open && controls}
+  <div class="flex flex-wrap items-center gap-1 text-sm" data-testid="workbench-actions">
+    <Popover
+      role="dialog"
+      label="Download code"
+      placement="bottom"
+      data-testid="workbench-download"
     >
+      {#snippet trigger(props)}
+        <Button {...props} variant="none" size="none" class={action} disabled={busy || working}
+          >Download code <i class="fas fa-caret-down" aria-hidden="true"></i></Button
+        >
+      {/snippet}
+      {#snippet children(dismiss)}
+        <div class="flex flex-col items-start">
+          {#each FORMATS as { format, label } (format)}
+            <Button
+              variant="none"
+              size="none"
+              class={action}
+              disabled={busy || working}
+              onclick={() => {
+                dismiss();
+                download(format);
+              }}
+              data-testid="workbench-download-{format}">{label}</Button
+            >
+          {/each}
+        </div>
+      {/snippet}
+    </Popover>
     <Button
-      variant="tonal-surface"
-      size="sm"
-      disabled={busy || working}
-      onclick={() => download('py')}
-      data-testid="workbench-download-py">Download Python (.py)</Button
-    >
-    <Button
-      variant="soft"
-      size="sm"
-      class="ml-auto"
+      variant="none"
+      size="none"
+      class={action}
       disabled={busy || working}
       onclick={() => (confirmClose = true)}
       data-testid="workbench-close">Close session</Button
     >
     {#if downloaded}
-      <p class="w-full text-xs" role="status" data-testid="workbench-download-note">
+      <p class="m-0 w-full text-xs" role="status" data-testid="workbench-download-note">
         Downloaded the code only. Outputs (tables, figures and printed results) are not included.
       </p>
     {/if}
     {#if error}
       <p
-        class="w-full text-xs text-error-600-400"
+        class="m-0 w-full text-xs text-error-600-400"
         role="alert"
         data-testid="workbench-action-error"
       >
@@ -121,11 +143,7 @@
     {/if}
   </div>
 {:else if closed}
-  <p
-    class="border-t border-surface-200-800 px-5 py-2 text-sm"
-    role="status"
-    data-testid="workbench-session-closed"
-  >
+  <p class="m-0 px-2 py-1 text-sm" role="status" data-testid="workbench-session-closed">
     The analysis session is closed. Its results no longer open. Ask for another analysis to start a
     new one.
   </p>

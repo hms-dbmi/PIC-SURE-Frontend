@@ -52,6 +52,8 @@ beforeEach(() => {
   api.closeWorkbenchSession.mockReset().mockResolvedValue(undefined);
 });
 
+const open = () => fireEvent.click(screen.getByTestId('explorer-assistant-open-workspace'));
+
 async function ask(chat: ChatSession, workbench = true) {
   render(ChatWindow, { session: chat, workbench });
   await fireEvent.input(screen.getByTestId('explorer-assistant-input'), {
@@ -72,8 +74,10 @@ describe('ChatWindow workbench actions', () => {
     expect(screen.queryByTestId('workbench-actions')).toBeNull();
   });
 
-  it('offers download and close after code ran, and on close shows the closed state everywhere', async () => {
+  it('offers download and close, in the workspace only, after code ran, and on close shows the closed state everywhere', async () => {
     await ask(chatSession(reply));
+    expect(screen.queryByTestId('workbench-actions')).toBeNull();
+    await open();
     await waitFor(() => expect(screen.getByTestId('workbench-text')).toBeTruthy());
     expect(screen.getByTestId('workbench-actions')).toBeTruthy();
 
@@ -114,15 +118,17 @@ describe('ChatWindow while a turn runs', () => {
     return { chat: new ChatSession(deps), finish: () => answer(reply) };
   }
 
-  it('shows the update and the running cell above "Thinking…", and only until the reply', async () => {
+  it('shows the update and the running cell above the status, and only until the reply', async () => {
     const { chat, finish } = slowSession();
     render(ChatWindow, { session: chat, workbench: true });
     const turn = chat.send('analyse');
+    await open();
 
     const update = await screen.findByTestId('workbench-update');
     expect(update.textContent).toContain('Loading the cohort');
     expect(screen.getByTestId('workbench-cell-code').textContent).toContain('time.sleep(20)');
     expect(screen.getByTestId('workbench-progress')).toBeTruthy();
+    expect(screen.getByTestId('explorer-assistant-thinking')).toHaveTextContent('Running cell 1…');
     expect(
       update.compareDocumentPosition(screen.getByTestId('explorer-assistant-thinking')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -133,6 +139,71 @@ describe('ChatWindow while a turn runs', () => {
     await waitFor(() => expect(screen.queryByTestId('workbench-turn-progress')).toBeNull());
     expect(screen.queryByTestId('workbench-update')).toBeNull();
     expect(screen.getByTestId('workbench-cell-code').textContent).toContain('df.head()');
+  });
+
+  it('names the running cell in the small panel, without its code', async () => {
+    const { chat, finish } = slowSession();
+    render(ChatWindow, { session: chat, workbench: true });
+    const turn = chat.send('analyse');
+    await screen.findByTestId('workbench-update');
+    expect(screen.getByTestId('explorer-assistant-thinking')).toHaveTextContent('Running cell 1…');
+    expect(screen.queryByTestId('workbench-progress')).toBeNull();
+    expect(screen.queryByTestId('workbench-cell-code')).toBeNull();
+    finish();
+    await turn;
+  });
+
+  it('numbers cells through the conversation: finished, running and failed', async () => {
+    let next: Promise<ChatResponse> = Promise.resolve(reply);
+    const chat = chatSession(reply, {
+      send: () => next,
+      fetchResult: async (_id, _signal, onprogress) => {
+        onprogress?.({
+          cells: [{ language: 'python', code: 'df.mean()', status: 'running' }],
+          updates: [],
+        });
+        return undefined;
+      },
+      followProgress: () => true,
+      pollMs: 5,
+    });
+    render(ChatWindow, { session: chat, workbench: true });
+    await chat.send('analyse');
+
+    let answer!: (r: ChatResponse) => void;
+    next = new Promise((resolve) => (answer = resolve));
+    const turn = chat.send('continue');
+    await waitFor(() =>
+      expect(screen.getByTestId('explorer-assistant-thinking')).toHaveTextContent(
+        'Running cell 2…',
+      ),
+    );
+    await open();
+    const numbers = () =>
+      screen.getAllByTestId('workbench-cell-number').map((el) => el.textContent?.trim());
+    expect(numbers()).toEqual(['Cell 1', 'Cell 2']);
+
+    answer({
+      response: 'It failed, then ran too long.',
+      cells: [
+        {
+          cellId: 'c2',
+          language: 'python',
+          code: 'df.mean()',
+          outcome: 'ERRORED',
+          change: { kind: 'replaced', by: 'c3' },
+        },
+        { cellId: 'c3', language: 'python', code: 'df.age.mean()', outcome: 'TIMED_OUT' },
+      ],
+    });
+    await turn;
+    await waitFor(() => expect(numbers()).toEqual(['Cell 1', 'Cell 3', 'Cell 2']));
+    expect(screen.getByTestId('workbench-change')).toHaveTextContent('Replaced by cell 3');
+
+    await fireEvent.click(screen.getByTestId('explorer-assistant-back'));
+    expect(screen.getByTestId('workbench-summary-failure')).toHaveTextContent(
+      'Cell 3 hit the time limit',
+    );
   });
 
   it('adds nothing to the plain chat', async () => {
@@ -189,5 +260,67 @@ describe('ChatWindow with a paper', () => {
     expect(fresh.disabled).toBe(true);
     await chat.attachPaper(file);
     await waitFor(() => expect(fresh.disabled).toBe(false));
+  });
+});
+
+describe('ChatWindow small panel', () => {
+  const items = [
+    { kind: 'table', columns: [], rows: [], totalRows: 0, truncated: false },
+    { kind: 'figure', png: 'AA==' },
+  ];
+
+  it('sums up what the code produced, and opens it without loading it again', async () => {
+    api.fetchView.mockResolvedValue(items);
+    const chat = chatSession(reply);
+    await ask(chat);
+    const summary = screen.getByTestId('workbench-summary');
+    await waitFor(() => expect(summary.textContent).toContain('Ran 1 cell: 1 table, 1 figure'));
+    expect(screen.queryByTestId('workbench-cell')).toBeNull();
+    expect(screen.getByTestId('explorer-assistant-open-workspace').textContent).toContain(
+      'Results ready',
+    );
+
+    await fireEvent.click(summary);
+    expect(chat.workspace).toBe(true);
+    expect(screen.getByTestId('workbench-table')).toBeTruthy();
+    expect(api.fetchView).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens at the reply whose results were asked for', async () => {
+    const chat = chatSession(reply);
+    await ask(chat);
+    await chat.send('more');
+    await waitFor(() => expect(screen.getAllByTestId('workbench-summary')).toHaveLength(2));
+    const thread = screen.getByTestId('explorer-assistant-thread');
+    const scrollTo = vi.fn();
+    thread.scrollTo = scrollTo as never;
+    const [first] = document.querySelectorAll<HTMLElement>('[data-message]');
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return { top: this === first ? 58 : this === thread ? 0 : 900 } as DOMRect;
+      });
+    await fireEvent.click(screen.getAllByTestId('workbench-summary')[0]);
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 50 }));
+    rect.mockRestore();
+  });
+
+  it('says when the last cell failed, with its error', async () => {
+    api.fetchView.mockResolvedValue([
+      { kind: 'error', ename: 'KeyError', evalue: "'bmi'", traceback: [] },
+    ]);
+    await ask(chatSession({ ...reply, cells: [{ ...reply.cells![0], outcome: 'ERRORED' }] }));
+    const failure = screen.getByTestId('workbench-summary-failure');
+    await waitFor(() => expect(failure.textContent?.trim()).toBe("Cell 1 failed: KeyError: 'bmi'"));
+    expect(screen.getByTestId('explorer-assistant-open-workspace').textContent).toContain(
+      'Needs a look',
+    );
+  });
+
+  it('says when the last cell timed out', async () => {
+    await ask(chatSession({ ...reply, cells: [{ ...reply.cells![0], outcome: 'TIMED_OUT' }] }));
+    expect(screen.getByTestId('workbench-summary-failure').textContent).toMatch(
+      /Cell 1 hit the time limit/,
+    );
   });
 });

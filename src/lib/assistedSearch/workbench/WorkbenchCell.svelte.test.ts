@@ -236,3 +236,83 @@ describe('WorkbenchCell never renders service text as HTML', () => {
     expect(container.querySelector('img')?.getAttribute('alt')).toBe('"><script>x</script>');
   });
 });
+
+describe('WorkbenchCell output', () => {
+  const output = () => screen.getByTestId<HTMLDetailsElement>('workbench-output');
+  const text = (value: string, stream?: 'stdout' | 'stderr'): CellItem => ({
+    kind: 'text',
+    text: value,
+    stream,
+  });
+
+  it('starts open, says what it holds, and can be collapsed in place', async () => {
+    render(WorkbenchCell, {
+      cell: cell({ items: [table([[1, 'F']]), { kind: 'figure', png: 'iVBORw0KGgo=' }] }),
+    });
+    expect(output().open).toBe(true);
+    expect(output().querySelector('summary')?.textContent?.trim()).toBe(
+      'Output: 1 table, 1 figure',
+    );
+    expect(output().contains(screen.getByTestId('workbench-table'))).toBe(true);
+  });
+
+  it('collapses warnings to one line, apart from the output', () => {
+    render(WorkbenchCell, {
+      cell: cell({
+        items: [text('x.py:1: FutureWarning: soon', 'stderr'), text('mean 4.2', 'stdout')],
+      }),
+    });
+    const warnings = screen.getByTestId<HTMLDetailsElement>('workbench-warnings');
+    expect(warnings.open).toBe(false);
+    expect(warnings.querySelector('summary')?.textContent?.trim()).toBe('1 warning');
+    expect(output().textContent).not.toContain('FutureWarning');
+    expect(output().textContent).toContain('mean 4.2');
+  });
+
+  it('draws no empty output for only warnings, an error, or nothing', () => {
+    const { unmount } = render(WorkbenchCell, { cell: cell({ items: [text('w', 'stderr')] }) });
+    expect(screen.queryByTestId('workbench-output')).toBeNull();
+    unmount();
+    const second = render(WorkbenchCell, { cell: cell({ items: [] }) });
+    expect(screen.queryByTestId('workbench-output')).toBeNull();
+    second.unmount();
+    render(WorkbenchCell, {
+      cell: cell({ items: [{ kind: 'error', ename: 'E', evalue: 'x', traceback: [] }] }),
+    });
+    expect(screen.queryByTestId('workbench-output')).toBeNull();
+    expect(screen.getByTestId('workbench-error')).toBeTruthy();
+  });
+
+  it('keeps the error outside the output, so collapsing does not hide it', () => {
+    render(WorkbenchCell, {
+      cell: cell({
+        outcome: 'ERRORED',
+        items: [text('before'), { kind: 'error', ename: 'KeyError', evalue: 'x', traceback: [] }],
+      }),
+    });
+    expect(output().contains(screen.getByTestId('workbench-error'))).toBe(false);
+  });
+
+  it('colours terminal output, and leaves no codes in it', () => {
+    render(WorkbenchCell, { cell: cell({ items: [text('\u001b[31mred\u001b[0m plain')] }) });
+    const shown = screen.getByTestId('workbench-text');
+    expect(shown.textContent).toBe('red plain');
+    expect(shown.querySelector('[data-color="red"]')?.textContent).toBe('red');
+  });
+
+  it('lines numbers up on the right', () => {
+    render(WorkbenchCell, {
+      cell: cell({
+        items: [
+          table([
+            [1, 'F'],
+            [null, 'M'],
+          ]),
+        ],
+      }),
+    });
+    const [age, sex] = screen.getAllByRole('columnheader');
+    expect(age.className).toContain('text-right');
+    expect(sex.className).not.toContain('text-right');
+  });
+});

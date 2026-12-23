@@ -76,8 +76,8 @@ test.describe('Assisted search', () => {
     await expect(page).toHaveURL(/\/explorer$/);
   });
 
-  for (const tall of [false, true]) {
-    test(`a link in a reply asks before leaving the site${tall ? ' (expanded)' : ''}`, async ({
+  for (const workspace of [false, true]) {
+    test(`a link in a reply asks before leaving the site${workspace ? ' (workspace)' : ''}`, async ({
       page,
     }) => {
       await mockApiConfig(page, {
@@ -90,7 +90,7 @@ test.describe('Assisted search', () => {
         route.fulfill({ json: { response: 'See [the docs](https://example.org/docs).' } }),
       );
       await openChat(page);
-      if (tall) await page.getByTestId('explorer-assistant-expand').click();
+      if (workspace) await page.getByTestId('explorer-assistant-open-workspace').click();
 
       await ask(page, 'where is the documentation?');
       const popup = page.waitForEvent('popup', { timeout: 1500 }).catch(() => null);
@@ -117,9 +117,43 @@ test.describe('Assisted search', () => {
     expect(chatBox!.y + chatBox!.height).toBeLessThanOrEqual(searchBox!.y);
   });
 
-  test('the chat band sits above the page content, and expanding keeps it in place', async ({
-    page,
-  }) => {
+  test('Continue carries on from a reply that stopped early', async ({ page }) => {
+    const sent: string[] = [];
+    await page.route(chatPath, (route) => {
+      sent.push(route.request().postDataJSON().message);
+      return route.fulfill({
+        json:
+          sent.length === 1
+            ? { response: 'I haven’t finished this yet.', unfinished: true }
+            : { response: 'All done.' },
+      });
+    });
+    await openChat(page);
+    await ask(page, 'a long question');
+    await page.getByTestId('explorer-assistant-continue').click();
+    await expect(page.getByText('All done.')).toBeVisible();
+    expect(sent).toEqual(['a long question', 'continue']);
+    await expect(page.getByTestId('explorer-assistant-continue')).toHaveCount(0);
+  });
+
+  test('the message box grows with a long draft, and Send keeps its size', async ({ page }) => {
+    await openChat(page);
+    const box = page.getByTestId('explorer-assistant-input');
+    const frame = page.getByTestId('explorer-assistant-frame');
+    const send = page.getByTestId('explorer-assistant-send');
+    const oneLine = (await frame.boundingBox())!;
+    const sendBefore = (await send.boundingBox())!;
+
+    await box.fill('one\ntwo\nthree\nfour');
+    const grown = (await frame.boundingBox())!;
+    const sendAfter = (await send.boundingBox())!;
+    expect(grown.height).toBeGreaterThan(oneLine.height + 60);
+    expect(sendAfter.height).toBe(sendBefore.height);
+    expect(grown.y + grown.height - (sendAfter.y + sendAfter.height)).toBeLessThan(8);
+    expect(await box.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  });
+
+  test('the chat band sits above the page content', async ({ page }) => {
     await openChat(page);
 
     const band = page.locator('#explorer-assistant');
@@ -128,14 +162,72 @@ test.describe('Assisted search', () => {
     const contentBox = await page.locator('main#app-page-content').boundingBox();
     expect(bandBox!.y + bandBox!.height).toBeLessThanOrEqual(contentBox!.y);
     await expect(page.locator('main#app-page-content #explorer-assistant')).toHaveCount(0);
+  });
 
-    await page.getByTestId('explorer-assistant-expand').click();
-    await expect(page.getByTestId('explorer-assistant-expand')).toHaveText('Compact');
-    await expect(band).toBeVisible();
+  test('the workspace fills the page, and going back shows the search as it was', async ({
+    page,
+  }) => {
+    await openChat(page);
+    const header = page.locator('#app-nav');
+    const footer = page.locator('#app-page-footer');
+    const search = page.getByTestId('ui-search-input');
+    // Typed and not searched for, so it is lost if the page is built again.
+    await search.fill('half typed');
+    const heights = async () => [
+      (await header.boundingBox())!.height,
+      (await footer.boundingBox())!.height,
+    ];
+    const normal = await heights();
+
+    await page.getByTestId('explorer-assistant-open-workspace').click();
+    await expect(search).toBeHidden();
+    await expect(header).toBeInViewport();
+    await expect(footer).toBeInViewport();
+    expect(await heights()).toEqual(normal);
+    // The panel slides in over 200ms, so its size is polled.
+    const gap = async () => {
+      const chat = (await page.getByTestId('explorer-assistant-window').boundingBox())!;
+      return Math.abs((await footer.boundingBox())!.y - (chat.y + chat.height));
+    };
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('explorer-assistant-input')).toBeInViewport({ ratio: 1 });
+    // The conversation scrolls, not the page around it.
+    const overflow = await page
+      .locator('#app-page')
+      .evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(overflow).toBe(0);
+
+    await page.getByTestId('explorer-assistant-back').click();
+    await expect(search).toHaveValue('half typed');
+    await expect(page.getByTestId('explorer-assistant-window')).toBeVisible();
+    expect(await heights()).toEqual(normal);
+  });
+
+  test('a table in a reply lights the workspace button, and coming back to the page shows the search', async ({
+    page,
+  }) => {
+    await page.route(chatPath, (route) =>
+      route.fulfill({ json: { response: '| a | b |\n| --- | --- |\n| 1 | 2 |' } }),
+    );
+    await openChat(page);
+    const open = page.getByTestId('explorer-assistant-open-workspace');
+    await expect(open).toHaveText('Open workspace');
+    await ask(page, 'make a table');
+    await expect(open).toContainText('Results ready');
+    await expect(open).toHaveCSS('animation-name', /glow/);
+    await expect(open).toHaveCSS('animation-iteration-count', '3');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(open).toHaveCSS('animation-name', 'none');
     await expect(page.getByTestId('ui-search-input')).toBeVisible();
+    await open.click();
+    await expect(page.locator('[data-testid^="workbench-"]')).toHaveCount(0);
 
-    await page.getByTestId('explorer-assistant-expand').click();
-    await expect(page.getByTestId('explorer-assistant-expand')).toHaveText('Expand');
+    await page.locator('#app-nav').getByRole('link', { name: 'Help' }).click();
+    await expect(page).toHaveURL(/help/);
+    await expect(page.locator('main#app-page-content')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('ui-search-input')).toBeVisible();
+    await expect(open).toHaveText('Open workspace');
   });
 
   test('the toggle keeps its label and width, and the close button hides the panel', async ({
@@ -299,7 +391,7 @@ test.describe('Assisted search', () => {
     await expect(page.getByTestId('ui-search-input')).toHaveValue('');
   });
 
-  test('closing, reopening, expanding and collapsing keep the conversation', async ({ page }) => {
+  test('closing, reopening and using the workspace keep the conversation', async ({ page }) => {
     const conversations: string[] = [];
     await page.route(chatPath, async (route) => {
       conversations.push(route.request().postDataJSON().conversationId);
@@ -309,8 +401,8 @@ test.describe('Assisted search', () => {
     await ask(page, 'first question');
     await expect(page.getByTestId('explorer-assistant-message-text')).toHaveText('Answer 1');
 
-    await page.getByTestId('explorer-assistant-expand').click();
-    await page.getByTestId('explorer-assistant-expand').click();
+    await page.getByTestId('explorer-assistant-open-workspace').click();
+    await page.getByTestId('explorer-assistant-back').click();
     await expect(page.getByTestId('explorer-assistant-message-user')).toHaveText('first question');
 
     await page.getByTestId('explorer-assistant-close').click();
@@ -512,6 +604,19 @@ test.describe('Assisted search per page', () => {
 
   test.describe('with the privilege on both pages', () => {
     test.use({ storageState: auth('assistantUser') });
+
+    test('opens the workspace on Discover, without the workbench controls', async ({ page }) => {
+      await mockApiConfig(page, {
+        features: [...bothFlags, { name: 'ENABLE_ANALYSIS_WORKBENCH', value: 'true' }],
+      });
+      await page.goto('/discover');
+      await page.getByTestId('explorer-assistant-toggle').click();
+      await page.getByTestId('explorer-assistant-open-workspace').click();
+      await expect(page.locator('main#app-page-content')).toBeHidden();
+      await expect(page.locator('[data-testid^="workbench-"]')).toHaveCount(0);
+      await page.getByTestId('explorer-assistant-back').click();
+      await expect(page.locator('main#app-page-content')).toBeVisible();
+    });
 
     test('shows the toggle on Discover and on Explorer', async ({ page }) => {
       await page.goto('/discover');

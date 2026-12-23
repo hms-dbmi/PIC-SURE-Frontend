@@ -102,7 +102,7 @@ function isItem(v: unknown): v is CellItem {
   if (!isObject(v)) return false;
   switch (v.kind) {
     case 'text':
-      return isString(v.text);
+      return isString(v.text) && (isAbsent(v.stream) || isString(v.stream));
     case 'table':
       return (
         Array.isArray(v.columns) &&

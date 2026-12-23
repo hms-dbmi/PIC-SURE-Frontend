@@ -94,7 +94,7 @@ The API enforces the same privilege: `POST /picsure/ai/chat` and `GET /picsure/a
 
 #### Analysis workbench
 
-On the Explorer the assistant can also run analysis code: cells, tables and figures in the chat, a download of the code, and closing the session. `workbenchEnabled()` (same file) turns it on:
+On the Explorer the assistant can also run analysis code: cells, tables and figures, a download of the code, and closing the session. The small panel above the search sums each run up in one line; the cells and the session controls are in the workspace, a full-page view of the same chat that the panel's "Open workspace" button opens. The workspace is also there without the workbench, for plain chat. The button reads "Results ready" (or "Needs a look" after a failed cell) when a reply brings output, and never opens the workspace by itself. A reply the service marks `unfinished` (it ran out of steps but kept what it had) gets a Continue button that sends "continue"; send a message containing `unfinished` to the mock server to see it. `workbenchEnabled()` (same file) turns it on:
 
 - The `ENABLE_ANALYSIS_WORKBENCH` feature flag (off by default) and the assistant on for the Explorer. The API has no separate workbench privilege, so `ASSISTED_SEARCH` is the one that counts.
 - The backend's `AI_WORKBENCH_ENABLED` (with `AI_ENABLED`); with either off the workbench endpoints answer 404.

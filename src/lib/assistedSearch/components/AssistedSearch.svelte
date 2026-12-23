@@ -16,7 +16,7 @@
 -->
 <div
   id="explorer-assistant"
-  class="flex-none px-6 pt-4 pb-2"
+  class={session.workspace ? 'min-h-0 flex-1' : 'flex-none px-6 pt-4 pb-2'}
   data-testid="explorer-assistant"
   transition:slide|global={{ duration: reducedMotion ? 0 : 200 }}
 >

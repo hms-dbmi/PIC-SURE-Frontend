@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '#lib/ui/Button.svelte';
   import CopyButton from '#lib/ui/CopyButton.svelte';
   import { createLog, log } from '#lib/telemetry/logger.ts';
   import type { UndoState } from '../chat.svelte.ts';
@@ -13,6 +14,14 @@
     undoState?: UndoState;
     onundo?: () => void;
     onredo?: () => void;
+    /** How many cells the conversation ran before these, so that the numbers carry on. */
+    cellsBefore?: number;
+    /** Sums up what code produced instead of showing it. */
+    compact?: boolean;
+    /** Opens what `compact` summed up. */
+    onopen?: () => void;
+    /** Carries on from a reply that stopped early. Left out when that is not possible now. */
+    oncontinue?: () => void;
   }
 
   let {
@@ -21,6 +30,10 @@
     undoState = 'locked',
     onundo = () => {},
     onredo = () => {},
+    cellsBefore = 0,
+    compact = false,
+    onopen,
+    oncontinue,
   }: Props = $props();
 
   const PART_LABELS: Record<ScreenPart, string> = {
@@ -42,18 +55,24 @@
 
 {#if isUser}
   <div
-    class="flex justify-end {startsExchange ? 'mt-3.5' : 'mt-0.5'}"
+    class="flex justify-end {startsExchange ? 'mt-6' : 'mt-1'}"
     data-testid="explorer-assistant-message-user"
   >
     <p
-      class="max-w-[70%] whitespace-pre-wrap break-words rounded-[14px_14px_4px_14px] bg-primary-100-900 px-3.5 py-2 leading-snug"
+      class="m-0 max-w-[70%] whitespace-pre-wrap break-words rounded-[14px_14px_4px_14px] bg-primary-100-900 px-3.5 py-2 leading-snug"
     >
       {message.text}
     </p>
   </div>
 {:else if !message.loading}
   <!-- A restored reply is not shown until the service has returned it. -->
-  <div class="group mt-2 max-w-[72ch]" data-testid="explorer-assistant-message-assistant">
+  <div
+    class="group mt-3 {message.cells?.length && !compact
+      ? '*:not-[[data-wide]]:max-w-[72ch]'
+      : 'max-w-[72ch]'}"
+    data-testid="explorer-assistant-message-assistant"
+    data-message={message.id}
+  >
     {#each message.updates ?? [] as update, index (index)}
       <div class="mb-2">
         <ChatMarkdown text={update.text} data-testid="workbench-update" />
@@ -61,7 +80,7 @@
     {/each}
     {#if message.failed || message.unloaded}
       <p
-        class="rounded-container border border-error-500 bg-error-50 px-3 py-2"
+        class="m-0 rounded-container border border-error-500 bg-error-50 px-3 py-2"
         data-testid="explorer-assistant-message-text"
       >
         {message.text}
@@ -83,20 +102,37 @@
       </div>
     {/if}
     {#each message.cohortLoads ?? [] as load, index (index)}
-      <p class="mt-2 text-sm" data-testid="workbench-cohort-load">
+      <p class="m-0 mt-2 text-sm" data-testid="workbench-cohort-load">
         Loaded {plural(load.rows, 'row')} and {plural(load.columns, 'column')}.
       </p>
     {/each}
     {#if message.cells?.length}
-      <WorkbenchCells cells={message.cells} closed={message.sessionClosed} />
+      <div data-wide>
+        <WorkbenchCells
+          cells={message.cells}
+          {cellsBefore}
+          closed={message.sessionClosed}
+          {compact}
+          {onopen}
+        />
+      </div>
+    {/if}
+    {#if message.unfinished && oncontinue}
+      <Button
+        variant="tonal"
+        size="sm"
+        class="mt-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+        data-testid="explorer-assistant-continue"
+        onclick={oncontinue}>Continue</Button
+      >
     {/if}
     {#if message.notice}
-      <p class="mt-2 text-sm italic" data-testid="explorer-assistant-notice">
+      <p class="m-0 mt-2 text-sm italic" data-testid="explorer-assistant-notice">
         {message.notice}
       </p>
     {/if}
     {#if message.applyFailed}
-      <p class="mt-2 text-sm" data-testid="explorer-assistant-apply-failed">
+      <p class="m-0 mt-2 text-sm" data-testid="explorer-assistant-apply-failed">
         The suggested changes could not be put on your screen.
       </p>
     {/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   import Button from '#lib/ui/Button.svelte';
 
   interface Props {
@@ -7,19 +9,26 @@
     held?: boolean;
     onsend: (text: string) => void;
     onstop: () => void;
+    /** Beside the box, on its left. */
+    lead?: Snippet;
+    /** What is going on meanwhile, under the box on its left. Brings its own live region. */
+    status?: Snippet;
   }
 
-  let { pending, held = false, onsend, onstop }: Props = $props();
+  let { pending, held = false, onsend, onstop, lead, status }: Props = $props();
 
   const focusRing =
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500';
 
   let text = $state('');
   let box: HTMLTextAreaElement | undefined = $state();
+  let width: number | undefined = $state();
 
   // Grows with the draft up to the CSS max-height, then scrolls.
   $effect(() => {
     void text;
+    // Lines wrap differently in the workspace.
+    void width;
     if (!box) return;
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight}px`;
@@ -49,17 +58,20 @@
 </script>
 
 <form
-  class="px-3 pb-3 pt-2"
+  class="px-3 pt-3 pb-3"
   onsubmit={(e) => {
     e.preventDefault();
     submit();
   }}
 >
-  <!-- Styled like the search box: a rounded field joined to a filled button on its right. -->
-  <div class="flex items-stretch">
+  <!-- One frame around the box and its buttons. The buttons keep their size at the bottom while the
+    box grows with the draft. -->
+  <div class="chat-frame flex items-end gap-1" data-testid="explorer-assistant-frame">
+    {@render lead?.()}
     <textarea
       bind:this={box}
-      class="chat-box w-full {focusRing}"
+      bind:clientWidth={width}
+      class="chat-box min-w-0 flex-1"
       rows="1"
       maxlength="4000"
       autocomplete="off"
@@ -73,7 +85,7 @@
       <Button
         variant="tint-error"
         size="none"
-        class="px-4 {focusRing}"
+        class="h-9 shrink-0 rounded-full px-4 {focusRing}"
         title="Stop waiting for the reply"
         data-testid="explorer-assistant-stop"
         onclick={stop}>Stop</Button
@@ -81,7 +93,8 @@
     {/if}
     <Button
       type="submit"
-      class="w-32 justify-start chat-button disabled:opacity-50 {focusRing}"
+      size="none"
+      class="flex h-9 shrink-0 items-center gap-2 rounded-full px-4 disabled:opacity-50 {focusRing}"
       title="Send (Enter)"
       data-testid="explorer-assistant-send"
       disabled={pending || held || !text.trim()}
@@ -89,28 +102,39 @@
       <i class="fas fa-paper-plane" aria-hidden="true"></i> Send
     </Button>
   </div>
-  <p id="explorer-assistant-input-hint" class="m-1 text-right text-xs text-surface-600-400">
-    Enter to send · Shift+Enter for new line
-  </p>
+  <!-- As tall as the spinner, so the box does not move when a status comes and goes. -->
+  <div
+    class="mt-1 flex min-h-6 flex-wrap items-center justify-between gap-x-4 px-1 text-xs text-surface-600-400"
+  >
+    {@render status?.()}
+    <p id="explorer-assistant-input-hint" class="m-0 ml-auto">
+      Enter to send · Shift+Enter for new line
+    </p>
+  </div>
 </form>
 
 <style>
+  .chat-frame {
+    padding: 0.25rem;
+    /* Half the height of one line, so a short draft sits in a pill and a long one in a soft box. */
+    border-radius: 1.4375rem;
+    border: 1px solid var(--color-surface-400-600);
+    background-color: var(--input-bg-color);
+  }
+  .chat-frame:has(textarea:focus-visible) {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 1px;
+  }
   .chat-box {
-    /* A fixed radius: a pill radius grows with the box and clips the text of a long draft. */
-    border-radius: 1.25rem;
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-    /* A long paste scrolls inside the box rather than pushing the search and facets away. */
+    padding: 0.375rem 0.75rem;
+    line-height: 1.5rem;
+    border: 0;
+    background: transparent;
+    outline: none;
+    box-shadow: none;
+    /* It sizes itself. A long paste scrolls inside the box rather than pushing the page away. */
+    resize: none;
     max-height: 10rem;
     overflow-y: auto;
-  }
-  /* The class sits on the Button component, which scoped styles don't reach. */
-  :global(.chat-button) {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-    border-top-right-radius: 1.25rem;
-    border-bottom-right-radius: 1.25rem;
-    padding-right: 1rem;
-    padding-left: 0.75rem;
   }
 </style>

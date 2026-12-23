@@ -10,6 +10,8 @@
     pageTop?: Snippet;
     pageFooter?: Snippet;
     children?: Snippet;
+    /** Gives the page to `pageTop`. The page itself stays mounted, so it keeps its state. */
+    focus?: boolean;
   }
 
   // The session is read untracked: when it ends, the logout navigates to /login, and hiding the
@@ -18,7 +20,7 @@
     !requiresLogin(ACCESS.app, config.features) || untrack(() => session.isLoggedIn),
   );
 
-  const { header, sidebarRight, pageTop, pageFooter, children }: Props = $props();
+  const { header, sidebarRight, pageTop, pageFooter, children, focus = false }: Props = $props();
 </script>
 
 {#if showShell}
@@ -33,7 +35,7 @@
         <div class="flex-auto w-full h-full flex overflow-hidden">
           <div id="app-page" class="flex-1 overflow-x-hidden flex flex-col">
             {@render pageTop?.()}
-            <main id="app-page-content" class="flex-auto">
+            <main id="app-page-content" class="flex-auto" class:hidden={focus}>
               {@render children?.()}
             </main>
             <footer id="app-page-footer" class="flex-none">

@@ -6,7 +6,7 @@
 </script>
 
 <div
-  class="chat-markdown min-w-0 break-words rounded-[14px_14px_14px_4px] bg-surface-100-900 leading-relaxed"
+  class="chat-markdown min-w-0 break-words rounded-[14px_14px_14px_4px] bg-surface-100-900 px-4 py-3 leading-relaxed"
   data-testid={testId}
 >
   <!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized in renderChatMarkdown -->
@@ -14,12 +14,31 @@
 </div>
 
 <style>
-  .chat-markdown :global(p + p),
-  .chat-markdown :global(ul),
-  .chat-markdown :global(ol),
-  .chat-markdown :global(pre),
-  .chat-markdown :global(blockquote) {
+  /* The bubble's padding sets the edges and the blocks only space each other, so that all of them line
+     up. The app gives paragraphs a margin on every side, which has to go for that. */
+  .chat-markdown :global(:where(p)) {
+    margin: 0;
+  }
+  .chat-markdown > :global(* + *),
+  .chat-markdown :global(li > * + *) {
+    margin-top: 0.75rem;
+  }
+  .chat-markdown > :global(* + :is(h1, h2, h3, h4, h5, h6)) {
+    margin-top: 1.25rem;
+  }
+  .chat-markdown > :global(:is(h1, h2, h3, h4, h5, h6) + *) {
     margin-top: 0.5rem;
+  }
+  /* The app's headings are sized for a page, not for a message. */
+  .chat-markdown :global(:is(h1, h2)) {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 600;
+  }
+  .chat-markdown :global(:is(h3, h4, h5, h6)) {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    font-weight: 600;
   }
   .chat-markdown :global(ul) {
     list-style: disc;
@@ -39,7 +58,6 @@
     display: block;
     max-width: 100%;
     overflow-x: auto;
-    margin-top: 0.5rem;
     border-collapse: collapse;
     font-size: 0.875rem;
   }

@@ -14,6 +14,7 @@ export function isChatResponse(body: unknown): body is ChatResponse {
     typeof r.response === 'string' &&
     isOptional(r.search, (v) => typeof v === 'string') &&
     isOptional(r.notice, (v) => typeof v === 'string') &&
+    isOptional(r.unfinished, (v) => typeof v === 'boolean') &&
     isOptional(
       r.facets,
       (v) =>

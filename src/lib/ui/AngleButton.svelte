@@ -6,6 +6,7 @@
     angle?: 'right' | 'left';
     variant?: 'tonal' | 'filled';
     children?: Snippet;
+    focus?: () => void;
   }
 
   const {

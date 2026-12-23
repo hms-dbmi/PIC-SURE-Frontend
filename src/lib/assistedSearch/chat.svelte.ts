@@ -7,6 +7,7 @@ import type {
   ScreenPart,
   ScreenState,
 } from './model/types.ts';
+import { resultsIn, type NewResults } from './workbench/results.ts';
 import type { AttachedPaper, PaperUpload, TurnProgress } from './workbench/types.ts';
 
 export type ChatStore = {
@@ -76,6 +77,7 @@ const forStorage = (m: ChatMessage): ChatMessage => {
   if (m.role !== 'assistant') return m;
   const saved = { ...m, text: '' };
   delete saved.notice;
+  delete saved.unfinished;
   delete saved.cells;
   delete saved.cohortLoads;
   delete saved.updates;
@@ -181,8 +183,10 @@ export class ChatSession {
   paperError = $state<string | undefined>();
   attaching = $state(false);
   open = $state(false);
-  /** The compact panel's transcript is short; expanded it takes most of the viewport. */
-  tall = $state(false);
+  /** The chat has the page to itself, rather than a panel above the search. */
+  workspace = $state(false);
+  /** What a reply brought that the small panel only sums up, until the workspace is opened. */
+  newResults = $state<NewResults | undefined>();
   /** Called after a reply or an undo has changed the screen, with the parts that were set. */
   onapply: ((parts: Partial<ScreenState>) => void) | undefined;
 
@@ -227,7 +231,17 @@ export class ChatSession {
 
   setOpen(open: boolean): void {
     this.open = open;
+    if (!open) this.workspace = false;
     this.#persist(false);
+  }
+
+  openWorkspace(): void {
+    this.workspace = true;
+    this.newResults = undefined;
+  }
+
+  closeWorkspace(): void {
+    this.workspace = false;
   }
 
   /**
@@ -298,6 +312,8 @@ export class ChatSession {
               else delete reply.cohortLoads;
               if (result.updates?.length) reply.updates = result.updates;
               else delete reply.updates;
+              if (result.unfinished) reply.unfinished = true;
+              else delete reply.unfinished;
             } else {
               reply.text = REPLY_NOT_LOADED;
               reply.unloaded = true;
@@ -311,6 +327,7 @@ export class ChatSession {
                 'cells',
                 'cohortLoads',
                 'updates',
+                'unfinished',
                 'changed',
                 'before',
                 'after',
@@ -398,6 +415,7 @@ export class ChatSession {
    */
   markWorkbenchClosed(): void {
     this.#dropPaper();
+    this.newResults = undefined;
     for (const m of this.messages) if (m.cells?.length) m.sessionClosed = true;
     this.#persist(false);
   }
@@ -549,6 +567,7 @@ export class ChatSession {
     this.pending = false;
     this.recovering = false;
     this.progress = undefined;
+    this.newResults = undefined;
     this.#dropPaper();
     this.messages = [];
     this.#conversationId = null;
@@ -613,6 +632,7 @@ export class ChatSession {
     if (response.cells?.length) reply.cells = response.cells;
     if (response.cohortLoads?.length) reply.cohortLoads = response.cohortLoads;
     if (response.updates?.length) reply.updates = response.updates;
+    if (response.unfinished) reply.unfinished = true;
     this.#deps.log?.('chat.response', { requestId, changed: partsOf(changes) });
 
     if (partsOf(changes).length) {
@@ -629,7 +649,7 @@ export class ChatSession {
         if (epoch !== this.#epoch) return;
         if (edited) {
           reply.applyFailed = true;
-          this.messages.push(reply);
+          this.#show(reply);
           return;
         }
         this.onapply?.(changes);
@@ -650,7 +670,12 @@ export class ChatSession {
         }
       }
     }
+    this.#show(reply);
+  }
+
+  #show(reply: ChatMessage): void {
     this.messages.push(reply);
+    if (!this.workspace) this.newResults = resultsIn(reply) ?? this.newResults;
   }
 
   // A closed, empty chat has nothing worth keeping.

@@ -46,6 +46,8 @@ export type ChatResponse = {
   cohortLoads?: CohortLoad[];
   /** What the assistant sent while it was still working, in the order sent. */
   updates?: TurnUpdate[];
+  /** The turn ran out of steps and kept what it had: sending "continue" carries on from it. */
+  unfinished?: boolean;
 };
 
 export type ChatMessage = {
@@ -64,6 +66,8 @@ export type ChatMessage = {
   cells?: ChatCell[];
   cohortLoads?: CohortLoad[];
   updates?: TurnUpdate[];
+  /** Fetched back with the reply, never saved. */
+  unfinished?: boolean;
   /** Parts of the screen this reply changed. */
   changed?: ScreenPart[];
   /** The screen as it was before this reply changed it. */

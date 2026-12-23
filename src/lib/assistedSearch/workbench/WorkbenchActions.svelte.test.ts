@@ -39,6 +39,13 @@ const props = (over = {}) => ({
   ...over,
 });
 
+const menu = () => screen.getByTestId<HTMLButtonElement>('workbench-download-trigger');
+async function pick(format: 'ipynb' | 'py') {
+  await fireEvent.click(menu());
+  // The menu that was just used may still be fading out.
+  await fireEvent.click(screen.getAllByTestId(`workbench-download-${format}`).at(-1)!);
+}
+
 describe('WorkbenchActions', () => {
   it('shows nothing when there is no session', () => {
     const { container } = render(WorkbenchActions, props({ open: false }));
@@ -47,7 +54,7 @@ describe('WorkbenchActions', () => {
 
   it('downloads the notebook, and says outputs are not included', async () => {
     render(WorkbenchActions, props());
-    await fireEvent.click(screen.getByTestId('workbench-download-ipynb'));
+    await pick('ipynb');
     await waitFor(() => expect(saved).toEqual([{ name: 'analysis.ipynb' }]));
     expect(api.downloadCode).toHaveBeenCalledWith('conv-1', 'ipynb');
     expect(screen.getByTestId('workbench-download-note').textContent).toMatch(
@@ -55,9 +62,23 @@ describe('WorkbenchActions', () => {
     );
   });
 
+  it('closes the menu once a format is chosen, with focus back on it', async () => {
+    render(WorkbenchActions, props());
+    await pick('ipynb');
+    expect(menu().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menu());
+  });
+
+  it('offers nothing without controls, and still says when the session is closed', async () => {
+    const { rerender } = render(WorkbenchActions, props({ controls: false }));
+    expect(screen.queryByTestId('workbench-actions')).toBeNull();
+    await rerender(props({ controls: false, open: false, closed: true }));
+    expect(screen.getByTestId('workbench-session-closed')).toBeTruthy();
+  });
+
   it('downloads the .py file', async () => {
     render(WorkbenchActions, props());
-    await fireEvent.click(screen.getByTestId('workbench-download-py'));
+    await pick('py');
     await waitFor(() => expect(saved).toEqual([{ name: 'analysis.py' }]));
     expect(api.downloadCode).toHaveBeenCalledWith('conv-1', 'py');
   });
@@ -68,28 +89,26 @@ describe('WorkbenchActions', () => {
       body: { message: 'No code to download yet.' },
     });
     render(WorkbenchActions, props());
-    await fireEvent.click(screen.getByTestId('workbench-download-ipynb'));
+    await pick('ipynb');
     expect((await screen.findByTestId('workbench-action-error')).textContent).toContain(
       'No code to download yet.',
     );
     expect(saved).toEqual([]);
     expect(screen.queryByTestId('workbench-download-note')).toBeNull();
-    expect((screen.getByTestId('workbench-download-ipynb') as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(menu().disabled).toBe(false);
     expect((screen.getByTestId('workbench-close') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('says the session has ended on a 404, and says plainly that a download failed otherwise', async () => {
     api.downloadCode.mockRejectedValueOnce({ status: 404 });
     render(WorkbenchActions, props());
-    await fireEvent.click(screen.getByTestId('workbench-download-py'));
+    await pick('py');
     expect((await screen.findByTestId('workbench-action-error')).textContent).toMatch(
       /ended|no longer/i,
     );
 
     api.downloadCode.mockRejectedValueOnce(new Error('network'));
-    await fireEvent.click(screen.getByTestId('workbench-download-py'));
+    await pick('py');
     await waitFor(() =>
       expect(screen.getByTestId('workbench-action-error').textContent).toMatch(
         /could not be downloaded/i,
@@ -100,15 +119,15 @@ describe('WorkbenchActions', () => {
   it('clears an earlier error when a later download works', async () => {
     api.downloadCode.mockRejectedValueOnce(new Error('network'));
     render(WorkbenchActions, props());
-    await fireEvent.click(screen.getByTestId('workbench-download-py'));
+    await pick('py');
     await screen.findByTestId('workbench-action-error');
-    await fireEvent.click(screen.getByTestId('workbench-download-py'));
+    await pick('py');
     await waitFor(() => expect(screen.queryByTestId('workbench-action-error')).toBeNull());
   });
 
   it('disables the actions while a turn is running', () => {
     render(WorkbenchActions, props({ busy: true }));
-    for (const id of ['workbench-download-ipynb', 'workbench-download-py', 'workbench-close']) {
+    for (const id of ['workbench-download-trigger', 'workbench-close']) {
       expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true);
     }
   });
@@ -145,6 +164,6 @@ describe('WorkbenchActions', () => {
       /session is closed.*no longer open/i,
     );
     expect(screen.queryByTestId('workbench-close')).toBeNull();
-    expect(screen.queryByTestId('workbench-download-ipynb')).toBeNull();
+    expect(screen.queryByTestId('workbench-download-trigger')).toBeNull();
   });
 });

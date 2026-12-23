@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 
 import { applyConfig, resetConfig } from '#lib/config/config.svelte.ts';
 import { session as authSession } from '#lib/auth/session.svelte.ts';
+import { filterState } from '#lib/query/filters.svelte.ts';
 import { PicsurePrivileges } from '#lib/auth/model/privilege.ts';
 
 import ChatWindow from './ChatWindow.svelte';
@@ -139,15 +140,64 @@ describe('ChatWindow', () => {
     expect(chat.messages).toEqual([]);
   });
 
-  it('toggles the taller transcript in place', async () => {
+  it('opens the workspace and goes back, keeping the thread, the draft and the focus', async () => {
     const chat = session({ response: 'x' });
     render(ChatWindow, { session: chat });
-    const expand = screen.getByTestId('explorer-assistant-expand');
-    expect(expand.textContent).toBe('Expand');
-    await fireEvent.click(expand);
-    expect(chat.tall).toBe(true);
-    expect(expand.textContent).toBe('Compact');
-    expect(screen.getByTestId('explorer-assistant-thread').className).toContain('max-h-[62vh]');
+    const thread = screen.getByTestId('explorer-assistant-thread');
+    const box = screen.getByTestId<HTMLTextAreaElement>('explorer-assistant-input');
+    await fireEvent.input(box, { target: { value: 'half written' } });
+
+    await fireEvent.click(screen.getByTestId('explorer-assistant-open-workspace'));
+    expect(chat.workspace).toBe(true);
+    expect(screen.queryByTestId('explorer-assistant-open-workspace')).toBeNull();
+    expect(screen.queryByTestId('explorer-assistant-close')).toBeNull();
+    const back = screen.getByRole('button', { name: 'Back to search' });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+
+    await fireEvent.click(back);
+    expect(chat.workspace).toBe(false);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId('explorer-assistant-open-workspace')),
+    );
+    expect(screen.getByTestId('explorer-assistant-thread')).toBe(thread);
+    expect(screen.getByTestId('explorer-assistant-input')).toBe(box);
+    expect(box.value).toBe('half written');
+  });
+
+  it('says under the message box that a paper is being read, and holds the message', async () => {
+    const chat = session({ response: 'x' });
+    const attaching = vi.spyOn(chat, 'attaching', 'get').mockReturnValue(true);
+    render(ChatWindow, { session: chat, workbench: true });
+    const status = screen.getByTestId('explorer-assistant-input-status');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(status).toHaveTextContent('Reading the paper…');
+    expect(screen.getByTestId('explorer-assistant-send')).toBeDisabled();
+    attaching.mockRestore();
+  });
+
+  it('says how many filters are on the page it hides', async () => {
+    const all = vi.spyOn(filterState, 'all', 'get').mockReturnValue([{}] as never);
+    const chat = session({ response: 'x' });
+    chat.openWorkspace();
+    render(ChatWindow, { session: chat });
+    expect(
+      screen.getByTestId('explorer-assistant-back').textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('Back to search · 1 filter');
+    all.mockRestore();
+  });
+
+  it.each([
+    ['ready', 'Results ready, open workspace'],
+    ['attention', 'Needs a look, open workspace'],
+  ] as const)('says when there are results (%s), until opened', async (state, name) => {
+    const chat = session({ response: 'x' });
+    chat.newResults = state;
+    render(ChatWindow, { session: chat });
+    await fireEvent.click(screen.getByRole('button', { name }));
+    await fireEvent.click(screen.getByTestId('explorer-assistant-back'));
+    expect(screen.getByTestId('explorer-assistant-open-workspace').textContent?.trim()).toBe(
+      'Open workspace',
+    );
   });
 
   it('sends a suggestion when clicked and hides the panel on close', async () => {
@@ -253,7 +303,7 @@ describe('ChatWindow accessibility', () => {
     render(ChatWindow, { session: chat });
     expect(screen.getByRole('textbox', { name: 'Message the search assistant' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Expand assistant panel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Hide the assistant' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeTruthy();
     expect(screen.getByTestId('explorer-assistant-input').getAttribute('aria-describedby')).toBe(
@@ -273,15 +323,6 @@ describe('ChatWindow accessibility', () => {
     expect(document.activeElement).toBe(box);
   });
 
-  it('has a label that follows the Expand control state, without a conflicting pressed state', async () => {
-    const chat = session({ response: 'x' });
-    render(ChatWindow, { session: chat });
-    const expand = screen.getByRole('button', { name: 'Expand assistant panel' });
-    expect(expand.hasAttribute('aria-pressed')).toBe(false);
-    await fireEvent.click(expand);
-    expect(screen.getByRole('button', { name: 'Compact assistant panel' })).toBeTruthy();
-  });
-
   it('submits from the keyboard with Enter and not while composing', async () => {
     const chat = session({ response: 'ok' });
     render(ChatWindow, { session: chat });
@@ -297,10 +338,9 @@ describe('ChatWindow accessibility', () => {
     const chat = session({ response: 'x' });
     render(ChatWindow, { session: chat });
     for (const id of [
-      'explorer-assistant-expand',
+      'explorer-assistant-open-workspace',
       'explorer-assistant-close',
       'explorer-assistant-send',
-      'explorer-assistant-input',
     ]) {
       const el = screen.getByTestId(id);
       expect(el.getAttribute('tabindex')).not.toBe('-1');
@@ -317,7 +357,10 @@ describe('ChatWindow accessibility', () => {
     const log = screen.getByRole('log', { name: 'Conversation' });
     expect(log.getAttribute('aria-live')).toBe('polite');
     await waitFor(() => expect(screen.getByTestId('explorer-assistant-thinking')).toBeTruthy());
-    expect(log.contains(screen.getByTestId('explorer-assistant-thinking'))).toBe(false);
+    const thinking = screen.getByTestId('explorer-assistant-thinking');
+    expect(log.contains(thinking)).toBe(false);
+    // Under the message box, so it stays in view however far up the thread is scrolled.
+    expect(screen.getByTestId('explorer-assistant-thread').contains(thinking)).toBe(false);
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.queryByRole('alert')).toBeNull();
 
@@ -402,6 +445,99 @@ describe('ChatWindow scrolling', () => {
     await settle();
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000 });
   });
+
+  // A turn that runs until told otherwise.
+  function slowSession() {
+    const answers: ((r: ChatResponse) => void)[] = [];
+    let n = 0;
+    const chat = new ChatSession({
+      readScreen: emptyScreen,
+      applyScreen: async () => {},
+      send: (_request, signal) =>
+        new Promise((resolve, reject) => {
+          answers.push(resolve);
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+      fetchResult: vi.fn(async () => undefined),
+      newId: () => `id-${++n}`,
+    });
+    return { chat, finish: (r: ChatResponse) => answers.at(-1)?.(r) };
+  }
+  const update = (text: string) => ({ cells: [], updates: [{ text }] });
+
+  it('stays where the researcher scrolled while progress arrives, and follows again at the bottom', async () => {
+    const { chat } = slowSession();
+    render(ChatWindow, { session: chat, workbench: true });
+    const thread = screen.getByTestId('explorer-assistant-thread');
+    const g = { scrollHeight: 1000, clientHeight: 200 };
+    const scrollTo = geometry(thread, g);
+    void chat.send('analyse');
+    await settle();
+
+    thread.scrollTop = 100;
+    await fireEvent.scroll(thread);
+    scrollTo.mockClear();
+    chat.progress = update('one');
+    await settle();
+    chat.progress = update('two');
+    await settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    thread.scrollTop = 800;
+    await fireEvent.scroll(thread);
+    g.scrollHeight = 1300;
+    chat.progress = update('three');
+    await settle();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1300 });
+  });
+
+  it('jumps down for a message sent again after Stop, which keeps its id', async () => {
+    const { chat } = slowSession();
+    render(ChatWindow, { session: chat });
+    const thread = screen.getByTestId('explorer-assistant-thread');
+    const scrollTo = geometry(thread, { scrollHeight: 1000, clientHeight: 200 });
+    const first = chat.send('again');
+    await settle();
+    chat.stop();
+    await first;
+    await settle();
+
+    thread.scrollTop = 0;
+    await fireEvent.scroll(thread);
+    scrollTo.mockClear();
+    void chat.send('again');
+    await settle();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000 });
+  });
+
+  it.each([
+    ['shows the start of a finished reply while following', 800, 440],
+    ['leaves the researcher where they scrolled when the reply arrives', 100, undefined],
+  ])('%s', async (_name, scrolledTo, expected) => {
+    const { chat, finish } = slowSession();
+    render(ChatWindow, { session: chat });
+    const thread = screen.getByTestId('explorer-assistant-thread');
+    const scrollTo = geometry(thread, { scrollHeight: 1000, clientHeight: 200 });
+    const turn = chat.send('analyse');
+    await settle();
+    thread.scrollTop = scrolledTo;
+    await fireEvent.scroll(thread);
+    scrollTo.mockClear();
+
+    // The reply starts 352px above the top of the visible part, and gets 8px of air.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.dataset.testid === 'explorer-assistant-message-assistant' ? -352 : 0;
+        return { top } as DOMRect;
+      });
+    finish({ response: 'A long answer.' });
+    await turn;
+    await settle();
+    rect.mockRestore();
+    if (expected === undefined) expect(scrollTo).not.toHaveBeenCalled();
+    else expect(scrollTo).toHaveBeenLastCalledWith({ top: expected });
+  });
 });
 
 describe('ChatToggleButton', () => {
@@ -426,7 +562,7 @@ describe('ChatToggleButton', () => {
 });
 
 describe('ChatWindow conversation', () => {
-  it('keeps the same conversation across close, reopen and expand', async () => {
+  it('keeps the same conversation across close, reopen and workspace', async () => {
     const send = vi.fn<ChatDeps['send']>(async () => ({ response: 'ok' }));
     let id = 0;
     const chat = new ChatSession({
@@ -440,12 +576,13 @@ describe('ChatWindow conversation', () => {
     const view = render(ChatWindow, { session: chat });
 
     await chat.send('first');
-    await fireEvent.click(screen.getByTestId('explorer-assistant-expand'));
+    await fireEvent.click(screen.getByTestId('explorer-assistant-open-workspace'));
+    await fireEvent.click(screen.getByTestId('explorer-assistant-back'));
     await fireEvent.click(screen.getByTestId('explorer-assistant-close'));
     expect(chat.open).toBe(false);
     await view.rerender({ session: chat });
     chat.setOpen(true);
-    await fireEvent.click(screen.getByTestId('explorer-assistant-expand'));
+    await fireEvent.click(screen.getByTestId('explorer-assistant-open-workspace'));
     await chat.send('second');
 
     await waitFor(() =>
@@ -609,5 +746,42 @@ describe('the page switch note', () => {
     await chat.send('hi');
 
     expect(note()).toBeNull();
+  });
+});
+
+describe('ChatWindow continue', () => {
+  const unfinished = { response: 'I reached the step limit.', unfinished: true };
+  const button = () => screen.queryByTestId('explorer-assistant-continue');
+
+  it('sends "continue" for a reply that stopped early, and moves on to the message box', async () => {
+    const chat = session(unfinished);
+    render(ChatWindow, { session: chat });
+    await chat.send('analyse');
+    await waitFor(() => expect(button()).toBeTruthy());
+    await fireEvent.click(button()!);
+    expect(chat.messages.filter((m) => m.role === 'user').at(-1)?.text).toBe('continue');
+    expect(document.activeElement).toBe(screen.getByTestId('explorer-assistant-input'));
+    // Only the latest reply can be carried on from.
+    await waitFor(() => expect(chat.messages).toHaveLength(4));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('explorer-assistant-continue')).toHaveLength(1),
+    );
+  });
+
+  it('offers none for a finished reply', async () => {
+    const chat = session({ response: 'Done.' });
+    render(ChatWindow, { session: chat });
+    await chat.send('hi');
+    await screen.findByTestId('explorer-assistant-message-text');
+    expect(button()).toBeNull();
+  });
+
+  it('takes it away while a turn runs', async () => {
+    const chat = session(unfinished);
+    render(ChatWindow, { session: chat });
+    await chat.send('analyse');
+    await waitFor(() => expect(button()).toBeTruthy());
+    chat.pending = true;
+    await waitFor(() => expect(button()).toBeNull());
   });
 });
