@@ -1769,6 +1769,14 @@ describe('attaching a paper', () => {
     }
   });
 
+  it('remembers that the assistant can look at the figures', async () => {
+    const { chat } = withUpload({
+      uploadPaper: vi.fn(async () => ({ paperId: 'p1', pages: 25, figuresReadable: true })),
+    });
+    await chat.attachPaper(pdf());
+    expect(chat.paper).toMatchObject({ id: 'p1', figuresReadable: true });
+  });
+
   it('sends no paperId without a paper', async () => {
     const { chat, deps } = withUpload();
     await chat.send('hi');

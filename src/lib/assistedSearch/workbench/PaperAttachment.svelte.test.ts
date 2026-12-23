@@ -77,6 +77,14 @@ describe('PaperAttachment', () => {
     expect(screen.getByText(hint)).toBeTruthy();
   });
 
+  it('does not say the figures were left out when they can be read', () => {
+    const paper = { id: 'p1', name: 'paper.pdf', pages: 25, figuresReadable: true };
+    render(PaperAttachment, props({ paper }));
+    const shown = screen.getByTestId('workbench-paper').textContent;
+    expect(shown).not.toContain('Only the text was read');
+    expect(shown?.replace(/\s+/g, ' ')).toContain('To use a different paper, start a new');
+  });
+
   it('uses the singular for one page', () => {
     render(PaperAttachment, props({ paper: { id: 'p1', name: 'a.pdf', pages: 1 } }));
     expect(screen.getByTestId('workbench-paper').textContent).toMatch(/1\s+page\b/);

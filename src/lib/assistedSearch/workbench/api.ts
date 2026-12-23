@@ -2,7 +2,7 @@ import { request } from '#lib/api/client.ts';
 import { Picsure } from '#lib/api/paths.ts';
 import type { ChatRequest, ChatResponse } from '../model/types.ts';
 import { isChatResponse } from '../api.ts';
-import type { CellItem, TurnProgress } from './types.ts';
+import type { CellItem, PaperUpload, TurnProgress } from './types.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -163,7 +163,7 @@ export async function uploadPaper(
   file: File,
   conversationId: string,
   signal?: AbortSignal,
-): Promise<{ paperId: string; pages: number }> {
+): Promise<PaperUpload> {
   const body = await request(Picsure.WorkbenchPaper, {
     method: 'POST',
     query: { conversationId },
@@ -173,7 +173,11 @@ export async function uploadPaper(
     signal,
   });
   if (isObject(body) && isString(body.paperId) && isCount(body.pages)) {
-    return { paperId: body.paperId, pages: body.pages };
+    return {
+      paperId: body.paperId,
+      pages: body.pages,
+      ...(body.figuresReadable === true ? { figuresReadable: true } : {}),
+    };
   }
   throw new Error('Unexpected paper');
 }

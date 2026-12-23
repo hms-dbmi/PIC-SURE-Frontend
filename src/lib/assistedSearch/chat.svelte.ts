@@ -7,7 +7,7 @@ import type {
   ScreenPart,
   ScreenState,
 } from './model/types.ts';
-import type { AttachedPaper, TurnProgress } from './workbench/types.ts';
+import type { AttachedPaper, PaperUpload, TurnProgress } from './workbench/types.ts';
 
 export type ChatStore = {
   /** The saved chat, or null when there is none or it has expired. */
@@ -35,11 +35,7 @@ export type ChatDeps = {
   /** Whether to ask what a turn has done so far while its own request is still outstanding. */
   followProgress?: () => boolean;
   /** Attaches a paper to the conversation. Without it, none can be attached. */
-  uploadPaper?: (
-    file: File,
-    conversationId: string,
-    signal: AbortSignal,
-  ) => Promise<{ paperId: string; pages: number }>;
+  uploadPaper?: (file: File, conversationId: string, signal: AbortSignal) => Promise<PaperUpload>;
   newId: () => string;
   log?: (action: string, details?: Record<string, unknown>) => void;
   store?: ChatStore;
@@ -425,11 +421,11 @@ export class ChatSession {
     // Aborted when the paper is no longer wanted here: a reset, or the session closed.
     const { signal } = controller;
     try {
-      const { paperId, pages } = await upload(file, conversationId, signal);
+      const { paperId, ...read } = await upload(file, conversationId, signal);
       if (signal.aborted) return;
-      this.paper = { id: paperId, name: file.name, pages };
+      this.paper = { id: paperId, name: file.name, ...read };
       this.#persist();
-      this.#deps.log?.('chat.paper.attach', { conversationId, pages });
+      this.#deps.log?.('chat.paper.attach', { conversationId, pages: read.pages });
     } catch (e) {
       if (signal.aborted) return;
       this.paperError = paperErrorOf(e);

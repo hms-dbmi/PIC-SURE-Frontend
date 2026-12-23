@@ -62,6 +62,14 @@ describe('uploadPaper', () => {
   it('posts the file itself with the conversation, and never its name', async () => {
     request.mockResolvedValue({ paperId: 'p1', pages: 25 });
     expect(await uploadPaper(file, 'c 1')).toEqual({ paperId: 'p1', pages: 25 });
+    request.mockResolvedValue({ paperId: 'p1', pages: 25, figuresReadable: false });
+    expect(await uploadPaper(file, 'c 1')).toEqual({ paperId: 'p1', pages: 25 });
+    request.mockResolvedValue({ paperId: 'p1', pages: 25, figuresReadable: true });
+    expect(await uploadPaper(file, 'c 1')).toEqual({
+      paperId: 'p1',
+      pages: 25,
+      figuresReadable: true,
+    });
     const [path, options] = request.mock.calls[0];
     expect(path).toBe('picsure/ai/workbench/paper');
     expect(options).toMatchObject({

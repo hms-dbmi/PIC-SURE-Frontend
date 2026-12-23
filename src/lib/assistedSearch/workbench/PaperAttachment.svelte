@@ -33,8 +33,8 @@
       )}
       {paper.pages === 1 ? 'page' : 'pages'}
       <span class="block text-xs text-surface-600-400"
-        >Only the text was read, not its figures. To use a different paper, start a new
-        conversation.</span
+        >{paper.figuresReadable ? '' : 'Only the text was read, not its figures. '}To use a
+        different paper, start a new conversation.</span
       >
     </p>
   {:else}
