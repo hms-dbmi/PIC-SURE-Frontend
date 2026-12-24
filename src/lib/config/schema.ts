@@ -33,6 +33,7 @@ export type Features = {
     enableExportTimeseries: boolean;
     enableHierarchy: boolean;
     enablePfbExport: boolean;
+    enableSampleDataset: boolean;
     enableSampleIdCheckbox: boolean;
     enableTour: boolean;
     exportsEnableExport: boolean;
@@ -43,6 +44,7 @@ export type Features = {
   login: {
     open: boolean;
   };
+  publicAccessKey: boolean;
   restoreV2queries: boolean;
   termsOfService: boolean;
   wafCaptchaRecovery: boolean;
@@ -57,6 +59,11 @@ export type Settings = {
     tagManager: string;
   };
   maxDataPointsForExport: number;
+  sampleSize: number;
+  rateLimits: {
+    perMinute: number;
+    perDay: number;
+  };
   tour: {
     auth: string;
     open: string;
@@ -152,6 +159,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       default: false,
       description:
         'Enables the Terms of Service feature: adds a footer link to view it, and an admin link to edit it.',
+    },
+    PUBLIC_ACCESS_KEY: {
+      group: 'access',
+      type: 'boolean',
+      default: false,
+      description:
+        "Lets logged-out visitors request a public access key on the API page; when off, the page says keys aren't available here. PSAMA must also enable key generation (API_KEY_GENERATION_ENABLED), or requests fail.",
     },
     // --- Explorer & Search ---
     ALLOW_EXPORT: {
@@ -258,7 +272,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       group: 'export',
       type: 'boolean',
       default: true,
-      description: "Shows the 'Export as Timeseries' option in the export type selection step.",
+      description: "Offers the Time series format in the export's Prepare Dataset step.",
     },
     DOWNLOAD_AS_PFB: {
       group: 'export',
@@ -280,6 +294,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       default: true,
       description:
         'Shows or hides the download button for exported CSV/PFB data in the export flow.',
+    },
+    SAMPLE_DATASET: {
+      group: 'export',
+      type: 'boolean',
+      default: false,
+      description:
+        'Lets signed-in users export a sample of their cohort instead of all of it. Turn on only once the backend accepts sample queries.',
     },
 
     // --- Dashboard ---
@@ -350,6 +371,23 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
         'System fields to bypass dictionary lookup on dataset view and restore. (Loads from dictionary/concepts/detail/{conceptPathDataset} otherwise.)',
     },
 
+    // --- Access & Login --- (joined by PUBLIC_ACCESS_KEY and others from features, once
+    // features+settings are merged in the admin UI)
+    RATE_LIMIT_PER_MINUTE: {
+      group: 'access',
+      type: 'int',
+      default: 0,
+      description:
+        'Requests per minute per open-access key, as the gateway enforces them (RATE_LIMIT_USER_BURST_PER_MINUTE). The API page publishes the limits only when this and RATE_LIMIT_PER_DAY are both above 0; set them only when the gateway limiter is on.',
+    },
+    RATE_LIMIT_PER_DAY: {
+      group: 'access',
+      type: 'int',
+      default: 0,
+      description:
+        'Requests per day per open-access key, as the gateway enforces them (RATE_LIMIT_USER_SUSTAINED_PER_DAY). Published only alongside RATE_LIMIT_PER_MINUTE.',
+    },
+
     // --- Export ---
     MAX_DATA_POINTS_FOR_EXPORT: {
       group: 'export',
@@ -364,6 +402,13 @@ export const CONFIG_FIELDS: Record<ConfigKind, Record<string, FieldDef>> = {
       default: '',
       description:
         'Comma-separated concept paths automatically included in every export query and shown as non-removable rows in the export review table.',
+    },
+    SAMPLE_SIZE: {
+      group: 'export',
+      type: 'int',
+      default: 100,
+      description:
+        "About how many participants a sample export holds, as the UI quotes it. Must match the backend's SAMPLE_MIN_SIZE.",
     },
 
     // --- Guided Tour ---
@@ -481,6 +526,7 @@ export function mapFeatures(apiFeatures: ConfigObject[]): Features {
       enableExportTimeseries: parse('EXPORT_TIMESERIES'),
       enableHierarchy: parse('ENABLE_HIERARCHY'),
       enablePfbExport: parse('DOWNLOAD_AS_PFB'),
+      enableSampleDataset: parse('SAMPLE_DATASET'),
       enableSampleIdCheckbox: parse('ENABLE_SAMPLE_ID_CHECKBOX'),
       enableTour: parse('EXPLORE_TOUR'),
       exportsEnableExport: parse('ALLOW_EXPORT_ENABLED'),
@@ -490,6 +536,7 @@ export function mapFeatures(apiFeatures: ConfigObject[]): Features {
     login: {
       open: parse('OPEN'),
     },
+    publicAccessKey: parse('PUBLIC_ACCESS_KEY'),
     restoreV2queries: parse('RESTORE_V2_QUERY'),
     termsOfService: parse('ENABLE_TOS'),
     wafCaptchaRecovery: parse('WAF_CAPTCHA_RECOVERY'),
@@ -515,6 +562,11 @@ export function mapSettings(apiSettings: ConfigObject[]): Settings {
       tagManager: parse.asString('GOOGLE_TAG_MANAGER_ID'),
     },
     maxDataPointsForExport: parse.asInt('MAX_DATA_POINTS_FOR_EXPORT'),
+    sampleSize: parse.asInt('SAMPLE_SIZE'),
+    rateLimits: {
+      perMinute: parse.asInt('RATE_LIMIT_PER_MINUTE'),
+      perDay: parse.asInt('RATE_LIMIT_PER_DAY'),
+    },
     tour: {
       auth: parse.asString('AUTH_TOUR_NAME'),
       open: parse.asString('OPEN_TOUR_NAME'),

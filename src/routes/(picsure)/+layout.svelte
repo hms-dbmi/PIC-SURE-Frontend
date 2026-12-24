@@ -8,7 +8,7 @@
   import { tableEvents } from '#lib/telemetry/tableEvents.ts';
 
   import { filterState } from '#lib/query/filters.svelte.ts';
-  import { exploreMode, routeMode } from '#lib/explorer/mode.ts';
+  import { exploreMode, routeMode, type ExploreMode } from '#lib/explorer/mode.ts';
 
   import Shell from '#lib/shell/Shell.svelte';
   import Navigation from '#lib/shell/Navigation.svelte';
@@ -24,9 +24,13 @@
   } from '#lib/assistedSearch/index.ts';
 
   let { children }: { children?: Snippet } = $props();
-  let filterWarningModal: boolean = $state(false);
   let filterWarningTrigger: HTMLElement | undefined = $state();
   setTableEvents(tableEvents);
+
+  let lastExploreMode: ExploreMode | undefined;
+  $effect(() => {
+    lastExploreMode = exploreMode() ?? lastExploreMode;
+  });
 
   onMount(() => {
     document.body.classList.add('started');
@@ -47,7 +51,7 @@
   beforeNavigate(({ to, cancel }) => {
     const toMode = routeMode(to?.route.id);
     const notAuthorized =
-      exploreMode() !== 'explorer' && toMode === 'explorer' && filterState.hasInvalidFilter;
+      lastExploreMode !== 'explorer' && toMode === 'explorer' && filterState.hasInvalidFilter;
     const stigmatizing =
       toMode === 'discover' &&
       (filterState.hasGenomicOrSnpFilter || filterState.hasUnallowedFilter);
@@ -60,13 +64,12 @@
       const active = document.activeElement;
       filterWarningTrigger =
         active instanceof HTMLElement && active !== document.body ? active : undefined;
-      filterWarningModal = true;
     }
   });
 </script>
 
 <Toaster />
-<FilterWarning bind:open={filterWarningModal} returnFocus={filterWarningTrigger} />
+<FilterWarning returnFocus={filterWarningTrigger} />
 <Shell>
   {#snippet header()}
     <SiteBannerRegion />

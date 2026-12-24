@@ -48,7 +48,7 @@ beforeEach(() => {
 
 describe('BannerDraftForm', () => {
   it('starts a new banner clean and unsavable, and becomes savable once it has content', () => {
-    const form = new BannerDraftForm(null, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'create' }, 'UTC');
     expect(form.mode).toBe('create');
     expect(form.dirty).toBe(false);
     expect(form.canSave).toBe(false);
@@ -61,7 +61,7 @@ describe('BannerDraftForm', () => {
   });
 
   it('blocks saving and publishing content over the limit', () => {
-    const form = new BannerDraftForm(null, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'create' }, 'UTC');
     form.htmlContent = `<p>${'x'.repeat(5_000)}</p>`;
 
     expect(form.contentTooLong).toBe(true);
@@ -70,7 +70,7 @@ describe('BannerDraftForm', () => {
   });
 
   it('is clean again after the edit is undone', () => {
-    const form = new BannerDraftForm(saved, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'edit', banner: saved }, 'UTC');
     form.title = 'Changed';
     expect(form.dirty).toBe(true);
 
@@ -83,7 +83,7 @@ describe('BannerDraftForm', () => {
       ...saved,
       pageTargets: [{ kind: 'EXACT', path: '/help' }],
     });
-    const form = new BannerDraftForm(saved, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'edit', banner: saved }, 'UTC');
     form.pageTargets = [{ kind: 'EXACT', path: ' /help/ ' }];
 
     const result = await form.save();
@@ -96,7 +96,7 @@ describe('BannerDraftForm', () => {
 
   it('keeps the edit and reports a failed save', async () => {
     vi.mocked(saveBanner).mockRejectedValue(new Error('offline'));
-    const form = new BannerDraftForm(null, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'create' }, 'UTC');
     form.htmlContent = '<p>Maintenance tonight</p>';
 
     expect(await form.save()).toBeUndefined();
@@ -110,8 +110,15 @@ describe('BannerDraftForm', () => {
 
   it('restores a copy without its schedule and counts it as unsaved from the start', () => {
     const form = new BannerDraftForm(
-      { ...saved, status: 'DISABLED', lifecycle: 'DISABLED', startAt: '2026-08-27T12:00:00Z' },
-      'restore',
+      {
+        kind: 'restore',
+        banner: {
+          ...saved,
+          status: 'DISABLED',
+          lifecycle: 'DISABLED',
+          startAt: '2026-08-27T12:00:00Z',
+        },
+      },
       'UTC',
     );
 
@@ -121,7 +128,7 @@ describe('BannerDraftForm', () => {
   });
 
   it('refuses a restore start that has already passed without calling the API', async () => {
-    const form = new BannerDraftForm(saved, 'restore', 'UTC');
+    const form = new BannerDraftForm({ kind: 'restore', banner: saved }, 'UTC');
     form.startLocal = '2020-01-01T00:00';
 
     expect(form.restoreStartNotFuture).toBe(true);
@@ -130,7 +137,7 @@ describe('BannerDraftForm', () => {
   });
 
   it('blocks saving and publishing an End the admin set in the past', async () => {
-    const form = new BannerDraftForm(null, undefined, 'UTC');
+    const form = new BannerDraftForm({ kind: 'create' }, 'UTC');
     form.htmlContent = '<p>Maintenance tonight</p>';
     form.endLocal = '2020-01-01T00:00';
 
@@ -142,7 +149,10 @@ describe('BannerDraftForm', () => {
   });
 
   it('lets a saved draft keep its past End for content fixes but not publish it', () => {
-    const form = new BannerDraftForm({ ...saved, endAt: '2020-01-01T00:00:00Z' }, 'edit', 'UTC');
+    const form = new BannerDraftForm(
+      { kind: 'edit', banner: { ...saved, endAt: '2020-01-01T00:00:00Z' } },
+      'UTC',
+    );
     form.title = 'Corrected title';
 
     expect(form.endNotFuture).toBe(true);

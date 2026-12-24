@@ -202,7 +202,7 @@ async function handleResponse(
   },
 ): Promise<unknown> {
   if (res.ok) {
-    if (!softFail) refreshToken(res);
+    if (!softFail && sentWithCurrentToken(userToken)) refreshToken(res);
     const contentType = res.headers.get('Content-Type') || '';
     if (contentType.includes('application/octet-stream')) {
       return await res.arrayBuffer();
@@ -218,12 +218,29 @@ async function handleResponse(
     return new Promise(() => {});
   }
 
+  // a throttled request never ends a login; waiting is the fix, so say how long
+  if (!wafCaptcha && res.status === 429) {
+    const retryAfter = retryAfterSeconds(res.headers.get('Retry-After'));
+    const body = parseBody(await res.text().catch(() => ''));
+    const requestId = errorField(body, 'requestId');
+    log(createLog('ERROR', 'request.rate_limited', { retryAfter, requestId }, { status: 429 }));
+    const wait = retryAfter === undefined ? 'shortly' : `in ${waitText(retryAfter)}`;
+    throw new ApiError(
+      429,
+      'rate_limited',
+      body,
+      `You've made too many requests. Try again ${wait}.`,
+    );
+  }
+
   // a WAF challenge comes from the WAF, not the backend, so it says nothing about the session
   if (!wafCaptcha && res.status === 401 && !openRequest) {
     // not for an anonymous open request: it has no login to end, and logging out would only
-    // bounce the visitor to the login page
-    log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
-    sessionHooks().onUnauthorized();
+    // bounce the visitor to the login page.
+    if (sentWithCurrentToken(userToken)) {
+      log(createLog('AUTH', 'session.unauthorized', undefined, { status: 401 }));
+      sessionHooks().onUnauthorized();
+    }
     const text = await res.text();
     throw new ApiError(401, 'unauthorized', parseBody(text), text);
   }
@@ -236,11 +253,24 @@ async function handleResponse(
       log(createLog('AUTH', 'session.terms_required', undefined, { status: 403 }));
       throw new ApiError(403, 'terms_not_accepted', body, text);
     }
-    log(createLog('AUTH', 'session.forbidden', undefined, { status: 403 }));
-    sessionHooks().onForbidden(openRequest || openAccess);
+    // not for a request sent with a token other than the current one, which would end someone
+    // else's session. A 403 for a token since removed still ends what is left of that session.
+    if (!sessionHooks().getToken() || sentWithCurrentToken(userToken)) {
+      log(createLog('AUTH', 'session.forbidden', undefined, { status: 403 }));
+      sessionHooks().onForbidden(openRequest || openAccess);
+    }
     throw failure(403, 'forbidden', text);
   }
   throw failure(res.status, 'http', text);
+}
+
+/**
+ * Whether the request went with the token that is current now. A response to a token that has
+ * since been replaced (by another user, or even a refresh) or removed speaks for that token, so it
+ * must not end, or refresh, the session of whoever holds the current one.
+ */
+function sentWithCurrentToken(userToken: string | null): boolean {
+  return userToken === (sessionHooks().getToken() || null);
 }
 
 function failure(status: number, code: ApiErrorCode, text: string): ApiError {
@@ -256,11 +286,38 @@ function parseBody(text: string): unknown {
   }
 }
 
-function consentDenial(body: unknown): string | undefined {
+// only the delay-seconds form; an HTTP-date or anything else counts as no usable header
+function retryAfterSeconds(header: string | null): number | undefined {
+  const value = header?.trim();
+  if (!value || !/^\d+$/.test(value)) return undefined;
+  const seconds = Number(value);
+  return seconds > 0 ? seconds : undefined;
+}
+
+// a spent daily limit waits until midnight UTC, so long waits read in minutes or hours, rounded up
+function waitText(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  const [amount, unit] =
+    seconds < 60
+      ? [seconds, 'second']
+      : minutes < 60
+        ? [minutes, 'minute']
+        : [Math.ceil(seconds / 3600), 'hour'];
+  return `${amount} ${unit}${amount === 1 ? '' : 's'}`;
+}
+
+function errorField(
+  body: unknown,
+  field: 'errorType' | 'message' | 'requestId',
+): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
-  const { errorType, message } = body as { errorType?: unknown; message?: unknown };
-  if (errorType !== 'consent_denied') return undefined;
-  return typeof message === 'string' && message ? message : CONSENT_DENIED_MESSAGE;
+  const value = (body as Record<string, unknown>)[field];
+  return typeof value === 'string' ? value : undefined;
+}
+
+function consentDenial(body: unknown): string | undefined {
+  if (errorField(body, 'errorType') !== 'consent_denied') return undefined;
+  return errorField(body, 'message') || CONSENT_DENIED_MESSAGE;
 }
 
 /**

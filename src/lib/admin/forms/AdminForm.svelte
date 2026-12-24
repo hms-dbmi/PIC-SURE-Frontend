@@ -20,16 +20,24 @@
   let { entity, uuid, disabled = false, cancelHref, validate, onsave, children }: Props = $props();
 
   let validationError = $state('');
+  let saving = $state(false);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (disabled || saving) return;
     validationError = validate?.() ?? '';
-    if (!validationError) await onsave();
+    if (validationError) return;
+    saving = true;
+    try {
+      await onsave();
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
 <form onsubmit={submit}>
-  <fieldset data-testid="admin-{entity}-form" class="grid gap-4 my-3" {disabled}>
+  <fieldset data-testid="admin-{entity}-form" class="grid gap-4 my-3" disabled={disabled || saving}>
     {#if uuid}
       <TextField label="UUID:" value={uuid} readonly />
     {/if}

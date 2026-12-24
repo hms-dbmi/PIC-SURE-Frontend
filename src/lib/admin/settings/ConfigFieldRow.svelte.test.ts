@@ -274,4 +274,23 @@ describe('ConfigFieldRow', () => {
 
     expect(textarea.value).toBe(JSON.stringify({ a: 1, b: 2 }, null, 2));
   });
+  it('disables reset while removal is pending and re-enables it afterwards', async () => {
+    const apiRow: ConfigObject = { uuid: 'row-1', name: 'APP_NAME', value: 'Custom' };
+    mockDescribeConfigField.mockReturnValue({ origin: 'api', apiRow, disabled: false });
+    let finish!: () => void;
+    mockDeleteConfigRow.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(ConfigFieldRow, baseProps(stringSchema, { APP_NAME: apiRow }));
+    const reset = screen.getByTestId('admin-config-field-reset-APP_NAME');
+    await fireEvent.click(reset);
+    await fireEvent.click(reset);
+    expect(mockDeleteConfigRow).toHaveBeenCalledTimes(1);
+    expect(reset).toBeDisabled();
+    finish();
+    await vi.waitFor(() => expect(reset).toBeEnabled());
+  });
 });

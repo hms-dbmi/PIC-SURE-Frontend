@@ -126,9 +126,7 @@ describe('API page logging', () => {
       {
         event_type: 'NAVIGATION',
         action: 'api.feedback_click',
-        metadata: {
-          target: 'https://hms-dbmi.atlassian.net/servicedesk/customer/portal/5/group/6/create/362',
-        },
+        metadata: { target: config.branding.apiPage.feedbackUrl },
       },
     ]);
   });
@@ -147,6 +145,32 @@ describe('API page logging', () => {
     } finally {
       config.branding.apiPage.feedbackUrl = feedbackUrl;
     }
+  });
+
+  it.each([
+    { keyEnabled: false, shownIn: 'api-rate-limits', hiddenIn: 'api-public-key-rate-limits' },
+    { keyEnabled: true, shownIn: 'api-public-key-rate-limits', hiddenIn: 'api-rate-limits' },
+  ])(
+    'publishes configured limits once, in $shownIn, when the key form is enabled: $keyEnabled',
+    async ({ keyEnabled, shownIn, hiddenIn }) => {
+      config.features.publicAccessKey = keyEnabled;
+      config.settings.rateLimits = { perMinute: 60, perDay: 3000 };
+      render(ApiPage);
+      await tick();
+
+      expect(screen.getByTestId(shownIn)).toHaveTextContent(
+        '60 requests per minute and 3,000 requests per day per key.',
+      );
+      expect(screen.queryByTestId(hiddenIn)).toBeNull();
+    },
+  );
+
+  it('publishes no limits when none are configured', async () => {
+    render(ApiPage);
+    await tick();
+
+    expect(screen.queryByTestId('api-rate-limits')).toBeNull();
+    expect(screen.queryByTestId('api-public-key-rate-limits')).toBeNull();
   });
 
   it('logs external docs links with their URL', async () => {

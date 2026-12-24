@@ -34,7 +34,7 @@
     label = field.label;
     id = field.id;
   };
-  const deleteField = () => ondelete({ label, id });
+  const deleteField = () => ondelete(field);
   const toggleEdit = () => (edit = !edit);
 </script>
 

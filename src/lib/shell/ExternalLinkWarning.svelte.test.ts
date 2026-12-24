@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 
 vi.mock('#lib/config/config.svelte.ts', () => ({
   config: {
+    features: { confirmExternalNavigation: true },
     branding: {
       applicationName: 'PIC-SURE-TEST',
       externalLinkWarning: {},
@@ -23,7 +24,12 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   })),
 }));
 
-import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
+const sessionEnd = vi.hoisted(() => ({ listeners: [] as (() => void)[] }));
+vi.mock('#lib/auth/session.svelte.ts', () => ({
+  session: { onEnd: (listener: () => void) => sessionEnd.listeners.push(listener) },
+}));
+
+import ExternalLinkWarning, { openExternal } from '#lib/shell/ExternalLinkWarning.svelte';
 import { config } from '#lib/config/config.svelte.ts';
 import { log } from '#lib/telemetry/logger.ts';
 
@@ -34,6 +40,10 @@ const emptyWarningConfig = () => ({
   okText: '',
   cancelText: '',
 });
+
+const NEW_TAB_MESSAGE =
+  "You're about to visit an external website, which will open in a new tab in your browser. Your PIC-SURE session will stay open in this tab, so you can return anytime.";
+const LEAVE_MESSAGE = 'Are you sure you want to leave PIC-SURE-TEST?';
 
 const EXTERNAL_URL = 'https://example.org/page';
 
@@ -92,28 +102,26 @@ describe('ExternalLinkWarning', () => {
     expect(assignSpy).not.toHaveBeenCalled();
   });
 
-  it('OK opens a new tab for target="_blank" links and mentions the new tab', async () => {
+  it('OK opens a new tab for target="_blank" links, saying the session stays open', async () => {
     render(ExternalLinkWarning);
     const anchor = insertAnchor({ href: EXTERNAL_URL, target: '_blank' });
 
     await fireEvent.click(anchor);
-    expect(
-      screen.getByText(/This external website will be opened as a new tab in your browser\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(NEW_TAB_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(LEAVE_MESSAGE)).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     expect(openSpy).toHaveBeenCalledWith(EXTERNAL_URL, '_blank', 'noopener,noreferrer');
     expect(assignSpy).not.toHaveBeenCalled();
   });
 
-  it('OK navigates in the same tab for plain links, without the new tab message', async () => {
+  it('OK navigates in the same tab for plain links, with the leave prompt', async () => {
     render(ExternalLinkWarning);
     const anchor = insertAnchor({ href: EXTERNAL_URL });
 
     await fireEvent.click(anchor);
-    expect(
-      screen.queryByText(/This external website will be opened as a new tab in your browser\./),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(LEAVE_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(NEW_TAB_MESSAGE)).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     expect(assignSpy).toHaveBeenCalledWith(EXTERNAL_URL);
@@ -230,5 +238,45 @@ describe('ExternalLinkWarning', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(assignSpy).toHaveBeenCalledWith(EXTERNAL_URL);
+  });
+
+  it('shows a configured new-tab message in place of the configured message', async () => {
+    config.branding.externalLinkWarning = {
+      ...emptyWarningConfig(),
+      message: 'Custom message',
+      newTabMessage: 'Custom new-tab message',
+    };
+    render(ExternalLinkWarning);
+    const anchor = insertAnchor({ href: EXTERNAL_URL, target: '_blank' });
+
+    await fireEvent.click(anchor);
+
+    expect(screen.getByText('Custom new-tab message')).toBeInTheDocument();
+    expect(screen.queryByText(/Custom message/)).not.toBeInTheDocument();
+  });
+
+  it('drops a pending confirmation when the warning unmounts', () => {
+    const { unmount } = render(ExternalLinkWarning);
+    openExternal(EXTERNAL_URL);
+    flushSync();
+    unmount();
+
+    render(ExternalLinkWarning);
+    flushSync();
+
+    expect(screen.queryByTestId('app-external-link-warning')).not.toBeInTheDocument();
+  });
+
+  it('closes a pending confirmation when the session ends', async () => {
+    render(ExternalLinkWarning);
+    openExternal(EXTERNAL_URL);
+    flushSync();
+    expect(screen.getByTestId('app-external-link-warning')).toBeInTheDocument();
+
+    sessionEnd.listeners.forEach((listener) => listener());
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('app-external-link-warning')).not.toBeInTheDocument(),
+    );
   });
 });

@@ -317,12 +317,32 @@ describe('request', () => {
       await expect(request('picsure/test')).resolves.toBe(buffer);
     });
 
-    it('hands a refreshed token to the session', async () => {
+    // the token changed, here or in another tab, before the response came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+      ['the token is removed after a signed-in request', 'user-a-token', ''],
+    ])('ignores a refreshed token when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = request('picsure/test');
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ headers: { Authorization: 'Bearer user-a-refreshed' } }));
+
+      await pending;
+      expect(onTokenRefreshed).not.toHaveBeenCalled();
+    });
+
+    it('hands a refreshed token to the session for a signed-in request', async () => {
+      token = 'my-token';
       fetchMock.mockResolvedValue(
-        mockFetchResponse({ headers: { Authorization: 'Bearer new-token-123' } }),
+        mockFetchResponse({ headers: { Authorization: 'Bearer my-token-refreshed' } }),
       );
       await request('picsure/test');
-      expect(onTokenRefreshed).toHaveBeenCalledWith('new-token-123');
+      expect(onTokenRefreshed).toHaveBeenCalledExactlyOnceWith('my-token-refreshed');
     });
 
     it('leaves the session alone without a refreshed token', async () => {
@@ -386,11 +406,32 @@ describe('request', () => {
     });
 
     it('ends the session on a 401 for a keyless request', async () => {
+      // what the session reports while nobody is signed in
+      token = '';
       fetchMock.mockResolvedValue(mockFetchResponse({ ok: false, status: 401, body: '' }));
 
       await rejection(request('psama/user/me'));
 
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    });
+
+    // the token changed, here or in another tab, before the 401 came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+      ['the token is removed after a signed-in request', 'user-a-token', ''],
+    ])('leaves the session alone on a 401 when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = rejection(request('picsure/test'));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ ok: false, status: 401, body: 'expired' }));
+
+      await expect(pending).resolves.toMatchObject({ status: 401, code: 'unauthorized' });
+      expect(onUnauthorized).not.toHaveBeenCalled();
     });
 
     it('leaves the session alone on a 401 for an anonymous open request', async () => {
@@ -419,6 +460,24 @@ describe('request', () => {
         status: 403,
         error: { message: 'Forbidden' },
       });
+    });
+
+    // another token became current, here or in another tab, before the 403 came back
+    it.each([
+      ['another user signs in after a signed-in request', 'user-a-token', 'user-b-token'],
+      ['a user signs in after a keyless request', null, 'user-b-token'],
+    ])('leaves the session alone on a 403 when %s', async (_, sentWith, current) => {
+      token = sentWith;
+      let respond: (res: unknown) => void = () => {};
+      fetchMock.mockReturnValue(new Promise((resolve) => (respond = resolve)));
+
+      const pending = rejection(request('picsure/test'));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      token = current;
+      respond(mockFetchResponse({ ok: false, status: 403, body: 'Forbidden' }));
+
+      await expect(pending).resolves.toMatchObject({ status: 403, code: 'forbidden' });
+      expect(onForbidden).not.toHaveBeenCalled();
     });
 
     it('tells the session no login was refused when a 403 answers an anonymous request', async () => {
@@ -554,6 +613,109 @@ describe('request', () => {
         expect(e.code).toBe('forbidden');
         expect(onTermsRefusal).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('a 429', () => {
+    const tooMany = (
+      headers: Record<string, string> = {},
+      body = JSON.stringify({ errorType: 'rate_limited', message: 'x', requestId: 'r1' }),
+    ) => mockFetchResponse({ ok: false, status: 429, headers, body });
+
+    // toStrictEqual, unlike toHaveBeenCalledWith, tells a requestId: undefined key from a missing one
+    const rateLimitedLog = () =>
+      mockCreateLog.mock.calls.find((call) => call[1] === 'request.rate_limited')?.[2];
+
+    it('says how long to wait, logs request.rate_limited and keeps the session', async () => {
+      token = 'my-token';
+      fetchMock.mockResolvedValue(tooMany({ 'Retry-After': '30' }));
+
+      const e = await rejection(request('picsure/test'));
+
+      expect(e).toMatchObject({
+        status: 429,
+        code: 'rate_limited',
+        message: "You've made too many requests. Try again in 30 seconds.",
+        body: { requestId: 'r1' },
+      });
+      expect(mockCreateLog).toHaveBeenCalledWith(
+        'ERROR',
+        'request.rate_limited',
+        { retryAfter: 30, requestId: 'r1' },
+        { status: 429 },
+      );
+      expect(mockCreateLog.mock.calls.map((call) => call[1])).not.toContain('error.unknown');
+      expect(onUnauthorized).not.toHaveBeenCalled();
+      expect(onForbidden).not.toHaveBeenCalled();
+    });
+
+    it('keeps an anonymous open session', async () => {
+      mockOpenSessionToken.mockResolvedValue(SESSION);
+      fetchMock.mockResolvedValue(tooMany({ 'Retry-After': '5' }));
+
+      await rejection(request('picsure/query/sync', { auth: 'open' }));
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mockRecoverOpenSession).not.toHaveBeenCalled();
+      expect(mockForgetOpenSession).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['1', '1 second'],
+      ['59', '59 seconds'],
+      ['60', '1 minute'],
+      ['61', '2 minutes'],
+      ['3540', '59 minutes'],
+      ['3541', '1 hour'],
+      ['3600', '1 hour'],
+      ['3601', '2 hours'],
+      ['52200', '15 hours'],
+    ])('reads Retry-After: %s as %s', async (header, wait) => {
+      fetchMock.mockResolvedValue(tooMany({ 'Retry-After': header }));
+
+      const e = await rejection(request('picsure/test'));
+
+      expect(e.message).toBe(`You've made too many requests. Try again in ${wait}.`);
+    });
+
+    it.each([
+      ['no Retry-After', {}],
+      ['an HTTP-date', { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }],
+      ['a garbage value', { 'Retry-After': '30abc' }],
+      ['a zero delay', { 'Retry-After': '0' }],
+    ])('says to try again shortly for %s', async (_, headers) => {
+      fetchMock.mockResolvedValue(tooMany(headers));
+
+      const e = await rejection(request('picsure/test'));
+
+      expect(e.message).toBe("You've made too many requests. Try again shortly.");
+      expect(rateLimitedLog()).toStrictEqual({ retryAfter: undefined, requestId: 'r1' });
+    });
+
+    it.each([
+      ['no requestId', JSON.stringify({ errorType: 'rate_limited' })],
+      ['a null requestId', JSON.stringify({ requestId: null })],
+      ['a non-JSON body', 'Too Many Requests'],
+      ['an empty body', ''],
+    ])('still reports the 429 for %s', async (_, body) => {
+      fetchMock.mockResolvedValue(tooMany({ 'Retry-After': '30' }, body));
+
+      const e = await rejection(request('picsure/test'));
+
+      expect(e.message).toBe("You've made too many requests. Try again in 30 seconds.");
+      expect(rateLimitedLog()).toStrictEqual({ retryAfter: 30, requestId: undefined });
+    });
+
+    it('still reports the 429 when its body cannot be read', async () => {
+      const response = tooMany({ 'Retry-After': '30' });
+      response.text.mockRejectedValue(new TypeError('terminated'));
+      fetchMock.mockResolvedValue(response);
+
+      const e = await rejection(request('picsure/test'));
+
+      expect(e.message).toBe("You've made too many requests. Try again in 30 seconds.");
+      expect(rateLimitedLog()).toStrictEqual({ retryAfter: 30, requestId: undefined });
     });
   });
 

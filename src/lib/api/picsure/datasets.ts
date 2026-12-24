@@ -8,6 +8,14 @@ import { parseQueryV2, queryFromV2 } from '#lib/query/v2.ts';
 export const QueryVersion = { UNKNOWN: 'UNKNOWN', V2: 'V2', V3: 'V3' } as const;
 export type QueryVersion = (typeof QueryVersion)[keyof typeof QueryVersion];
 
+/** One stored variant of a dataset's query: the same cohort with one sample flag and result type. */
+export interface QueryVariant {
+  queryId: string;
+  sample: boolean;
+  /** Null when the backend recorded no result type for the stored query. */
+  resultType: string | null;
+}
+
 export interface DataSet {
   uuid: string;
   user: string;
@@ -21,17 +29,10 @@ export interface DataSet {
   sourceVersion: QueryVersion;
   queryId: string;
   federated?: { commonId: string };
-  startTime: string;
   rawStartTime: number;
   status: string;
-}
-
-function secondsToDate(seconds: number) {
-  const dt = new Date(seconds);
-  const year = dt.toLocaleString('default', { year: 'numeric' });
-  const month = dt.toLocaleString('default', { month: '2-digit' });
-  const day = dt.toLocaleString('default', { day: '2-digit' });
-  return year + '-' + month + '-' + day;
+  /** The caller's variants of the query, from the API's `queries`; empty from older backends. */
+  variants: QueryVariant[];
 }
 
 function isSavedQuery(value: unknown): value is SavedQuery {
@@ -86,6 +87,15 @@ function mapQuery(rawQuery: unknown): Pick<DataSet, 'query' | 'sourceVersion' | 
   }
 }
 
+function mapVariants(queries: unknown): QueryVariant[] {
+  if (!Array.isArray(queries)) return [];
+  return queries.filter(isRecord).map(({ queryId, sample, resultType }) => ({
+    queryId: text(queryId),
+    sample: sample === true,
+    resultType: typeof resultType === 'string' ? resultType : null,
+  }));
+}
+
 export function mapDataset(data: unknown): DataSet {
   if (!isRecord(data) || !isRecord(data.query)) throw new Error('Invalid dataset response');
   const { query, sourceVersion, federated } = mapQuery(data.query.query);
@@ -101,9 +111,9 @@ export function mapDataset(data: unknown): DataSet {
     query,
     federated,
     queryId: text(data.query.uuid),
-    startTime: secondsToDate(startTime),
     rawStartTime: startTime,
     status: text(data.query.status) || 'UNDEFINED',
+    variants: mapVariants(data.queries),
   };
 }
 
@@ -136,14 +146,17 @@ export async function updateDataset(uuid: string, update: DatasetUpdate): Promis
   );
 }
 
+/** Why a dataset name would be refused, as a message to show the user, or undefined when it is valid. */
+export function datasetNameError(name: string): string | undefined {
+  if (name.trim() === '') return 'Please input a Dataset ID name';
+  if (!/^[\w \-\\/?+=[\].():"']+$/.test(name)) {
+    return 'Name can only contain letters, numbers, and these special symbols - ? + = [ ] . ( ) : \' "';
+  }
+}
+
 export async function createDatasetName(queryId: string, name: string): Promise<void> {
-  if (name.trim() === '') {
-    throw 'Please input a Dataset ID name';
-  }
-  const validName = /^[\w \-\\/?+=[\].():"']+$/g;
-  if (!name.match(validName)) {
-    throw 'Name can only contain letters, numbers, and these special symbols - ? + = [ ] . ( ) : \' "';
-  }
+  const error = datasetNameError(name);
+  if (error) throw error;
 
   const body: DatasetRequest = {
     queryId,

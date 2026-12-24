@@ -17,6 +17,7 @@ import { LogicTree } from '#lib/query/logicTree.svelte.ts';
 import { toQueryFilters, type QueryFilters } from '#lib/query/build.ts';
 
 const genomicFilterTypes = ['snp', 'genomic'];
+const harmonizedPathPrefix = '\\DCC Harmonized data set\\';
 
 export type FilterWarningKind = 'stigmatizing' | 'notAuthorized';
 
@@ -24,9 +25,23 @@ function isGenomic(filter: Filter): boolean {
   return 'filterType' in filter && genomicFilterTypes.includes(filter.filterType);
 }
 
+/**
+ * A study filter needs its study among the user's consents. A DCC Harmonized filter is always
+ * allowed: it belongs to no single study, and the query only reads the user's own consents.
+ */
 function hasConsentForFilter(filter: Filter, consents: string[]): boolean {
+  if (filter.id.startsWith(harmonizedPathPrefix)) return true;
   const filterDataset = filter.dataset || '';
   return filterDataset.length > 0 && consents.some((consent) => consent.includes(filterDataset));
+}
+
+/**
+ * The filters in `tree` the user lacks consent for, as `hasConsentForFilter` decides. None when the
+ * deployment has no consent model, which shows as an empty consent list.
+ */
+export function unconsentedFilters(tree: LogicTree<FilterInterface>, consents: string[]): Filter[] {
+  if (consents.length === 0) return [];
+  return (tree.leafNodes as Filter[]).filter((filter) => !hasConsentForFilter(filter, consents));
 }
 
 function emptyTree(): LogicTree<FilterInterface> {
@@ -111,14 +126,13 @@ export class FilterState {
   }
 
   /**
-   * True when a filter's study isn't among the user's consents (false until they load). Genomic
-   * filters are left out: they belong to no study, and only Explore can create them.
+   * True when the user lacks consent for a filter, as `hasConsentForFilter` decides (false until
+   * consents load). Genomic filters are left out: they belong to no study, and only Explore can
+   * create them.
    */
   get hasInvalidFilter(): boolean {
-    const consents = session.user?.consents?.['\\_consents\\'];
-    if (this.#phenotypic.length === 0 || !consents) return false;
-
-    return this.#phenotypic.some((filter) => !hasConsentForFilter(filter, consents));
+    const consents = session.user?.consents;
+    return consents !== undefined && unconsentedFilters(this.#tree, consents).length > 0;
   }
 
   byType(type: string): Filter[] {
@@ -237,13 +251,11 @@ export class FilterState {
     assertNoSsrWrite('filters');
     if (this.#phenotypic.length === 0) return;
 
-    const consentsMap = await session.ensureConsentsLoaded();
-    const consents = consentsMap?.['\\_consents\\'];
+    const consents = await session.ensureConsentsLoaded();
     if (!consents) return;
 
-    const count = this.#removeWhere(
-      (filter) => !isGenomic(filter) && !hasConsentForFilter(filter, consents),
-    );
+    const unconsented = unconsentedFilters(this.#tree, consents);
+    const count = this.#removeWhere((filter) => unconsented.includes(filter));
     if (count > 0) log(createLog('FILTER', 'filter.remove_invalid', { count }));
   }
 

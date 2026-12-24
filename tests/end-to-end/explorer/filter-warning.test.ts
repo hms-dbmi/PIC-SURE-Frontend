@@ -16,6 +16,30 @@ async function seedDeniedFilter(page: Page) {
   }, deniedFilterTree);
 }
 
+async function seedHarmonizedFilter(page: Page) {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'filterTree',
+      JSON.stringify({
+        uuid: 'root',
+        operator: 'AND',
+        children: [
+          {
+            uuid: 'harmonized-filter',
+            id: '\\DCC Harmonized data set\\demographic\\race\\',
+            filterType: 'Categorical',
+            displayType: 'restrict',
+            variableName: 'race',
+            allowFiltering: true,
+            dataset: 'DCC_Harmonized_data_set',
+            categoryValues: ['Black or African American'],
+          },
+        ],
+      }),
+    );
+  });
+}
+
 async function seedGenomicFilter(page: Page) {
   await page.addInitScript(() => {
     sessionStorage.setItem(
@@ -84,6 +108,47 @@ test.describe('Filter warning navigation', () => {
     await expect(page.getByTestId('explorer-filter-warning')).toBeVisible();
   });
 
+  test('moves from Discover to Explore with a DCC Harmonized filter without warning', async ({
+    page,
+  }) => {
+    await seedHarmonizedFilter(page);
+    await mockApiSuccess(page, countResultPath, 565);
+
+    await page.goto('/discover');
+    await page.locator('#app-nav-link-explorer').click();
+
+    await expect(page).toHaveURL(/\/explorer$/);
+    await expect(page.getByTestId('explorer-filter-warning')).toBeHidden();
+  });
+
+  test('returns to Explore from another page without checking the filters again', async ({
+    page,
+  }) => {
+    await seedDeniedFilter(page);
+    await mockApiSuccess(page, countResultPath, 565);
+
+    await page.goto('/explorer');
+    await page.locator('#app-nav-link-api').click();
+    await expect(page).toHaveURL(/\/api$/);
+
+    await page.locator('#app-nav-link-explorer').click();
+
+    await expect(page).toHaveURL(/\/explorer$/);
+    await expect(page.getByTestId('explorer-filter-warning')).toBeHidden();
+  });
+
+  test('warns on moving to Explore from a page opened fresh with an unconsented filter', async ({
+    page,
+  }) => {
+    await seedDeniedFilter(page);
+
+    await page.goto('/api');
+    await page.locator('#app-nav-link-explorer').click();
+
+    await expect(page).toHaveURL(/\/api$/);
+    await expect(page.getByTestId('explorer-filter-warning')).toBeVisible();
+  });
+
   test('returns to Explore with a genomic filter without warning', async ({ page }) => {
     await seedGenomicFilter(page);
     await mockApiSuccess(page, countResultPath, 565);
@@ -128,6 +193,38 @@ test.describe('Filter warning navigation', () => {
     await expect(page).toHaveURL(/\/discover$/);
     await expect(warning).toBeHidden();
     expect(await page.evaluate(() => sessionStorage.getItem('genomicFilters'))).toBe('[]');
+  });
+
+  test('keeps the warning text until the dialog has closed', async ({ page }) => {
+    await seedDeniedFilter(page);
+    await page.goto('/discover');
+    await page.locator('#app-nav-link-explorer').click();
+    const warning = page.getByRole('alertdialog');
+    await expect(warning).toBeVisible();
+    const shown = (await warning.textContent()) ?? '';
+
+    // Record the dialog's text on every DOM change until it has gone.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seenWarnings: string[] }).seenWarnings = seen;
+      new MutationObserver(() => {
+        const dialog = document.querySelector('[role="alertdialog"]');
+        if (dialog) seen.push(dialog.textContent ?? '');
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    });
+    await page.getByRole('button', { name: 'Back to Discover' }).click();
+    await expect(warning).toBeHidden();
+
+    const seen = await page.evaluate(
+      () => (window as unknown as { seenWarnings: string[] }).seenWarnings,
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    for (const text of seen) expect(text).toBe(shown);
   });
 
   [

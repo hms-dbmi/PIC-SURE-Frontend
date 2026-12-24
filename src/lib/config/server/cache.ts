@@ -16,7 +16,7 @@ const cached: ConfigCache = {
   features: [],
   branding: [],
 };
-const lastKindFetch: Record<ConfigKind, number> = {
+const freshUntil: Record<ConfigKind, number> = {
   features: 0,
   settings: 0,
   branding: 0,
@@ -27,6 +27,7 @@ const fetchingKind: Record<ConfigKind, Promise<ConfigObject[] | null> | null> = 
   branding: null,
 };
 const CACHE_DURATION = 4 * 60 * 60 * 1000;
+const FAILURE_COOLDOWN = 30 * 1000;
 
 const MAX_RETRIES = Number(import.meta.env?.VITE_MAX_CONFIG_RETRIES ?? 3);
 const INITIAL_DELAY = 5000;
@@ -81,9 +82,11 @@ async function fetchWithRetry(url: string, type: string): Promise<ConfigObject[]
 }
 
 async function getConfigKind(kind: ConfigKind, force: boolean): Promise<void> {
-  const now = Date.now();
-  if (!force && lastKindFetch[kind] > 0 && now - lastKindFetch[kind] < CACHE_DURATION) {
-    return Promise.resolve();
+  if (force && fetchingKind[kind]) {
+    await fetchingKind[kind];
+  }
+  if (!force && Date.now() < freshUntil[kind]) {
+    return;
   }
 
   if (!ORIGIN) {
@@ -98,7 +101,7 @@ async function getConfigKind(kind: ConfigKind, force: boolean): Promise<void> {
   if (fetchingKind[kind] === null) {
     console.log(`Attempting configuration cache hydration for ${kind}`);
     const configUrl = joinUrl(ORIGIN, Picsure.Configuration.Get);
-    const errorMsg = `Configuration cache hydration failures: returned cached data for ${kind} might be defaults or outdated. Next request will retry.`;
+    const errorMsg = `Configuration cache hydration failures: returned cached data for ${kind} might be defaults or outdated. Retrying after ${FAILURE_COOLDOWN / 1000} seconds.`;
     fetchingKind[kind] = (
       CONFIG_API_KIND[kind]
         ? fetchWithRetry(`${configUrl}?kind=${CONFIG_API_KIND[kind]}`, kind)
@@ -106,12 +109,12 @@ async function getConfigKind(kind: ConfigKind, force: boolean): Promise<void> {
     )
       .then((results: ConfigObject[] | null) => {
         if (results === null) {
-          lastKindFetch[kind] = 0;
+          freshUntil[kind] = Date.now() + FAILURE_COOLDOWN;
           console.error(errorMsg);
         } else {
           // Stamped on completion, not request, so backoff retries don't shorten
           // the cache's effective TTL.
-          lastKindFetch[kind] = Date.now();
+          freshUntil[kind] = Date.now() + CACHE_DURATION;
           cached[kind] = results ?? [];
           console.log(`Configuration cache hydration complete for ${kind}`);
         }

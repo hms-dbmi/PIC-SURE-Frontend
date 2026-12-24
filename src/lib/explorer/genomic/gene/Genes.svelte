@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { toaster } from '#lib/ui/toaster.ts';
+  import { userMessage } from '#lib/api/errors.ts';
   import { searchGenes } from '#lib/api/picsure/dictionary.ts';
   import { genomicDraft } from '#lib/query/genomicDraft.svelte.ts';
 
@@ -21,6 +22,7 @@
   let totalPages = 1;
   let loading = $state(false);
   let allOptionsLoaded = $state(false);
+  let latestRequest = 0;
 
   let previousGeneCount = 0;
 
@@ -30,12 +32,15 @@
     if (newSearch && search) {
       log(createLog('ACTION', 'genomic.gene_search', { term: search }));
     }
-    if (!newSearch && (currentPage >= totalPages || allOptionsLoaded)) return;
+    const restart = newSearch || loading;
+    if (!restart && (currentPage >= totalPages || allOptionsLoaded)) return;
+    const request = ++latestRequest;
     loading = true;
     try {
-      const response = await searchGenes(search, newSearch ? 1 : currentPage + 1, pageSize);
+      const response = await searchGenes(search, restart ? 1 : currentPage + 1, pageSize);
+      if (request !== latestRequest) return;
       const newGenes = response.results;
-      allGenes = newSearch ? newGenes : [...allGenes, ...newGenes];
+      allGenes = restart ? newGenes : [...allGenes, ...newGenes];
       totalPages = Math.ceil(response.total / pageSize);
       currentPage = response.page;
       lastFilter = search;
@@ -43,10 +48,13 @@
       // Check if we've loaded all options
       allOptionsLoaded = newGenes.length < pageSize;
     } catch (error) {
+      if (request !== latestRequest) return;
       console.error(error);
-      toaster.error({ title: 'An error occurred while loading genes list.' });
+      toaster.error({
+        title: userMessage(error, 'An error occurred while loading genes list.'),
+      });
     } finally {
-      loading = false;
+      if (request === latestRequest) loading = false;
     }
   }
 

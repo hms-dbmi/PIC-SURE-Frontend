@@ -39,9 +39,8 @@ export interface DropEvent {
   targetId: string | null;
   targetData?: DropZoneData;
   canceled: boolean;
-  // Whether a drag-over moved the source; false for a click on the handle.
-  moved: boolean;
-  // Whether a drag-over already applied a projected order to the tree.
+  // Whether a drag-over already applied a projected order to the tree; false for a click on the
+  // handle.
   reordered: boolean;
 }
 
@@ -233,7 +232,7 @@ export function classifyDrop(
   node: FilterInterface | null,
   event: DropEvent,
 ): DropOperation {
-  const { sourceId, targetData, canceled, moved, reordered } = event;
+  const { sourceId, targetData, canceled, reordered } = event;
   let targetId = event.targetId;
   // A drop on the node itself or its own zones names no target. A keyboard drag of a group ends on
   // the group's own sortable, after a drag-over moved it through a "Move here" zone.
@@ -245,7 +244,7 @@ export function classifyDrop(
 
   // A click on the handle lands on the node's own container.
   const parentId = containerIdOf(tree, node?.parent);
-  if ((targetId === parentId || targetId === ROOT_ID) && !moved) return { type: 'no-movement' };
+  if ((targetId === parentId || targetId === ROOT_ID) && !reordered) return { type: 'no-movement' };
 
   if (targetId?.startsWith(EMPTY_ZONE)) return { type: 'empty-drop-zone', targetId };
   if (targetId?.startsWith(GROUP_ZONE)) return { type: 'group-drop-zone', targetId, targetData };

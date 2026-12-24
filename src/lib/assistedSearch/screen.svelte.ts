@@ -1,19 +1,16 @@
 import { untrack } from 'svelte';
 
-import { config } from '#lib/config/config.svelte.ts';
 import { genomicToClauses, treeToClause } from '#lib/query/build.ts';
 import type { Filter } from '#lib/query/filter.svelte.ts';
 import { filterState } from '#lib/query/filters.svelte.ts';
 import { parseQuery } from '#lib/query/query.ts';
 import { loadQuerySummaryData } from '#lib/query/restore.ts';
-import { getConceptTree } from '#lib/api/picsure/dictionary.ts';
 import {
-  ENSURE_MAX_DEPTH,
+  conceptLookup,
   exploreMode,
   explorerPanel,
   explorerSearch,
   exportState,
-  getConceptDetails,
   mapSearchResultAsExport,
 } from '#lib/explorer/index.ts';
 
@@ -39,12 +36,7 @@ async function queryToState(query: ChatQuery) {
   // The filters cannot hold a negated clause, so restoring one would reverse it. Refuse it whole.
   if (hasNegation(query))
     throw new Error('The assistant sent a negated clause, which is not supported');
-  const data = loadQuerySummaryData(parseQuery(query), {
-    getConceptDetails,
-    getConceptTree: (dataset, conceptPath) =>
-      getConceptTree(dataset, ENSURE_MAX_DEPTH, conceptPath),
-    bypassConceptLookup: config.settings.dataset.bypassConceptLookup,
-  });
+  const data = loadQuerySummaryData(parseQuery(query), conceptLookup);
   const [tree, genomic, selected, errors] = await Promise.all([
     data.filterTree,
     data.genomicFilters,

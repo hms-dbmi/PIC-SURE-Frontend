@@ -1,5 +1,7 @@
-import type { PlotlyHTMLElement, Root, Data, Config, Layout } from 'plotly.js-basic-dist-min';
+import type * as Plotly from 'plotly.js-basic-dist-min';
+import type { Config, Data, Layout } from 'plotly.js-basic-dist-min';
 import { config } from '#lib/config/config.svelte.ts';
+import { log, createLog } from '#lib/telemetry/logger.ts';
 import { truncate } from '#lib/utils/strings.ts';
 import type {
   CategoricalPlotData,
@@ -9,34 +11,15 @@ import type {
 } from '#lib/api/picsure/visualization.types.ts';
 
 const MAX_TITLE_LENGTH = 60;
+const IMAGE_FORMAT = 'png';
 
-export const defaultPlotlyConfig: Partial<Config> = {
-  editable: true,
-  toImageButtonOptions: {
-    format: 'png', //png, svg, jpeg, webp
-  },
-  displayModeBar: true,
-  modeBarButtonsToRemove: [
-    'pan2d',
-    'select2d',
-    'lasso2d',
-    'zoomIn2d',
-    'zoomOut2d',
-    'autoScale2d',
-    'sendDataToCloud',
-  ],
-};
-
-export type PlotlyNewPlot = (
-  root: Root,
-  data: Data[],
-  layout?: Partial<Layout>,
-  config?: Partial<Config>,
-) => Promise<PlotlyHTMLElement>;
+/** The parts of the Plotly module the plots use. Plotly is loaded once the page is in the browser. */
+export type PlotlyApi = Pick<typeof Plotly, 'newPlot' | 'downloadImage' | 'Icons'>;
 
 export type PlotMeta = {
   isCategorical: boolean;
   unformatedTitle: string;
+  conceptPath?: string;
 };
 
 export type PlotValues = {
@@ -44,6 +27,54 @@ export type PlotValues = {
   layout: Partial<Layout>;
   meta: PlotMeta;
 };
+
+/**
+ * The plot's Plotly config. Plotly's own image download button can't be observed, so it is
+ * replaced with one that logs the download before starting it.
+ */
+export function plotConfig(
+  plotly: Pick<PlotlyApi, 'downloadImage' | 'Icons'>,
+  meta: PlotMeta,
+): Partial<Config> {
+  return {
+    editable: true,
+    displayModeBar: true,
+    modeBarButtonsToRemove: [
+      'toImage',
+      'pan2d',
+      'select2d',
+      'lasso2d',
+      'zoomIn2d',
+      'zoomOut2d',
+      'autoScale2d',
+      'sendDataToCloud',
+    ],
+    modeBarButtonsToAdd: [
+      {
+        name: 'downloadImage',
+        title: `Download plot as a ${IMAGE_FORMAT}`,
+        icon: plotly.Icons.camera,
+        click: (plot) => {
+          log(
+            createLog('DOWNLOAD', 'visualization.image_download', {
+              title: meta.unformatedTitle,
+              conceptPath: meta.conceptPath,
+              format: IMAGE_FORMAT,
+            }),
+          );
+          plotly
+            .downloadImage(plot, {
+              format: IMAGE_FORMAT,
+              filename: meta.unformatedTitle,
+              width: null,
+              height: null,
+            })
+            .catch((error) => console.error('Plot image download failed', error));
+        },
+      },
+    ],
+  };
+}
 
 function getColors(num: number) {
   const defaultColors = config.settings.distributionExplorer.graphColors;
@@ -156,6 +187,7 @@ export function createCategoryPlot(inData: CategoricalPlotData): PlotValues {
     meta: {
       isCategorical: true,
       unformatedTitle: inData.title,
+      conceptPath: inData.conceptPath,
     },
   };
 }
@@ -258,6 +290,7 @@ export function createContinuousPlot(inData: ContinuousPlotData): PlotValues {
     meta: {
       isCategorical: false,
       unformatedTitle: inData.title,
+      conceptPath: inData.conceptPath,
     },
   };
 }

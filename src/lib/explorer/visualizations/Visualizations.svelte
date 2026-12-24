@@ -4,7 +4,7 @@
   import PlotlyPlot from '#lib/explorer/visualizations/PlotlyPlot.svelte';
   import {
     type PlotValues,
-    type PlotlyNewPlot,
+    type PlotlyApi,
     createContinuousPlot,
     createCategoryPlot,
   } from '#lib/explorer/visualizations/plotly.ts';
@@ -21,6 +21,7 @@
     isVisualizationFilter,
   } from '#lib/explorer/visualizations/data.ts';
   import { toaster } from '#lib/ui/toaster.ts';
+  import { userMessage } from '#lib/api/errors.ts';
   import TimedLoading, { type TimedMessage } from '#lib/ui/TimedLoading.svelte';
   import ErrorAlert from '#lib/ui/ErrorAlert.svelte';
   import { isOpenAccess, useOpenAccess } from '#lib/explorer/mode.ts';
@@ -36,7 +37,7 @@
 
   let plotValues: PlotValues[] = $state([]);
   let excludedVariables: string[] = $state([]);
-  let newPlot: PlotlyNewPlot = $state() as PlotlyNewPlot;
+  let plotly: PlotlyApi = $state() as PlotlyApi;
   let loading = $state(true);
 
   function getSubtitleByConceptPath(filters: Filter[]) {
@@ -101,8 +102,10 @@
       .catch((error) => {
         console.error('Viusalzation failed with query: ' + JSON.stringify(query), error);
         toaster.error({
-          description:
+          description: userMessage(
+            error,
             'An error occured while loading your visualization(s). Please try again later. If this problem persists, please contact an administrator.',
+          ),
         });
       })
       .finally(() => {
@@ -111,9 +114,8 @@
   }
   onMount(async () => {
     // Plotly cannot be imported normally, and must be pulled into the already rendered page.
-    // Instead of loading it in each plot component, I'm passing down it's newPlot method.
-    const Plotly = await import('plotly.js-basic-dist-min');
-    newPlot = Plotly.newPlot;
+    // Instead of loading it in each plot component, it is passed down.
+    plotly = await import('plotly.js-basic-dist-min');
     await loadPlotData();
   });
 </script>
@@ -151,7 +153,7 @@
     <TimedLoading size="medium" messages={LOADING_MESSAGES} />
   {:else if plotValues.length}
     {#each plotValues as { data, layout, meta }, index}
-      <PlotlyPlot {index} {data} {layout} {meta} {newPlot} />
+      <PlotlyPlot {index} {data} {layout} {meta} {plotly} />
     {/each}
   {:else}
     <div>No Visualizations Available</div>

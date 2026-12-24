@@ -21,13 +21,16 @@
 
   let { required, onclose }: Props = $props();
   let terms: Promise<string> = $state(Promise.resolve(''));
+  let accepting = $state(false);
 
   function loadTermsHTML() {
     terms = tos.latest({ auth: 'none' });
   }
 
   function accept() {
+    if (accepting) return;
     if (browser) {
+      accepting = true;
       log(createLog('AUTH', 'tos.accept'));
       tos
         .accept()
@@ -39,6 +42,7 @@
           invalidateAll();
         })
         .catch((err) => {
+          accepting = false;
           console.error(err);
           toaster.error({ description: 'An error occured while saving user terms acceptance.' });
         });
@@ -72,7 +76,7 @@
   <footer class="modal-footer flex justify-end space-x-2 mt-6">
     {#if required}
       <Button variant="soft" data-testid="terms-reject" onclick={reject}>Reject</Button>
-      <Button data-testid="terms-accept" onclick={accept}>Accept</Button>
+      <Button data-testid="terms-accept" disabled={accepting} onclick={accept}>Accept</Button>
     {:else}
       <Button variant="soft" data-testid="terms-close" onclick={onclose}>Close</Button>
     {/if}
