@@ -12,6 +12,7 @@ export const LOG_EVENT_TYPES = [
   'DOWNLOAD',
   'DATASET',
   'DATA',
+  'CHAT',
 ] as const;
 
 export type LogEventType = (typeof LOG_EVENT_TYPES)[number];
