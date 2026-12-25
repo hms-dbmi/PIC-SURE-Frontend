@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import { picsureUser } from '../../support/mock-data';
+import { picsureUser } from '../../support/data/users';
 
 // Adds a link the app doesn't have and follows it, so the navigation goes through the
 // client router instead of a full page load.

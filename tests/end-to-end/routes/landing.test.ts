@@ -6,16 +6,15 @@ import {
   mockApiConfig,
   tokenOnlyState,
 } from '../custom-context';
+import { userConsents } from '../../support/data/catalog';
+import { datasets as mockDatasets } from '../../support/data/datasets';
 import {
-  searchResults as mockSearchResults,
-  searchResultPath,
-  datasets as mockDatasets,
   facetsResponse,
   searchResults,
-  mockConsents,
-  picsureUser,
-  countResultPath,
-} from '../../support/mock-data';
+  searchResults as mockSearchResults,
+} from '../../support/data/explore';
+import { picsureUser } from '../../support/data/users';
+import { countResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 import type { Branding } from '../../../src/lib/config/branding';
 import brandingJson from '../../../src/lib/assets/configuration.json' with { type: 'json' };
@@ -164,7 +163,7 @@ test.describe('Landing page', () => {
       test('Loads authenticated stats', async ({ page }) => {
         await mockApiSuccess(page, '*/**/psama/user/me?hasToken', picsureUser);
         await mockApiSuccess(page, '*/**/psama/user/me', picsureUser);
-        await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: mockConsents });
+        await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: userConsents });
         await mockApiSuccess(page, countResultPath, '88');
         await mockApiSuccess(
           page,

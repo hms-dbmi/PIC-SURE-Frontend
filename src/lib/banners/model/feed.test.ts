@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBannerFeed } from '#lib/banners/model/feed.ts';
-
-const banner = {
-  uuid: '11111111-1111-1111-1111-111111111111',
-  htmlContent: '<p>Scheduled maintenance</p>',
-  title: null,
-  appearance: 'WARNING',
-  icon: 'WARNING',
-  dismissible: true,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
-  pageTargets: [{ kind: 'ALL' }],
-  priority: 1,
-  presentationHash: 'abc123',
-};
+import { activeBanner as banner } from '../../../../tests/support/data/banners';
 
 describe('parseBannerFeed', () => {
   it('rejects a feed that is not a list', () => {

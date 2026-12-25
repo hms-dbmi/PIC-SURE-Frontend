@@ -1,15 +1,13 @@
 import { expect } from '@playwright/test';
-import { test, mockApiFail, mockApiSuccess, mockApiConfig } from '../custom-context';
 import {
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCat2,
-  searchResults as mockData,
-  searchResultPath,
-  facetResultPath,
-  facetsResponse,
-  crossCountSyncResponseInital,
-} from '../../support/mock-data';
+  test,
+  mockApiFail,
+  mockApiSuccess,
+  mockApiConfig,
+  mockConceptLookups,
+} from '../custom-context';
+import { details, facetsResponse, searchResults as mockData } from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { getOption, userIsLoggedIn } from '../utils';
 
 const countResultPath = '*/**/picsure/hpds/auth/query/sync';
@@ -18,7 +16,10 @@ const openCountResultPath = '*/**/picsure/hpds/open/query/sync';
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
 test.describe('Results Panel', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
+  test.beforeEach(async ({ page }) => {
+    await mockApiConfig(page);
+    await mockConceptLookups(page);
+  });
   test('Result panel bar and button shows', async ({ page }) => {
     // Given
     await mockApiSuccess(page, facetResultPath, facetsResponse);
@@ -61,11 +62,6 @@ test.describe('Results Panel', () => {
     await page.locator('#results-panel-toggle').click();
 
     // When
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiFail(page, countResultPath, 'failed');
     await page.locator('#explorer-table-row-0 button[title^=Filter]').click();
     await page
@@ -169,11 +165,6 @@ test.describe('Results Panel', () => {
     await page.locator('#results-panel-toggle').click();
 
     // When
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiFail(page, countResultPath, 'failed');
     await page.locator('#explorer-table-row-0 button[title^=Filter]').click();
     await page
@@ -218,7 +209,7 @@ test.describe('Results Panel', () => {
     let heldRequests = 0;
     await page.route(countResultPath, async (route) => {
       const body = JSON.stringify(route.request().postDataJSON());
-      if (body.includes(JSON.stringify(detailResponseCat2.conceptPath))) {
+      if (body.includes(JSON.stringify(details[2].conceptPath))) {
         heldRequests += 1;
         await countHeld;
       }
@@ -229,11 +220,6 @@ test.describe('Results Panel', () => {
     await page.locator('#results-panel-toggle').click();
     await expect(page.locator('#results-panel')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#results-count')).toBeVisible({ timeout: 15000 });
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.locator('#explorer-table-row-0 button[title^=Filter]').click();
     await page
       .getByTestId('ui-options-selection-list-available')
@@ -245,11 +231,6 @@ test.describe('Results Panel', () => {
     await expect(exportButton).toBeEnabled();
 
     // Add second filter to trigger delayed counts and disabled state
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat2.dataset}`,
-      detailResponseCat2,
-    );
     await page.locator('#explorer-table-row-2 button[title^=Filter]').click();
     await page.getByTestId('ui-options-selection-list-select-all').click();
     await page.getByTestId('filter-add').click();
@@ -267,11 +248,6 @@ test.describe('Results Panel', () => {
     await mockApiConfig(page, {
       features: [{ name: 'ALLOW_EXPORT_ENABLED', value: 'true' }],
     });
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, facetResultPath, facetsResponse);
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, countResultPath, '9999');
@@ -315,7 +291,6 @@ test.describe('Results Panel', () => {
 
     test('shows distributions button when filters are added', async ({ page }) => {
       // Given
-      await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
       await mockApiSuccess(page, facetResultPath, facetsResponse);
       await mockApiSuccess(page, searchResultPath, mockData);
       await mockApiSuccess(page, openCountResultPath, { '\\_studies_consents\\': 9999 });
@@ -329,11 +304,6 @@ test.describe('Results Panel', () => {
         ],
       });
       await page.goto('/discover?search=somedata');
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-        detailResponseCat,
-      );
       await page.locator('#explorer-table-row-0 button[title^=Filter]').click();
       await page
         .getByTestId('ui-options-selection-list-available')
@@ -343,11 +313,6 @@ test.describe('Results Panel', () => {
       await firstItem.click();
       const addFilterButton = page.getByTestId('filter-add');
       await addFilterButton.click();
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-        detailResponseCat2,
-      );
       await page.locator('#explorer-table-row-2 button[title^=Filter]').click();
       await page
         .getByTestId('ui-options-selection-list-available')
@@ -369,11 +334,6 @@ test.describe('Results Panel', () => {
       await mockApiSuccess(page, facetResultPath, facetsResponse);
       await mockApiSuccess(page, searchResultPath, mockData);
       await mockApiSuccess(page, countResultPath, '0');
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-        detailResponseCat,
-      );
       await page.goto('/explorer?search=somedata');
       await userIsLoggedIn(page);
 
@@ -402,11 +362,6 @@ test.describe('Results Panel', () => {
       await page.goto('/explorer?search=somedata');
       await userIsLoggedIn(page);
 
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-        detailResponseCat,
-      );
       await page.locator('#explorer-table-row-0 button[title^=Filter]').click();
       const firstItem = await getOption(page);
       await firstItem.click();
@@ -414,11 +369,6 @@ test.describe('Results Panel', () => {
       await expect(page.locator('#results-count-number')).toHaveText('9,999');
       await expect(page.getByTestId('results-distributions-open')).toBeEnabled();
 
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat2.dataset}`,
-        detailResponseCat2,
-      );
       await page.locator('#explorer-table-row-2 button[title^=Filter]').click();
       const secondItem = await getOption(page);
       await secondItem.click();
@@ -428,7 +378,7 @@ test.describe('Results Panel', () => {
 
       // When
       await page
-        .getByTestId(`results-filter-item-${detailResponseCat2.conceptPath}`)
+        .getByTestId(`results-filter-item-${details[2].conceptPath}`)
         .getByRole('button', { name: 'Remove Filter' })
         .click();
 
@@ -441,15 +391,9 @@ test.describe('Results Panel', () => {
       page,
     }) => {
       // Given
-      await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
       await mockApiSuccess(page, facetResultPath, facetsResponse);
       await mockApiSuccess(page, searchResultPath, mockData);
       await mockApiSuccess(page, openCountResultPath, { '\\_studies_consents\\': '< 10' });
-      await mockApiSuccess(
-        page,
-        `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-        detailResponseCat,
-      );
       // Override the shared beforeEach config: DISCOVER keeps /discover from
       // redirecting, OPEN_EXPLORER:false routes counts through openCountResultPath.
       await mockApiConfig(page, {

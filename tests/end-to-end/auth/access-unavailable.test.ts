@@ -7,14 +7,11 @@ import {
   tokenOnlyState,
 } from '../custom-context';
 
-import {
-  mockConsents,
-  mockDashboard,
-  picsureUser,
-  searchResults,
-  searchResultPath,
-  facetResultPath,
-} from '../../support/mock-data';
+import { userConsents } from '../../support/data/catalog';
+import { dashboard } from '../../support/data/dashboard';
+import { searchResults } from '../../support/data/explore';
+import { picsureUser } from '../../support/data/users';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { reloadStateWithoutAccess, userIsLoggedIn } from '../utils';
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
@@ -29,7 +26,7 @@ test.describe('Access unavailable', () => {
         { name: 'DASHBOARD_DRAWER', value: 'true' },
       ],
     });
-    await mockApiSuccess(page, '*/**/picsure/dictionary/dashboard', mockDashboard);
+    await mockApiSuccess(page, '*/**/picsure/dictionary/dashboard', dashboard);
     await mockApiSuccess(page, searchResultPath, searchResults);
     await mockApiSuccess(page, facetResultPath, []);
   });
@@ -82,7 +79,7 @@ test.describe('A fresh tab', () => {
   test('searches with the consents once the profile has loaded', async ({ page }) => {
     await mockApiConfig(page);
     await mockApiSuccess(page, facetResultPath, []);
-    await mockApiSuccess(page, consentsPath, { consents: mockConsents });
+    await mockApiSuccess(page, consentsPath, { consents: userConsents });
     await page.route('*/**/psama/user/me', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       await route.fulfill({ json: picsureUser });
@@ -96,7 +93,7 @@ test.describe('A fresh tab', () => {
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
-    await expect.poll(() => sentConsents).toContainEqual(mockConsents);
+    await expect.poll(() => sentConsents).toContainEqual(userConsents);
     await expect(page.getByTestId('toast-root')).not.toBeVisible();
   });
 });

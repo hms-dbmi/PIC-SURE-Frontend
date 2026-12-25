@@ -1,12 +1,8 @@
 import { expect } from '@playwright/test';
 import { test, mockApiSuccess, mockApiConfig } from '../../custom-context';
-import {
-  geneValues,
-  searchResults,
-  facetsResponse,
-  searchResultPath,
-  facetResultPath,
-} from '../../../support/mock-data';
+import { facetsResponse, searchResults } from '../../../support/data/explore';
+import { geneValues } from '../../../support/data/genomic';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 import { userIsLoggedIn, chooseGenomicFilterType } from '../../utils';
 
 const queryResultPath = '*/**/picsure/hpds/auth/query/sync';

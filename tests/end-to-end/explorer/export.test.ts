@@ -6,24 +6,23 @@ import {
   mockApiConfig,
   mockApiFail,
   mockQuerySync,
+  mockConceptLookups,
 } from '../custom-context';
+import { conceptOf } from '../../support/data/catalog';
 import {
-  conceptTreePath,
+  availableDatasetResponse,
+  datasets,
+  newDatasetResponse,
+} from '../../support/data/datasets';
+import { details, facetsResponse, searchResults as mockData } from '../../support/data/explore';
+import { geneValues } from '../../support/data/genomic';
+import { picsureUser } from '../../support/data/users';
+import {
   conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCatSameDataset,
-  searchResults as mockData,
+  facetResultPath,
   searchResultPath,
   searchResultPathForSampleIds,
-  facetResultPath,
-  facetsResponse,
-  geneValues,
-  newDatasetResponse,
-  availableDatasetResponse,
-  picsureUser,
-  mockDataWithChildren,
-  datasets,
-} from '../../support/mock-data';
+} from '../../support/paths';
 import {
   getOption,
   userIsLoggedIn,
@@ -67,12 +66,7 @@ async function setupExportPageAndAddFilterAndExport(
   includeGenomicFilter: boolean = false,
   count: number = 9999,
 ) {
-  await mockApiSuccess(page, `${conceptTreePath}?depth=4`, [mockDataWithChildren]);
-  await mockApiSuccess(
-    page,
-    `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-    detailResponseCat,
-  );
+  await mockConceptLookups(page);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
   await mockApiSuccess(page, searchResultPath, mockData);
   await mockApiSuccess(page, countResultPath, count);
@@ -276,17 +270,15 @@ test.describe('Export Page', () => {
       settings: [...baseExportSettings, { name: 'MAX_DATA_POINTS_FOR_EXPORT', value: '25000' }],
     });
     await setupExportPageAndAddFilterAndExport(page);
-    const other = { ...mockDataWithChildren, conceptPath: '\\OTHER\\', name: 'other' };
-    await mockApiSuccess(page, `${conceptTreePath}?depth=4`, [
-      mockDataWithChildren,
-      { ...other, children: undefined },
-    ]);
     await page.getByTestId('ui-stepper-next').click();
-    await expect(page.getByTestId('ui-tree-checkbox-other-other')).toBeVisible();
+    // A variable next to the one already selected
+    const { name } = conceptOf('SMQ020').variable;
+    const thirdVariable = page.getByTestId(`ui-tree-checkbox-${name}-${name}`);
+    await expect(thirdVariable).toBeVisible();
     await expect(page.getByTestId('export-tree-error')).toBeHidden();
 
     // When
-    await page.getByTestId('ui-tree-checkbox-other-other').click();
+    await thirdVariable.click();
 
     // Then
     await expect(page.getByTestId('export-tree-error')).toContainText(
@@ -326,25 +318,25 @@ test.describe('Export Page', () => {
     // Filter row
     const filterRowIndex = systemFieldOffset + 1;
     await expect(page.locator(`#export-summary-table-row-${filterRowIndex}-col-0`)).toHaveText(
-      detailResponseCat.display,
+      details[0].display,
     );
     await expect(page.locator(`#export-summary-table-row-${filterRowIndex}-col-1`)).toHaveText(
-      detailResponseCat.description,
+      details[0].description,
     );
     await expect(page.locator(`#export-summary-table-row-${filterRowIndex}-col-2`)).toHaveText(
-      detailResponseCat.type,
+      details[0].type,
     );
 
     // Export row
     const exportRowIndex = filterRowIndex + 1;
     await expect(page.locator(`#export-summary-table-row-${exportRowIndex}-col-0`)).toHaveText(
-      detailResponseCatSameDataset.display,
+      details[1].display,
     );
     await expect(page.locator(`#export-summary-table-row-${exportRowIndex}-col-1`)).toHaveText(
-      detailResponseCatSameDataset.description,
+      details[1].description,
     );
     await expect(page.locator(`#export-summary-table-row-${exportRowIndex}-col-2`)).toHaveText(
-      detailResponseCatSameDataset.type,
+      details[1].type,
     );
   });
 
@@ -1145,7 +1137,7 @@ test.describe('Export from a saved dataset', () => {
     const exploreFilters = await page.evaluate(() => sessionStorage.getItem('filterTree'));
     expect(JSON.parse(exploreFilters ?? '{}').children[0].id).toBe(mockData.content[0].conceptPath);
     await mockApiSuccess(page, `${namedDatasetPath}/${saved.uuid}`, saved);
-    await mockApiFail(page, `${conceptsDetailPath}/STUDY123`, 'failed');
+    await mockApiFail(page, `${conceptsDetailPath}/**`, 'failed');
     await mockDatasetSave(page);
     const submitted: unknown[] = [];
     await page.route(queryPath, async (route: Route) => {

@@ -9,7 +9,7 @@ interface MockData extends AuthData {
   // From VITE_AUTH_PROVIDER_MODULE_<name>_PERSONA - hooks.server.ts lowercases whatever
   // follows the provider prefix onto the AuthData it builds, so this needs no separate
   // wiring beyond the field existing here. See tests/end-to-end/mock-server/index.ts,
-  // where it ends up choosing which mock-data.ts user shape `psama/user/me` answers with.
+  // where it ends up choosing which tests/support/data user shape `psama/user/me` answers with.
   persona?: string;
 }
 

@@ -20,7 +20,7 @@ vi.mock('#lib/api/picsure/banners.ts', () => ({
 import BannerEditor from '#lib/banners/components/admin/BannerEditor.svelte';
 import { UnsavedChanges } from '#lib/ui/unsavedGuard.svelte.ts';
 import UnsavedChangesHost from '../../../../../tests/support/fixtures/UnsavedChangesHost.svelte';
-import type { BannerAudience, ManagedBanner } from '#lib/banners/model/banner.ts';
+import type { BannerAudience } from '#lib/banners/model/banner.ts';
 import {
   publishBanner,
   restoreBanner,
@@ -30,6 +30,7 @@ import {
 } from '#lib/api/picsure/banners.ts';
 import { toaster } from '#lib/ui/toaster.ts';
 import { tones } from '#lib/ui/surface.ts';
+import { managedBanner, savedBanner } from '../../../../../tests/support/data/banners';
 
 const audienceCases: [string, BannerAudience][] = [
   ['Everyone', 'EVERYONE'],
@@ -37,43 +38,20 @@ const audienceCases: [string, BannerAudience][] = [
   ['Signed-out visitors', 'SIGNED_OUT'],
 ];
 
-const published: ManagedBanner = {
+const published = managedBanner({
   uuid: '99999999-9999-9999-9999-999999999999',
   htmlContent: '<p>Published content</p>',
   title: 'Published title',
-  appearance: 'WARNING' as const,
-  icon: 'WARNING' as const,
   dismissible: false,
-  audience: 'EVERYONE' as const,
-  placement: 'SITE_TOP' as const,
-  pageTargets: [{ kind: 'ALL' }],
   priority: 4,
-  presentationHash: 'server-hash',
-  status: 'PUBLISHED' as const,
-  lifecycle: 'ACTIVE' as const,
-  startAt: '2026-08-27T12:00:00Z',
-  endAt: null,
-  createdAt: '2026-08-27T12:00:00Z',
-  createdBy: 'admin-id',
-  updatedAt: '2026-08-27T12:00:00Z',
-  updatedBy: 'admin-id',
-  publishedAt: '2026-08-27T12:00:00Z',
-  publishedBy: 'admin-id',
-  disabledAt: null,
-  disabledBy: null,
-  restoredFromUuid: null,
-};
+});
 
-const saved = {
-  ...published,
-  status: 'SAVED' as const,
-  lifecycle: 'SAVED' as const,
-  startAt: null,
-  endAt: null,
-  priority: null,
-  publishedAt: null,
-  publishedBy: null,
-};
+const saved = savedBanner({
+  uuid: published.uuid,
+  htmlContent: published.htmlContent,
+  title: published.title,
+  dismissible: published.dismissible,
+});
 
 const disabled = {
   ...published,

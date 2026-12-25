@@ -7,11 +7,11 @@ import {
   mockApiConfig,
 } from '../custom-context';
 import {
-  users as mockUsers,
   connections as mockConns,
-  roles as mockRoles,
   privileges as mockPrivileges,
-} from '../../support/mock-data';
+  roles as mockRoles,
+  users as mockUsers,
+} from '../../support/data/users';
 import { expectUniqueIds, userIsLoggedIn } from '../utils';
 
 const validationText = {

@@ -1,55 +1,37 @@
 import { expect } from '@playwright/test';
 import { test, mockApiSuccess, mockApiConfig } from '../../custom-context';
 import {
-  facetResultPath,
   facetsResponse,
-  searchResultPath,
+  openPlots,
+  plots,
   searchResults as mockData,
-  crossCountSyncResponseInital,
-} from '../../../support/mock-data';
+} from '../../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 
 const distributionsPath = '*/**/picsure/visualization/open/distributions';
 const openCountResultPath = '*/**/picsure/hpds/open/query/sync';
 
-// Visualization resource response in the {count, display, variance} wire shape:
-// exact values carry a null variance, randomized values carry the configured
-// variance, and below-threshold values are encoded as count 0 / variance threshold-1.
+// Exact values carry a null variance, randomized ones the configured variance, and those below
+// the threshold are sent as 0 with a variance of threshold - 1. Make sure there is one of each.
+const [plot] = openPlots.categoricalData;
+const [firstBar, secondBar] = Object.keys(plot.categoricalMap);
 const distributionsResponse = {
   categoricalData: [
     {
-      conceptPath: '\\demographics\\race\\',
-      title: 'demographics: race',
-      continuous: false,
+      ...plot,
       categoricalMap: {
-        White: { count: 45000, display: '45000 ±3', variance: 3 },
-        Black: { count: 12000, display: '12000', variance: null },
-        Other: { count: 0, display: '< 10', variance: 9 },
+        ...plot.categoricalMap,
+        [firstBar]: { count: 0, display: '< 10', variance: 9 },
+        [secondBar]: { count: 12000, display: '12000', variance: null },
       },
-      obfuscated: true,
-      xaxisName: 'race',
-      yaxisName: 'Number of Participants',
-      chartWidth: 500,
-      chartHeight: 600,
     },
   ],
-  continuousData: [
-    {
-      conceptPath: '\\measurements\\bmi\\',
-      title: 'measurements: bmi',
-      continuous: true,
-      continuousMap: {
-        '18.0 - 24.0': { count: 600, display: '600 ±3', variance: 3 },
-        '24.0 - 30.0': { count: 0, display: '< 10', variance: 9 },
-        '30.0 +': { count: 150, display: '150 ±3', variance: 3 },
-      },
-      obfuscated: true,
-      xaxisName: 'bmi',
-      yaxisName: 'Number of Participants',
-      chartWidth: 500,
-      chartHeight: 600,
-    },
-  ],
+  continuousData: openPlots.continuousData,
 };
+const labels = [
+  ...Object.values(distributionsResponse.categoricalData[0].categoricalMap),
+  ...Object.values(openPlots.continuousData[0].continuousMap),
+].map(({ display }) => display);
 
 test.use({ storageState: 'tests/end-to-end/.auth/unauthenticated.json' });
 
@@ -66,22 +48,7 @@ test.describe('Discover distributions', () => {
     await mockApiSuccess(page, facetResultPath, facetsResponse);
     await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', '9999');
     await mockApiSuccess(page, distributionsPath, distributionsResponse);
-    await mockApiSuccess(page, '*/**/picsure/visualization/auth/distributions', {
-      categoricalData: [
-        {
-          ...distributionsResponse.categoricalData[0],
-          categoricalMap: { Other: { count: 7, display: '7', variance: null } },
-          obfuscated: false,
-        },
-      ],
-      continuousData: [
-        {
-          ...distributionsResponse.continuousData[0],
-          continuousMap: { '18.0 - 24.0': { count: 6, display: '6', variance: null } },
-          obfuscated: false,
-        },
-      ],
-    });
+    await mockApiSuccess(page, '*/**/picsure/visualization/auth/distributions', plots);
     const requestPromise = page.waitForRequest(
       (request) => request.url().includes('/visualization/') && request.method() === 'POST',
     );
@@ -91,8 +58,12 @@ test.describe('Discover distributions', () => {
     expect(request.headers()).not.toHaveProperty('authorization');
     await expect(page.locator('#explorer-plot-0')).toBeVisible();
     await expect(page.locator('#explorer-plot-1')).toBeVisible();
-    await expect(page.locator('#explorer-plot-0')).toContainText('7');
-    await expect(page.locator('#explorer-plot-1')).toContainText('6');
+    await expect(page.locator('#explorer-plot-0')).toContainText(
+      Object.values(plots.categoricalData[0].categoricalMap)[0].display,
+    );
+    await expect(page.locator('#explorer-plot-1')).toContainText(
+      Object.values(plots.categoricalData[1].categoricalMap)[0].display,
+    );
     await expect(page.locator('#explorer-visualizations')).not.toContainText('±');
     await expect(page.locator('#explorer-visualizations')).not.toContainText('< 10');
   });
@@ -109,7 +80,6 @@ test.describe('Discover distributions', () => {
     });
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
-    await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
     await mockApiSuccess(page, openCountResultPath, '9999');
     await mockApiSuccess(page, distributionsPath, distributionsResponse);
 
@@ -122,10 +92,7 @@ test.describe('Discover distributions', () => {
     await expect(page.locator('#explorer-plot-1')).toBeVisible();
 
     // And the bar labels come straight from the backend display strings
-    await expect(visualizations).toContainText('< 10');
-    await expect(visualizations).toContainText('45000 ±3');
-    await expect(visualizations).toContainText('12000');
-    await expect(visualizations).toContainText('600 ±3');
+    for (const label of labels) await expect(visualizations).toContainText(label);
   });
 
   test('DIST_EXPLORER_GRAPH_COLORS overrides the categorical chart bar colors', async ({
@@ -146,7 +113,6 @@ test.describe('Discover distributions', () => {
     });
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
-    await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
     await mockApiSuccess(page, openCountResultPath, '9999');
     await mockApiSuccess(page, distributionsPath, distributionsResponse);
 

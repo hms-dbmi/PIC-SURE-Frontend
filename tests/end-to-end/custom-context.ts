@@ -4,11 +4,24 @@ import type { PlaywrightTestOptions, TestInfo } from '@playwright/test';
 import type { ConfigCache } from '../../src/lib/config/resolve';
 import type { ExpectedResultType } from '../../src/lib/query/query';
 import { TEST_CONFIG_COOKIE } from '../../src/lib/config/testOverride';
-import * as mockData from '../support/mock-data';
-import { configurationPath } from '../support/mock-data';
+import * as banners from '../support/data/banners';
+import * as catalog from '../support/data/catalog';
+import * as dashboard from '../support/data/dashboard';
+import * as datasets from '../support/data/datasets';
+import * as explore from '../support/data/explore';
+import * as genomic from '../support/data/genomic';
+import * as users from '../support/data/users';
+import * as apiKeys from '../support/data/apiKeys';
+import * as openapi from '../support/data/openapi';
+import {
+  conceptHierarchyPath,
+  conceptsDetailPath,
+  conceptTreePath,
+  configurationPath,
+} from '../support/paths';
 import { buildAuditEvent, MAX_EVENT_BYTES } from '../../src/lib/server/auditEvent';
 
-// Fixtures are shared by every test in a worker, so a test that mutates one silently changes
+// The data is shared by every test in a worker, so a test that mutates one silently changes
 // what later tests see. Freeze them so a mutation throws where it happens instead; spread a
 // copy (`{ ...picsureUser, token }`) to customise one.
 function deepFreeze(value: unknown) {
@@ -17,7 +30,9 @@ function deepFreeze(value: unknown) {
     Object.values(value).forEach(deepFreeze);
   }
 }
-Object.values(mockData).forEach(deepFreeze);
+[apiKeys, banners, catalog, dashboard, datasets, explore, genomic, openapi, users].forEach((data) =>
+  Object.values(data).forEach(deepFreeze),
+);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function mockApiSuccess(context: BrowserContext | Page, path: string, json: any) {
@@ -54,6 +69,36 @@ export function mockQuerySync(
     const result = results[type];
     return result instanceof Error ? route.abort('failed') : route.fulfill({ json: result });
   });
+}
+
+/** Answers concept detail, hierarchy and tree requests for any variable in the catalog. */
+export async function mockConceptLookups(page: Page) {
+  const request = (route: Route) => {
+    const url = new URL(route.request().url());
+    const dataset = decodeURIComponent(url.pathname.split('/').at(-1) ?? '');
+    // The app sends the concept path as the whole body, either bare or as a JSON string.
+    const body = route.request().postData() ?? '';
+    const conceptPath = body.startsWith('"') ? (JSON.parse(body) as string) : body;
+    return { dataset, conceptPath, depth: Number(url.searchParams.get('depth') ?? 2) };
+  };
+  const answer = (route: Route, json: unknown) =>
+    json ? route.fulfill({ json }) : route.fulfill({ status: 404 });
+
+  await page.route(`${conceptsDetailPath}/*`, (route) => {
+    const { dataset, conceptPath } = request(route);
+    return answer(route, catalog.detail(dataset, conceptPath));
+  });
+  await page.route(`${conceptHierarchyPath}/*`, (route) => {
+    const { dataset, conceptPath } = request(route);
+    return answer(route, catalog.hierarchy(dataset, conceptPath));
+  });
+  await page.route(`${conceptTreePath}/*`, (route) => {
+    const { dataset, conceptPath, depth } = request(route);
+    return answer(route, catalog.tree(dataset, conceptPath, depth));
+  });
+  await page.route(`${conceptTreePath}?*`, (route) =>
+    answer(route, catalog.allTrees(request(route).depth)),
+  );
 }
 
 function pagePathname(route: Route): string | undefined {
@@ -101,7 +146,7 @@ export async function auth0Callback(page: Page): Promise<string> {
     if (location.pathname.startsWith('/login/loading')) sessionStorage.setItem('loginState', state);
   }, state);
   return (
-    `/login/loading/#access_token=${mockData.mockToken}` +
+    `/login/loading/#access_token=${users.mockToken}` +
     `&scope=openid%20profile%20email&expires_in=86400&token_type=Bearer&state=${state}`
   );
 }

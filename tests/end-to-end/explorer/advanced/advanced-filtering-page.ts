@@ -1,16 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { mockApiSuccess, mockApiConfig } from '../../custom-context';
-import {
-  searchResults as mockData,
-  searchResultPath,
-  facetResultPath,
-  facetsResponse,
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCatSameDataset,
-  detailResponseCat2,
-  detailResForAge,
-} from '../../../support/mock-data';
+import { mockApiSuccess, mockApiConfig, mockConceptLookups } from '../../custom-context';
+import { facetsResponse, searchResults as mockData } from '../../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 import { clickNthFilterIcon, getOption, userIsLoggedIn } from '../../utils';
 
 const SYNC_URL = '*/**/picsure/hpds/auth/query/sync';
@@ -85,22 +76,14 @@ export class AdvancedFilteringPage {
     await mockApiSuccess(this.page, searchResultPath, mockData);
     await mockApiSuccess(this.page, facetResultPath, facetsResponse);
     await mockApiSuccess(this.page, SYNC_URL, '9999');
+    await mockConceptLookups(this.page);
   }
 
   /**
    * Add a categorical filter by clicking the filter icon on a search result row,
    * selecting the first option, and clicking "Add Filter".
    */
-  async addCategoricalFilter(
-    rowIndex: number,
-    detailResponse: Record<string, unknown>,
-    selectAll = false,
-  ) {
-    await mockApiSuccess(
-      this.page,
-      `${conceptsDetailPath}/${(detailResponse as { dataset: string }).dataset}`,
-      detailResponse,
-    );
+  async addCategoricalFilter(rowIndex: number, selectAll = false) {
     await clickNthFilterIcon(this.page, rowIndex);
     if (selectAll) {
       const selectAllButton = this.page.getByTestId('ui-options-selection-list-select-all');
@@ -131,48 +114,13 @@ export class AdvancedFilteringPage {
     await this.page.goto('/explorer?search=somedata');
     await userIsLoggedIn(this.page);
 
-    // Add up to filterCount filters
-    const addSteps: Array<() => Promise<void>> = [
-      // Row 0: categorical "Any family with heart attack?" (TDS)
-      async () => {
-        await this.addCategoricalFilter(0, detailResponseCat);
-        this.filterNames.push('Any family with heart attack?');
-        this.studyAcronyms.push('TDS');
-      },
-      // Row 1: categorical "Are you dead from a heart attack?" (TDS)
-      async () => {
-        await this.addCategoricalFilter(1, detailResponseCatSameDataset);
-        this.filterNames.push('Are you dead from a heart attack?');
-        this.studyAcronyms.push('TDS');
-      },
-      // Row 2: categorical "Any tests today?" (TDS)
-      async () => {
-        await this.addCategoricalFilter(2, detailResponseCat2);
-        this.filterNames.push('Any tests today?');
-        this.studyAcronyms.push('TDS');
-      },
-      // Row 3: numeric "age" (TDS)
-      async () => {
-        await this.addNumericFilter(3);
-        this.filterNames.push('age');
-        this.studyAcronyms.push('TDS');
-      },
-      // Row 5: categorical "age" (Test PSH / phs123)
-      async () => {
-        await this.addCategoricalFilter(5, detailResForAge, true);
-        this.filterNames.push('age');
-        this.studyAcronyms.push('Test PSH');
-      },
-      // Row 7: numeric "West" (Test direction / phs009)
-      async () => {
-        await this.addNumericFilter(7);
-        this.filterNames.push('West');
-        this.studyAcronyms.push('Test direction');
-      },
-    ];
-
-    for (let i = 0; i < Math.min(filterCount, addSteps.length); i++) {
-      await addSteps[i]();
+    // One of each kind: three categorical and one numeric in one study, then two in other studies
+    for (const row of [0, 1, 2, 3, 5, 7].slice(0, filterCount)) {
+      const { type, display, studyAcronym } = mockData.content[row];
+      if (type === 'Continuous') await this.addNumericFilter(row);
+      else await this.addCategoricalFilter(row, row === 5);
+      this.filterNames.push(display);
+      this.studyAcronyms.push(studyAcronym);
     }
 
     // Wait for results panel to be visible

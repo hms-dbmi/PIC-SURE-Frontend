@@ -1,11 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { test, mockApiConfig } from '../../custom-context';
-import {
-  facetResultPath,
-  facetsResponse,
-  searchResultPath,
-  searchResults,
-} from '../../../support/mock-data';
+import { facetsResponse, searchResults } from '../../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 
 test.use({ storageState: 'tests/end-to-end/.auth/unauthenticated.json' });
 

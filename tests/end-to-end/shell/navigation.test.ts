@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import { picsureUser } from '../../support/mock-data';
+import { picsureUser } from '../../support/data/users';
 import { userIsLoggedIn } from '../utils';
 
 // Every role x route combination is covered by src/lib/shell/Navigation.svelte.test.ts; these

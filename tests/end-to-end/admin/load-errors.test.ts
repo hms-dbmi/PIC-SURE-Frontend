@@ -2,11 +2,11 @@ import { expect } from '@playwright/test';
 import { test, mockApiSuccess, mockApiFail, mockApiConfig } from '../custom-context';
 
 import {
-  privileges as mockPrivileges,
-  roles as mockRoles,
   applications as mockApps,
   connections as mockConnections,
-} from '../../support/mock-data';
+  privileges as mockPrivileges,
+  roles as mockRoles,
+} from '../../support/data/users';
 import { userIsLoggedIn } from '../utils';
 
 test.use({ storageState: 'tests/end-to-end/.auth/superUser.json' });

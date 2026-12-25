@@ -1,11 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 import { test, mockApiFail, mockApiSuccess, mockApiConfig } from '../custom-context';
 import {
-  picsureUser,
-  roles as mockRoles,
   mockExpiredToken,
   mockToken,
-} from '../../support/mock-data';
+  picsureUser,
+  roles as mockRoles,
+} from '../../support/data/users';
 import { expectAnimationsFinished, expectSectionAligned, userIsLoggedIn } from '../utils';
 import type { Branding } from '../../../src/lib/config/branding';
 import brandingJson from '../../../src/lib/assets/configuration.json' with { type: 'json' };

@@ -1,14 +1,7 @@
-import { expect, type Page, type Route } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
-import {
-  facetResultPath,
-  facetsResponse,
-  detailResponseCat,
-  searchResultPath,
-  tourSearchResults as mockData,
-  conceptsDetailPath,
-  hierarchyResponse,
-} from '../../support/mock-data';
+import { expect, type Page } from '@playwright/test';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../custom-context';
+import { facetsResponse, searchResults } from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
@@ -16,7 +9,8 @@ test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 test.beforeEach(async ({ page }) => {
   await mockApiConfig(page);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
-  await mockApiSuccess(page, '*/**/picsure/dictionary/concepts*', detailResponseCat);
+  await mockApiSuccess(page, searchResultPath, searchResults);
+  await mockConceptLookups(page);
   await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', '9999');
 });
 
@@ -98,7 +92,6 @@ test('startTour=true opens the tour instructions on load', async ({ page }) => {
 });
 test('startTour=true opens the tour instructions only once', async ({ page }) => {
   // Given
-  await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
   await page.goto('/explorer?startTour=true');
   await userIsLoggedIn(page);
   const dialog = page.getByRole('dialog');
@@ -119,7 +112,6 @@ test('Learn How opens the tour instructions after a search hid the tour button',
   page,
 }) => {
   // Given
-  await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
   await page.goto('/explorer?search=somedata');
   await userIsLoggedIn(page);
   await expect(page.getByTestId('explorer-tour-start')).toBeHidden();
@@ -142,14 +134,6 @@ test('Learn How opens the tour instructions after a search hid the tour button',
 test('Tour Finishes', async ({ page }) => {
   // Given
   await mockApiConfig(page, { features: HIERARCHY_AND_EXPORT_FEATURES });
-  await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-  await page.route(facetResultPath, async (route: Route) =>
-    route.fulfill({ json: facetsResponse }),
-  );
-  await page.route(`${conceptsDetailPath}/${detailResponseCat.dataset}`, async (route: Route) =>
-    route.fulfill({ json: detailResponseCat }),
-  );
-  await mockApiSuccess(page, '*/**/picsure/dictionary/concepts/hierarchy/*', hierarchyResponse);
   await page.goto('/explorer');
   await userIsLoggedIn(page);
   await page.getByTestId('explorer-tour-start').click();
@@ -167,14 +151,6 @@ test('Tour Finishes for BDC-Auth, with every step highlighting a real element', 
     settings: [{ name: 'AUTH_TOUR_NAME', value: 'BDC-Auth' }],
     features: HIERARCHY_AND_EXPORT_FEATURES,
   });
-  await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-  await page.route(facetResultPath, async (route: Route) =>
-    route.fulfill({ json: facetsResponse }),
-  );
-  await page.route(`${conceptsDetailPath}/${detailResponseCat.dataset}`, async (route: Route) =>
-    route.fulfill({ json: detailResponseCat }),
-  );
-  await mockApiSuccess(page, '*/**/picsure/dictionary/concepts/hierarchy/*', hierarchyResponse);
   await page.goto('/explorer');
   await userIsLoggedIn(page);
   await page.getByTestId('explorer-tour-start').click();

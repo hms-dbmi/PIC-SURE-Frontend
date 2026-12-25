@@ -1,14 +1,7 @@
 import { expect } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../../custom-context';
-import {
-  searchResults as mockData,
-  searchResultPath,
-  facetResultPath,
-  facetsResponse,
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCatSameDataset,
-} from '../../../support/mock-data';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../../custom-context';
+import { facetsResponse, searchResults as mockData } from '../../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 import { clickNthFilterIcon, getOption, userIsLoggedIn } from '../../utils';
 
 const SYNC_URL = '*/**/picsure/hpds/auth/query/sync';
@@ -18,6 +11,7 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
 
   test.beforeEach(async ({ page }) => {
     await mockApiConfig(page);
+    await mockConceptLookups(page);
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
     await mockApiSuccess(page, SYNC_URL, '9999');
@@ -26,11 +20,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
   test('AF-TOOL-001: Build Advanced Query button appears next to Filters heading with two filters', async ({
     page,
   }) => {
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -41,11 +30,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
     await page.getByTestId('filter-add').click();
 
     // Add second filter
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCatSameDataset.dataset}`,
-      detailResponseCatSameDataset,
-    );
     await clickNthFilterIcon(page, 1);
     const secondItem = await getOption(page);
     await secondItem.click();
@@ -63,11 +47,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
     page,
     browserName,
   }) => {
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -107,11 +86,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
   test('AF-TOOL-003: Build Advanced Query button becomes enabled when a second filter is added', async ({
     page,
   }) => {
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -125,11 +99,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
     await expect(advancedFilteringBtn).toBeDisabled();
 
     // Add second filter
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCatSameDataset.dataset}`,
-      detailResponseCatSameDataset,
-    );
     await clickNthFilterIcon(page, 1);
     const secondItem = await getOption(page);
     await secondItem.click();
@@ -142,11 +111,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
   test('AF-TOOL-004: Clicking Build Advanced Query navigates to the Advanced Query Builder page', async ({
     page,
   }) => {
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -156,11 +120,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
     await firstItem.click();
     await page.getByTestId('filter-add').click();
 
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCatSameDataset.dataset}`,
-      detailResponseCatSameDataset,
-    );
     await clickNthFilterIcon(page, 1);
     const secondItem = await getOption(page);
     await secondItem.click();
@@ -179,11 +138,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
   test('AF-APPLY-004: Clicking Apply to Query triggers query execution with updated filter structure', async ({
     page,
   }) => {
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -194,11 +148,6 @@ test.describe('Advanced Query Builder - Build Advanced Query Button', () => {
     await page.getByTestId('filter-add').click();
 
     // Add second filter (need 2 for AND/OR controls to appear)
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCatSameDataset.dataset}`,
-      detailResponseCatSameDataset,
-    );
     await clickNthFilterIcon(page, 1);
     const secondItem = await getOption(page);
     await secondItem.click();

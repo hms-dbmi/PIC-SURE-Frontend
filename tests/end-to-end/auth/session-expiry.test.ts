@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import { mockToken, picsureUser } from '../../support/mock-data';
+import { mockToken, picsureUser } from '../../support/data/users';
 import { userIsLoggedIn } from '../utils';
 
 const tokenExpiry = new Date(JSON.parse(atob(mockToken.split('.')[1])).exp * 1000);

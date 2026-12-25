@@ -23,44 +23,22 @@ import {
   updatePublishedBanner,
   updateSavedBanner,
 } from '#lib/api/picsure/banners.ts';
-import type { BannerDraft, ManagedBanner } from '#lib/banners/model/banner.ts';
+import { bannerDraft, managedBanner } from '../../../../tests/support/data/banners';
 
-const draft: BannerDraft = {
+const draft = bannerDraft({
   htmlContent:
     '<p class="fixed">Maintenance <a href="https://example.org">details</a>' +
     '<img src="https://example.org/x.png"></p>',
   title: '',
   appearance: 'PRIMARY',
   icon: 'NONE',
-  dismissible: true,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
-  pageTargets: [{ kind: 'ALL' }],
-  startAt: null,
-  endAt: null,
-};
+});
 
-const published: ManagedBanner = {
-  ...draft,
+const published = managedBanner({
   htmlContent: '<p>Maintenance <a href="https://example.org">details</a></p>',
   title: null,
   uuid: '11111111-1111-1111-1111-111111111111',
-  status: 'PUBLISHED',
-  lifecycle: 'ACTIVE',
-  priority: 1,
-  presentationHash: 'abc123',
-  startAt: '2026-08-27T12:00:00Z',
-  endAt: null,
-  createdAt: '2026-08-27T12:00:00Z',
-  createdBy: 'admin-id',
-  updatedAt: '2026-08-27T12:00:00Z',
-  updatedBy: 'admin-id',
-  publishedAt: '2026-08-27T12:00:00Z',
-  publishedBy: 'admin-id',
-  disabledAt: null,
-  disabledBy: null,
-  restoredFromUuid: null,
-};
+});
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

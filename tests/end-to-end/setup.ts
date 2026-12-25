@@ -1,4 +1,4 @@
-import { picsureUser, userTypes } from '../support/mock-data';
+import { userTypes, picsureUser } from '../support/data/users';
 import { test, mockApiSuccess, mockApiConfig, auth0Callback } from './custom-context';
 
 // Creates authenticated user contexts for tests using method noted at

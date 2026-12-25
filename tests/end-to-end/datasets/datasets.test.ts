@@ -1,52 +1,31 @@
-import { expect, type Route, type BrowserContext, type Page } from '@playwright/test';
-import { test, mockApiSuccess, mockApiFail, mockApiConfig } from '../custom-context';
+import { expect, type Route, type Page } from '@playwright/test';
 import {
-  datasets as mockData,
-  datasetDetails,
-  facetsResponse,
-  facetResultPath,
-  conceptTreePath,
-  conceptsDetailPath,
-  mockConsents,
-  mockToken,
-  picsureUser,
-  userTypes,
-} from '../../support/mock-data';
+  test,
+  mockApiSuccess,
+  mockApiFail,
+  mockApiConfig,
+  mockConceptLookups,
+} from '../custom-context';
+import { conceptOf, pathOf, userConsents } from '../../support/data/catalog';
+import { datasetRecord, datasets as mockData } from '../../support/data/datasets';
+import { deniedFilterTree, facetsResponse, hierarchyResponse } from '../../support/data/explore';
+import { mockToken, picsureUser, userTypes } from '../../support/data/users';
+import { conceptsDetailPath, facetResultPath } from '../../support/paths';
 import { expectUniqueIds, reloadStateWithoutAccess, userIsLoggedIn } from '../utils';
 
 const datasetPath = '*/**/picsure/operations/dataset/named';
 
+// The first dataset filters on SMOKING and exports AGE and BMI
+const archived = mockData.find((dataset) => dataset.archived)!;
+const SMOKING = pathOf('phv00000506');
+const AGE = pathOf('phv00000502');
+const BMI = pathOf('phv00000503');
+
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
-
-function mockDictionaryAPI(
-  context: BrowserContext | Page,
-  route: string,
-  data: Record<string, unknown>,
-) {
-  const error = {
-    status: 404,
-    contentType: 'application/json',
-    body: JSON.stringify({ error: 'request has undefined post body' }),
-  };
-  return context.route(route, (route: Route) => {
-    const buffer = route.request().postDataBuffer();
-    if (buffer === null) {
-      return route.fulfill(error);
-    }
-
-    const result = data[buffer.toString('utf-8')];
-    return route.fulfill(
-      result
-        ? { status: 200, contentType: 'application/json', body: JSON.stringify(result) }
-        : error,
-    );
-  });
-}
 
 test.beforeEach(async ({ page }) => {
   await mockApiConfig(page);
-  await mockDictionaryAPI(page, `${conceptsDetailPath}/*`, datasetDetails.concepts);
-  await mockDictionaryAPI(page, `${conceptTreePath}/*`, datasetDetails.tree);
+  await mockConceptLookups(page);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
   await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', '9999');
 });
@@ -70,7 +49,7 @@ test.describe('dataset', () => {
 
     // Then
     await expect(page.getByTestId('dataset-archived-table')).not.toBeVisible();
-    await expect(page.getByText(mockData[1].query.uuid, { exact: true })).not.toBeVisible();
+    await expect(page.getByText(archived.query.uuid, { exact: true })).not.toBeVisible();
   });
   test('Shows archived datasets on archive toggle button press', async ({ page }) => {
     // Given
@@ -84,7 +63,7 @@ test.describe('dataset', () => {
 
     // Then
     await expect(page.getByTestId('dataset-toggle-archive')).toBeVisible();
-    await expect(page.getByText(mockData[1].query.uuid, { exact: true })).toBeVisible();
+    await expect(page.getByText(archived.query.uuid, { exact: true })).toBeVisible();
     await expectUniqueIds(page);
   });
   test('Copy button displays popup msg', async ({ page }) => {
@@ -123,8 +102,8 @@ test.describe('dataset', () => {
   test('Restore button press moves item to active', async ({ page }) => {
     // Given
     await mockApiSuccess(page, datasetPath, mockData);
-    await mockApiSuccess(page, `${datasetPath}/${mockData[1].uuid}`, {
-      ...mockData[1],
+    await mockApiSuccess(page, `${datasetPath}/${archived.uuid}`, {
+      ...archived,
       archived: false,
     });
     await page.goto('/dataset');
@@ -133,16 +112,16 @@ test.describe('dataset', () => {
     await toggleButton.click();
 
     // When
-    const restoreButton = page.getByTestId(`dataset-action-restore-${mockData[1].uuid}`);
+    const restoreButton = page.getByTestId(`dataset-action-restore-${archived.uuid}`);
     await restoreButton.click();
     await toggleButton.click();
 
     // Then
-    await expect(page.getByText(mockData[1].query.uuid, { exact: true })).toBeVisible();
+    await expect(page.getByText(archived.query.uuid, { exact: true })).toBeVisible();
   });
   test('Keyboard: arrow keys move row focus and Enter opens the dataset page', async ({ page }) => {
     // Given
-    await mockApiSuccess(page, datasetPath, mockData);
+    await mockApiSuccess(page, datasetPath, [mockData[0]]);
     await page.goto('/dataset');
     await userIsLoggedIn(page);
 
@@ -210,7 +189,7 @@ test.describe('dataset', () => {
         { queryId: 'q-sample', sample: true, resultType: 'DATAFRAME_PFB' },
       ],
     };
-    await mockApiSuccess(page, datasetPath, [exported, mockData[1]]);
+    await mockApiSuccess(page, datasetPath, [exported, archived]);
     await page.goto('/dataset');
     await userIsLoggedIn(page);
 
@@ -220,7 +199,7 @@ test.describe('dataset', () => {
   });
   test('Rows without exports say so', async ({ page }) => {
     // Given
-    await mockApiSuccess(page, datasetPath, mockData);
+    await mockApiSuccess(page, datasetPath, [{ ...mockData[0], queries: [] }]);
     await page.goto('/dataset');
     await userIsLoggedIn(page);
 
@@ -497,7 +476,6 @@ const busyDataset = {
         picsureId: null,
         id: null,
       },
-      resourceUUID: mockData[0].query.resource.uuid,
     }),
   },
 };
@@ -695,7 +673,6 @@ test.describe('dataset/[uuid]', () => {
           '@type': 'GeneralQueryRequest',
           resourceCredentials: { BEARER_TOKEN: null },
           query: { select: [], expectedResultType: 'DATAFRAME' },
-          resourceUUID: mockData[0].query.resource.uuid,
         }),
       },
     };
@@ -719,17 +696,16 @@ test.describe('dataset/[uuid]', () => {
         ...mockData[0].query,
         query: JSON.stringify({
           query: {
-            categoryFilters: { [datasetDetails.paths.GENDER]: ['Undisclosed'] },
+            categoryFilters: { [SMOKING]: ['Current'] },
             numericFilters: {},
             requiredFields: [],
             anyRecordOf: [],
             anyRecordOfMulti: [],
-            fields: [datasetDetails.paths.HEIGHT],
+            fields: [AGE],
             crossCountFields: [],
             variantInfoFilters: [],
             expectedResultType: 'DATAFRAME',
           },
-          resourceUUID: mockData[0].query.resource.uuid,
         }),
       },
     };
@@ -757,17 +733,16 @@ test.describe('dataset/[uuid]', () => {
         ...mockData[0].query,
         query: JSON.stringify({
           query: {
-            categoryFilters: { [datasetDetails.paths.GENDER]: ['Undisclosed'] },
+            categoryFilters: { [SMOKING]: ['Current'] },
             numericFilters: {},
             requiredFields: [],
             anyRecordOf: [],
             anyRecordOfMulti: [],
-            fields: [datasetDetails.paths.HEIGHT],
+            fields: [AGE],
             crossCountFields: [],
             variantInfoFilters: [],
             expectedResultType: 'DATAFRAME',
           },
-          resourceUUID: mockData[0].query.resource.uuid,
         }),
       },
     };
@@ -784,12 +759,8 @@ test.describe('dataset/[uuid]', () => {
     await page.waitForURL('**/explorer');
 
     // Then
-    await expect(
-      page.getByTestId(`results-filter-item-${datasetDetails.paths.GENDER}`),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId(`results-export-item-${datasetDetails.paths.HEIGHT}`),
-    ).toBeVisible();
+    await expect(page.getByTestId(`results-filter-item-${SMOKING}`)).toBeVisible();
+    await expect(page.getByTestId(`results-export-item-${AGE}`)).toBeVisible();
   });
 
   test('Restore Filters confirms, shows success toast, and navigates to explorer', async ({
@@ -814,17 +785,29 @@ test.describe('dataset/[uuid]', () => {
     await expect(page).toHaveURL(new RegExp('/explorer'));
   });
   test.describe('restoring a filter the user lacks consent for', () => {
-    const { GENDER, HEIGHT, SEX } = datasetDetails.paths;
+    // Like the first dataset, but filtering on a study the user has no consent for
+    const [deniedFilter] = deniedFilterTree.children;
+    const DENIED = deniedFilter.id;
+    const deniedDataset = datasetRecord(mockData[0].uuid, mockData[0].query.uuid, 'denied', 0, {
+      select: [AGE],
+      phenotypicClause: {
+        phenotypicFilterType: 'FILTER',
+        conceptPath: DENIED,
+        not: false,
+        values: deniedFilter.categoryValues,
+      },
+    });
+    const active = conceptOf('RIAGENDR');
     const datasetUrl = new RegExp(`/dataset/${mockData[0].uuid}$`);
     const activeFilter = {
       uuid: 'active-filter',
-      id: SEX,
+      id: active.conceptPath,
       filterType: 'Categorical',
       displayType: 'restrict',
-      variableName: 'SEX',
+      variableName: active.variable.display,
       allowFiltering: true,
-      dataset: 'phs001',
-      categoryValues: ['MALE'],
+      dataset: active.study.ref,
+      categoryValues: ['Male'],
     };
 
     async function confirmRestore(page: Page) {
@@ -836,12 +819,7 @@ test.describe('dataset/[uuid]', () => {
     }
 
     test.beforeEach(async ({ page }) => {
-      // The saved query's filter now belongs to a study the user has no consent for
-      await mockDictionaryAPI(page, `${conceptsDetailPath}/*`, {
-        ...datasetDetails.concepts,
-        [GENDER]: { ...datasetDetails.concepts[GENDER], dataset: 'denied-study' },
-      });
-      await mockApiSuccess(page, `${datasetPath}/${mockData[0].uuid}`, mockData[0]);
+      await mockApiSuccess(page, `${datasetPath}/${deniedDataset.uuid}`, deniedDataset);
       await page.addInitScript((filter) => {
         sessionStorage.setItem(
           'filterTree',
@@ -880,9 +858,9 @@ test.describe('dataset/[uuid]', () => {
 
       await expect(page).toHaveURL(/\/explorer$/);
       await expect(page.getByTestId('toast-root')).toHaveAttribute('data-type', 'success');
-      await expect(page.getByTestId(`results-export-item-${HEIGHT}`)).toBeVisible();
-      await expect(page.getByTestId(`results-filter-item-${GENDER}`)).toHaveCount(0);
-      await expect(page.getByTestId(`results-filter-item-${SEX}`)).toHaveCount(0);
+      await expect(page.getByTestId(`results-export-item-${AGE}`)).toBeVisible();
+      await expect(page.getByTestId(`results-filter-item-${DENIED}`)).toHaveCount(0);
+      await expect(page.getByTestId(`results-filter-item-${active.conceptPath}`)).toHaveCount(0);
       await expect(page.getByTestId('explorer-filter-warning')).toBeHidden();
     });
 
@@ -892,7 +870,7 @@ test.describe('dataset/[uuid]', () => {
       const consentsHeld = new Promise<void>((resolve) => (sendConsents = resolve));
       await page.route('*/**/psama/user/me/consents', async (route) => {
         await consentsHeld;
-        await route.fulfill({ json: { consents: mockConsents } });
+        await route.fulfill({ json: { consents: userConsents } });
       });
       await page.goto(`/dataset/${mockData[0].uuid}`);
       await userIsLoggedIn(page);
@@ -923,18 +901,9 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.locator('#results-panel')).toBeVisible();
 
     // Then
-    await expect(
-      page.getByTestId(`results-filter-item-${datasetDetails.paths.GENDER}`),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId(`results-export-item-${datasetDetails.paths.GENDER}`),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId(`results-export-item-${datasetDetails.paths.HEIGHT}`),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId(`results-export-item-${datasetDetails.paths.WEIGHT}`),
-    ).toBeVisible();
+    await expect(page.getByTestId(`results-filter-item-${SMOKING}`)).toBeVisible();
+    await expect(page.getByTestId(`results-export-item-${AGE}`)).toBeVisible();
+    await expect(page.getByTestId(`results-export-item-${BMI}`)).toBeVisible();
   });
   test('Restore Filters modal shows warning when existing filters are present', async ({
     page,
@@ -996,39 +965,17 @@ test.describe('dataset/[uuid]', () => {
     await expect(page).toHaveURL(new RegExp('/explorer'));
   });
   test('Restore Filters for AnyRecordOf uses tree children as concept paths', async ({ page }) => {
-    // Given — archived dataset has an ANY_RECORD_OF filter on \\phs001\\
-    const anyRecordOfDataset = mockData[1];
-    const anyRecordOfConceptPath = '\\phs001\\';
-    const treeResponse = {
-      conceptPath: anyRecordOfConceptPath,
-      name: 'phs001',
-      display: 'Study phs001',
-      dataset: 'phs001',
-      allowFiltering: false,
-      type: 'AnyRecordOf',
-      children: [
-        {
-          conceptPath: '\\phs001\\demographics\\',
-          name: 'demographics',
-          display: 'Demographics',
-          dataset: 'phs001',
-          allowFiltering: true,
-          type: 'Categorical',
-          children: [],
-        },
-        {
-          conceptPath: '\\phs001\\vitals\\',
-          name: 'vitals',
-          display: 'Vitals',
-          dataset: 'phs001',
-          allowFiltering: true,
-          type: 'Continuous',
-          children: [],
-        },
-      ],
-    };
+    // Given — a dataset with an ANY_RECORD_OF filter on a folder
+    const folder = hierarchyResponse[1];
+    const anyRecordOfDataset = datasetRecord(mockData[0].uuid, 'any-record', 'any record', 0, {
+      select: [],
+      phenotypicClause: {
+        phenotypicFilterType: 'ANY_RECORD_OF',
+        conceptPath: folder.conceptPath,
+        not: false,
+      },
+    });
     await mockApiSuccess(page, `${datasetPath}/${anyRecordOfDataset.uuid}`, anyRecordOfDataset);
-    await mockApiSuccess(page, `${conceptTreePath}/**`, treeResponse);
 
     // When — restore filters
     await page.goto(`/dataset/${anyRecordOfDataset.uuid}`);
@@ -1043,7 +990,7 @@ test.describe('dataset/[uuid]', () => {
     await expect(page.locator('#results-panel')).toBeVisible();
 
     // Then — the AnyRecordOf filter appears in the result panel
-    await expect(page.getByTestId(`results-filter-item-${anyRecordOfConceptPath}`)).toBeVisible();
+    await expect(page.getByTestId(`results-filter-item-${folder.conceptPath}`)).toBeVisible();
   });
 
   test('Copy button on queryId shows popup', async ({ page }) => {

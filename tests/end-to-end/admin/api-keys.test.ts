@@ -1,62 +1,17 @@
 import { expect, type BrowserContext, type Route } from '@playwright/test';
 import { test, mockApiSuccess, mockApiSuccessByMethod } from '../custom-context';
 import { expectUniqueIds, userIsLoggedIn } from '../utils';
-import { picsureUser, userTypes } from '../../support/mock-data';
+import {
+  activeKey,
+  apiKeyPage,
+  expiredKey,
+  mintedKey,
+  revokedKey,
+} from '../../support/data/apiKeys';
+import { picsureUser, userTypes } from '../../support/data/users';
 import type { ApiKeyMetadata } from '../../../src/lib/admin/apiKeys/model';
 
-const FAKE_KEY = 'picsure_FAKE-TEST-FIXTURE-VALUE-0000000000000000000';
-
-const activeKey: ApiKeyMetadata = {
-  uuid: 'uuid-active',
-  displayPrefix: 'abc12345',
-  keyType: 'USER',
-  name: 'Alice',
-  email: 'alice@example.org',
-  createdAt: '2026-01-01T00:00:00Z',
-  expiresAt: '2099-01-01T00:00:00Z',
-  revokedAt: null,
-  lastUsedAt: '2026-06-01T00:00:00Z',
-};
-
-const revokedKey: ApiKeyMetadata = {
-  uuid: 'uuid-revoked',
-  displayPrefix: 'def67890',
-  keyType: 'PLATFORM',
-  name: 'Pipeline',
-  email: 'ops@example.org',
-  createdAt: '2026-02-01T00:00:00Z',
-  expiresAt: null,
-  revokedAt: '2026-03-01T00:00:00Z',
-  lastUsedAt: null,
-};
-
-const expiredKey: ApiKeyMetadata = {
-  uuid: 'uuid-expired',
-  displayPrefix: 'ghi13579',
-  keyType: 'USER',
-  name: null,
-  email: null,
-  createdAt: '2025-01-01T00:00:00Z',
-  expiresAt: '2025-06-01T00:00:00Z',
-  revokedAt: null,
-  lastUsedAt: null,
-};
-
-const keyPage = (keys: ApiKeyMetadata[]) => ({
-  keys,
-  totalCount: keys.length,
-  page: 0,
-  size: 10,
-});
-
-const mintedResponse = {
-  apiKey: FAKE_KEY,
-  uuid: 'uuid-new',
-  displayPrefix: 'zzz99999',
-  keyType: 'PLATFORM',
-  expiresAt: null,
-};
-
+const mintedResponse = mintedKey('PLATFORM');
 const API_KEYS_TAB = '/admin/configuration?tab=api-keys';
 
 test.use({ storageState: 'tests/end-to-end/.auth/superUser.json' });
@@ -70,7 +25,7 @@ async function routeByKeyType(
 ) {
   await context.route('**/psama/apiKey?*', (route: Route) => {
     const keyType = new URL(route.request().url()).searchParams.get('keyType');
-    return route.fulfill({ json: keyPage(keyType === 'PLATFORM' ? platform : user) });
+    return route.fulfill({ json: apiKeyPage(keyType === 'PLATFORM' ? platform : user) });
   });
 }
 
@@ -86,16 +41,16 @@ test.describe('api keys list', () => {
 
     // Then
     const platformTable = page.getByTestId('admin-api-key-platform-table');
-    await expect(platformTable).toContainText('picsure_p_def67890…');
+    await expect(platformTable).toContainText(`picsure_p_${revokedKey.displayPrefix}…`);
     await expect(platformTable).toContainText('Revoked');
-    await expect(platformTable).not.toContainText('picsure_u_abc12345…');
+    await expect(platformTable).not.toContainText(`picsure_u_${activeKey.displayPrefix}…`);
 
     const userTable = page.getByTestId('admin-api-key-user-table');
-    await expect(userTable).toContainText('picsure_u_abc12345…');
-    await expect(userTable).toContainText('picsure_u_ghi13579…');
+    await expect(userTable).toContainText(`picsure_u_${activeKey.displayPrefix}…`);
+    await expect(userTable).toContainText(`picsure_u_${expiredKey.displayPrefix}…`);
     await expect(userTable).toContainText('Active');
     await expect(userTable).toContainText('Expired');
-    await expect(userTable).not.toContainText('picsure_p_def67890…');
+    await expect(userTable).not.toContainText(`picsure_p_${revokedKey.displayPrefix}…`);
     await expectUniqueIds(page);
   });
 
@@ -103,7 +58,7 @@ test.describe('api keys list', () => {
     // Given
     await routeByKeyType(context, [], [{ ...activeKey }]);
     await context.route('**/psama/apiKey?*keyType=USER*', (route: Route) =>
-      route.fulfill({ json: { ...keyPage([activeKey]), totalCount: 42 } }),
+      route.fulfill({ json: { ...apiKeyPage([activeKey]), totalCount: 42 } }),
     );
     await page.goto(API_KEYS_TAB);
     await userIsLoggedIn(page);
@@ -125,7 +80,7 @@ test.describe('revoke flow', () => {
         keyType === 'USER'
           ? [revoked ? { ...activeKey, revokedAt: '2026-07-14T00:00:00Z' } : activeKey]
           : [];
-      return route.fulfill({ json: keyPage(userKeys) });
+      return route.fulfill({ json: apiKeyPage(userKeys) });
     });
     await page.route('**/psama/apiKey/*/revoke', (route: Route) => {
       revoked = true;
@@ -135,19 +90,20 @@ test.describe('revoke flow', () => {
     await userIsLoggedIn(page);
 
     // When
-    await page.getByTestId('admin-api-key-revoke-uuid-active-trigger').click();
-    const dialog = page.getByTestId('admin-api-key-revoke-uuid-active');
+    await page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}-trigger`).click();
+    const dialog = page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}`);
     await expect(dialog).toContainText('permanent and cannot be undone');
     const putRequest = page.waitForRequest(
       (request) =>
-        request.method() === 'PUT' && request.url().includes('/psama/apiKey/uuid-active/revoke'),
+        request.method() === 'PUT' &&
+        request.url().includes(`/psama/apiKey/${activeKey.uuid}/revoke`),
     );
     await dialog.getByRole('button', { name: 'Revoke' }).click();
 
     // Then
     await putRequest;
     await expect(page.getByTestId('admin-api-key-user-table')).toContainText('Revoked');
-    await expect(page.getByTestId('admin-api-key-revoke-uuid-active-trigger')).toHaveCount(0);
+    await expect(page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}-trigger`)).toHaveCount(0);
   });
 
   test('Cancelling the confirmation does not revoke', async ({ page }) => {
@@ -161,8 +117,8 @@ test.describe('revoke flow', () => {
     await userIsLoggedIn(page);
 
     // When
-    await page.getByTestId('admin-api-key-revoke-uuid-active-trigger').click();
-    const dialog = page.getByTestId('admin-api-key-revoke-uuid-active');
+    await page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}-trigger`).click();
+    const dialog = page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}`);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     // Then
@@ -187,7 +143,9 @@ test.describe('mint platform key flow', () => {
     // Then
     const reveal = page.getByTestId('admin-api-key-minted');
     await expect(reveal).toBeVisible();
-    await expect(reveal.getByTestId('admin-api-key-minted-value')).toHaveText(FAKE_KEY);
+    await expect(reveal.getByTestId('admin-api-key-minted-value')).toHaveText(
+      mintedResponse.apiKey,
+    );
     // the modal portals its content, so locate the warning by test id rather than a scoped role
     await expect(page.getByTestId('admin-api-key-minted-warning')).toContainText(
       /shown only once/i,
@@ -245,7 +203,7 @@ test.describe('mint platform key flow', () => {
     await expect(page.getByTestId('admin-api-key-mint')).toBeVisible();
 
     // And once it resolves the key is revealed, not lost
-    await expect(page.getByTestId('admin-api-key-minted-value')).toHaveText(FAKE_KEY);
+    await expect(page.getByTestId('admin-api-key-minted-value')).toHaveText(mintedResponse.apiKey);
   });
 
   test('Shows the backend message inline when minting fails', async ({ page }) => {
@@ -334,7 +292,9 @@ test.describe('Admin on API Keys tab', () => {
     await page.goto(API_KEYS_TAB);
 
     // Then
-    await expect(page.getByTestId('admin-api-key-user-table')).toContainText('picsure_u_abc12345…');
+    await expect(page.getByTestId('admin-api-key-user-table')).toContainText(
+      `picsure_u_${activeKey.displayPrefix}…`,
+    );
     await expect(page).toHaveURL(/\/admin\/configuration\?tab=api-keys$/);
   });
 
@@ -346,6 +306,6 @@ test.describe('Admin on API Keys tab', () => {
     // Then
     await expect(page.getByTestId('admin-top-admin-required')).toBeVisible();
     await expect(page.getByTestId('admin-api-key-mint-trigger')).toBeDisabled();
-    await expect(page.getByTestId('admin-api-key-revoke-uuid-active-trigger')).toBeDisabled();
+    await expect(page.getByTestId(`admin-api-key-revoke-${activeKey.uuid}-trigger`)).toBeDisabled();
   });
 });

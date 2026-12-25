@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '../../custom-context';
+import { details } from '../../../support/data/explore';
 import { AdvancedFilteringPage } from './advanced-filtering-page';
 import { tones } from '#lib/ui/surface.ts';
 
@@ -30,7 +31,9 @@ test.describe('Advanced Query Builder - Core Features', () => {
 
   test('AF-CORE-004: Filter metadata displays study and dataset on one line', async ({ page }) => {
     const firstFilterCard = afPage.getFilterCard(afPage.filterNames[0]);
-    await expect(firstFilterCard).toContainText('Study: TDS, Dataset: some_name_for_the_table');
+    await expect(firstFilterCard).toContainText(
+      `Study: ${details[0].studyAcronym}, Dataset: ${details[0].table.display}`,
+    );
 
     await afPage.closeModal();
     await page.evaluate(() => {

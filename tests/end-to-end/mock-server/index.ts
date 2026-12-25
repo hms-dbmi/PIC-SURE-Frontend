@@ -6,246 +6,25 @@
  * Run with `npm run mock-api`, then enable the matching proxy in vite.config.ts (already
  * wired up) so `/picsure` and `/psama` requests reach this server instead of failing.
  *
- * Responses are built from tests/support/mock-data.ts so dev and e2e stay backed by the
- * same fixtures. Coverage favors "good enough to click through the app" over exactly
- * replicating backend business logic (search relevance, filter math, real query execution).
+ * What it answers with comes from tests/support/data, which the tests use too. Coverage favors
+ * "good enough to click through the app" over replicating backend business logic.
  */
 import { createServer } from 'node:http';
 import { Picsure, Psama } from '../../../src/lib/api/paths';
-import {
-  datasetDetails,
-  searchResults,
-  facetsResponse,
-  detailResponseCat,
-  hierarchyResponse,
-  mockDashboard,
-  mockConsents,
-  mockToken,
-  picsureUser,
-  userTypes,
-  geneValues,
-  geneValuesPage2,
-  geneValuesPage3,
-  variantDataAggregate,
-  variantDataFull,
-  newDatasetResponse,
-  availableDatasetResponse,
-} from '../../support/mock-data';
+import { mockToken, picsureUser, userTypes } from '../../support/data/users';
+import { userConsents } from '../../support/data/catalog';
 import { on, json, text, noContent, dispatch } from './router';
 import { state, nextId } from './state';
-import type { Indexable } from '../../../src/lib/utils/objects';
+// Each registers its own routes.
+import './dictionary';
+import './query';
+import './banners';
+import './apiKeys';
+import './openapi';
 
 const PORT = Number(process.env.MOCK_API_PORT ?? 9000);
 
 const path = (p: string) => `/${p}`;
-
-// Both Concept.Detail and Concept.Tree key their fixtures by concept path, but the
-// request body only sometimes carries one - fall back to matching on :dataset, then to
-// a fixed default, so every dataset renders something while browsing locally.
-function lookupConcept(
-  map: Indexable,
-  conceptPath: string | undefined,
-  dataset: string,
-  fallback: unknown,
-) {
-  const byPath = conceptPath ? map[conceptPath] : undefined;
-  const byDataset = Object.values(map).find((c) => (c as { dataset?: string }).dataset === dataset);
-  return byPath ?? byDataset ?? fallback;
-}
-
-/* ---------------------------------------------------------------------------------------
- * Dictionary / search / facets
- * ------------------------------------------------------------------------------------- */
-
-on('POST', path(Picsure.Concepts), ({ res }) => {
-  // Real relevance ranking/filtering isn't reproduced - always return the same fixture
-  // page, which is enough to render the results table while browsing locally.
-  json(res, searchResults);
-});
-
-on('POST', path(Picsure.Facets), ({ res }) => {
-  json(res, facetsResponse);
-});
-
-on('POST', path(`${Picsure.Concept.Detail}/:dataset`), ({ params, body, res }) => {
-  const conceptPath = typeof body === 'string' ? body : undefined;
-  json(res, lookupConcept(datasetDetails.concepts, conceptPath, params.dataset, detailResponseCat));
-});
-
-on('POST', path(`${Picsure.Concept.Hierarchy}/:dataset`), ({ res }) => {
-  json(res, hierarchyResponse);
-});
-
-on('POST', path(`${Picsure.Concept.Tree}/:dataset`), ({ params, body, res }) => {
-  const conceptPath = typeof body === 'string' ? body : undefined;
-  const fallback = Object.values(datasetDetails.tree)[0];
-  json(res, lookupConcept(datasetDetails.tree, conceptPath, params.dataset, fallback));
-});
-
-on('GET', path(Picsure.Concept.Tree), ({ res }) => {
-  json(res, Object.values(datasetDetails.tree));
-});
-
-on('GET', path(`${Picsure.DashboardDrawer}/:datasetId`), ({ params, res }) => {
-  const row = mockDashboard.rows.find((r) => r.dataset_id === params.datasetId);
-  json(res, row ?? mockDashboard.rows[0]);
-});
-
-on('GET', path(Picsure.Dashboard), ({ res }) => {
-  json(res, mockDashboard);
-});
-
-on('GET', path(Picsure.SearchValues), ({ query, res }) => {
-  const page = query.get('page') ?? '1';
-  const byPage: Record<string, unknown> = {
-    '1': geneValues,
-    '2': geneValuesPage2,
-    '3': geneValuesPage3,
-  };
-  json(res, byPage[page] ?? { results: [], page: Number(page), total: geneValues.total });
-});
-
-/* ---------------------------------------------------------------------------------------
- * Query execution (cross counts, patient counts, variant counts/export, dataframe export)
- * ------------------------------------------------------------------------------------- */
-
-interface QueryV3SyncBody {
-  query?: { expectedResultType?: string };
-}
-
-function crossCountMap(): Record<string, string> {
-  return {
-    '\\_studies_consents\\': '458917 ±3',
-    '\\_studies_consents\\open_access-1000Genomes\\': '6267',
-    '\\_studies_consents\\phs001\\': '12 ±3',
-  };
-}
-
-function handleQuerySync({
-  body,
-  res,
-}: {
-  body: unknown;
-  res: import('node:http').ServerResponse;
-}) {
-  const expectedResultType = (body as QueryV3SyncBody | undefined)?.query?.expectedResultType;
-  switch (expectedResultType) {
-    case 'COUNT':
-      json(res, 4217);
-      return;
-    case 'CROSS_COUNT':
-    case 'OBSERVATION_CROSS_COUNT':
-      json(res, crossCountMap());
-      return;
-    case 'VARIANT_COUNT_FOR_QUERY':
-      json(res, { count: 42 });
-      return;
-    case 'AGGREGATE_VCF_EXCERPT':
-      text(res, variantDataAggregate);
-      return;
-    case 'VCF_EXCERPT':
-      text(res, variantDataFull);
-      return;
-    default:
-      json(res, {});
-  }
-}
-
-on('POST', path(Picsure.QuerySync), handleQuerySync);
-on('POST', path(Picsure.QueryOpenSync), handleQuerySync);
-
-on('POST', path(Picsure.Visualization.Distributions), ({ res }) => {
-  json(res, {
-    categoricalData: [
-      {
-        conceptPath: datasetDetails.paths.GENDER,
-        title: 'STUDY123: GENDER',
-        continuous: false,
-        categoricalMap: {
-          Male: { count: 120, display: '120', variance: null },
-          Female: { count: 130, display: '130', variance: null },
-          Undisclosed: { count: 5, display: '5', variance: null },
-        },
-        obfuscated: false,
-        xaxisName: 'GENDER',
-        yaxisName: 'Number of Participants',
-        chartWidth: 500,
-        chartHeight: 600,
-      },
-    ],
-    continuousData: [
-      {
-        conceptPath: datasetDetails.paths.HEIGHT,
-        title: 'STUDY123: HEIGHT',
-        continuous: true,
-        continuousMap: {
-          '0.0 - 100.0': { count: 40, display: '40', variance: null },
-          '100.0 - 200.0': { count: 90, display: '90', variance: null },
-          '200.0 - 300.0': { count: 35, display: '35', variance: null },
-        },
-        obfuscated: false,
-        xaxisName: 'HEIGHT',
-        yaxisName: 'Number of Participants',
-        chartWidth: 500,
-        chartHeight: 600,
-      },
-    ],
-  });
-});
-
-on('POST', path(Picsure.Query), ({ res }) => {
-  json(res, { ...newDatasetResponse, picsureResultId: nextId() });
-});
-
-on('GET', path(`${Picsure.Query}/:id/status`), ({ res }) => {
-  json(res, availableDatasetResponse);
-});
-
-on('GET', path(`${Picsure.Query}/:id/result`), ({ res }) => {
-  text(res, variantDataAggregate);
-});
-
-on('GET', path(`${Picsure.Query}/:id/signed-url`), ({ res }) => {
-  json(res, { signedUrl: 'https://example.invalid/mock-export/signed-url' });
-});
-
-/* ---------------------------------------------------------------------------------------
- * Saved datasets
- * ------------------------------------------------------------------------------------- */
-
-on('GET', path(Picsure.NamedDataSet), ({ res }) => {
-  json(res, state.datasets);
-});
-
-on('GET', path(`${Picsure.NamedDataSet}/:uuid`), ({ params, res }) => {
-  const found = state.datasets.find((d) => d.uuid === params.uuid);
-  json(res, found ?? state.datasets[0]);
-});
-
-on('POST', path(Picsure.NamedDataSet), ({ body, res }) => {
-  const request = body as { queryId?: string; name?: string };
-  const created = structuredClone(state.datasets[0]);
-  created.uuid = nextId();
-  created.name = request.name ?? created.name;
-  created.archived = false;
-  state.datasets.push(created);
-  json(res, created);
-});
-
-on('PUT', path(`${Picsure.NamedDataSet}/:uuid`), ({ params, body, res }) => {
-  const index = state.datasets.findIndex((d) => d.uuid === params.uuid);
-  const update = body as { name?: string; archived?: boolean };
-  if (index === -1) {
-    json(res, { error: 'dataset not found' }, 404);
-    return;
-  }
-  state.datasets[index] = {
-    ...state.datasets[index],
-    ...(update.name !== undefined ? { name: update.name } : {}),
-    ...(update.archived !== undefined ? { archived: update.archived } : {}),
-  };
-  json(res, state.datasets[index]);
-});
 
 /* ---------------------------------------------------------------------------------------
  * Configuration (both the runtime config the app reads and the admin CRUD screens)
@@ -287,7 +66,7 @@ on('DELETE', path(`${Picsure.Configuration.Admin}/:uuid`), ({ params, res }) => 
  * Real OAuth redirects (Auth0/Okta/Fence/RAS) go to a real external IDP and can't be
  * satisfied by a local mock - use the MOCK provider (src/lib/auth/providers/MOCK.ts) instead, or
  * skip the login UI entirely and seed a session from the browser console:
- *   localStorage.setItem('token', '<mockToken from mock-data.ts>')
+ *   localStorage.setItem('token', '<mockToken from tests/support/data/users.ts>')
  * then reload - psama/user/me below will answer as picsureUser either way.
  *
  * To log in as something other than the default fully-privileged picsureUser - useful for
@@ -319,7 +98,8 @@ on('GET', path(Psama.User.Refresh), ({ res }) => {
 });
 
 on('GET', path(Psama.User.Consents), ({ res }) => {
-  json(res, { consents: mockConsents });
+  // The same for every persona: the dictionary reads an empty list as "no consent filter".
+  json(res, { consents: userConsents });
 });
 
 on('GET', path(Psama.User.Logout), ({ res }) => {
@@ -479,11 +259,14 @@ on('POST', path('psama/token/identity'), ({ body, res }) => {
   json(res, { verified: sub !== null, sub });
 });
 
-const server = createServer((req, res) => {
-  void dispatch(req, res);
-});
+// Only when run directly: mock-server.test.ts imports the routes without opening the port.
+if (process.argv[1] === import.meta.filename) {
+  const server = createServer((req, res) => {
+    void dispatch(req, res);
+  });
 
-server.listen(PORT, () => {
-  console.log(`[mock-api] listening on http://localhost:${PORT}`);
-  console.log('[mock-api] enable the proxy block in vite.config.ts, then run `npm run dev`');
-});
+  server.listen(PORT, () => {
+    console.log(`[mock-api] listening on http://localhost:${PORT}`);
+    console.log('[mock-api] enable the proxy block in vite.config.ts, then run `npm run dev`');
+  });
+}

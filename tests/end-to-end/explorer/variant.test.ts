@@ -1,16 +1,14 @@
 import { expect, type Page } from '@playwright/test';
-import { mockApiSuccess, test, mockApiConfig, mockQuerySync } from '../custom-context';
 import {
-  geneValues,
-  variantDataAggregate,
-  variantDataFull,
-  conceptsDetailPath,
-  detailResponseCat,
-  facetResultPath,
-  facetsResponse,
-  searchResults as mockData,
-  searchResultPath,
-} from '../../support/mock-data';
+  mockApiSuccess,
+  test,
+  mockApiConfig,
+  mockQuerySync,
+  mockConceptLookups,
+} from '../custom-context';
+import { facetsResponse, searchResults as mockData } from '../../support/data/explore';
+import { geneValues, variantDataAggregate, variantDataFull } from '../../support/data/genomic';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { getOption, clickNthFilterIcon, userIsLoggedIn, chooseGenomicFilterType } from '../utils';
 
 const SyncQueryPath = '*/**/picsure/hpds/auth/query/sync';
@@ -35,6 +33,7 @@ test.describe('variant explorer', () => {
         ],
       });
       await mockApiSuccess(page, SyncQueryPath, '9999');
+      await mockConceptLookups(page);
       await mockApiSuccess(page, '*/**/picsure/dictionary/facets', facetsResponse);
       // Add genomic filter steps
       await page.goto('/explorer');
@@ -215,14 +214,10 @@ test.describe('variant explorer', () => {
     // api/config mock of its own; without one requests fall through to the real,
     // unmocked /api/config endpoint.
     await mockApiConfig(page);
+    await mockConceptLookups(page);
     await mockQuerySync(page, successResults);
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 

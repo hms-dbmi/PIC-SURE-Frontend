@@ -48,33 +48,13 @@ import {
 } from '#lib/api/picsure/banners.ts';
 import { toaster } from '#lib/ui/toaster.ts';
 import type { ManagedBanner } from '#lib/banners/model/banner.ts';
+import { managedBanner } from '../../../../../tests/support/data/banners';
 
-const base: ManagedBanner = {
+const base = managedBanner({
   uuid: '11111111-1111-1111-1111-111111111111',
-  status: 'PUBLISHED',
-  lifecycle: 'ACTIVE',
   htmlContent: '<p>System <strong>maintenance</strong> tonight</p>',
-  title: 'Maintenance',
-  appearance: 'WARNING',
-  icon: 'WARNING',
   dismissible: false,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
-  pageTargets: [{ kind: 'ALL' }],
-  startAt: '2026-08-27T12:00:00Z',
-  endAt: null,
-  priority: 1,
-  presentationHash: 'hash',
-  createdAt: '2026-08-27T11:00:00Z',
-  createdBy: 'creator-id',
-  updatedAt: '2026-08-27T12:00:00Z',
-  updatedBy: 'admin-id',
-  publishedAt: '2026-08-27T12:00:00Z',
-  publishedBy: 'admin-id',
-  disabledAt: null,
-  disabledBy: null,
-  restoredFromUuid: null,
-};
+});
 
 const scheduled: ManagedBanner = {
   ...base,
@@ -714,7 +694,7 @@ describe('BannerManagementView', () => {
       'Audience: Everyone',
     );
     expect(document.getElementById(`banner-${base.uuid}-details`)).toHaveTextContent(
-      'Last changed by admin-id',
+      `Last changed by ${base.updatedBy}`,
     );
     expect(screen.queryByRole('region', { name: 'Maintenance' })).not.toBeInTheDocument();
     await fireEvent.click(details[1]);

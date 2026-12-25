@@ -9,38 +9,12 @@ vi.mock('#lib/api/picsure/banners.ts', () => ({
 }));
 
 import { BannerQueue } from '#lib/banners/queue.svelte.ts';
-import type { ManagedBanner } from '#lib/banners/model/banner.ts';
 import { disableBanner, getManagedBanners, reorderBanners } from '#lib/api/picsure/banners.ts';
 import { toaster } from '#lib/ui/toaster.ts';
+import { managedBanner } from '../../../tests/support/data/banners';
 
-function published(uuid: string, priority: number, text: string): ManagedBanner {
-  return {
-    uuid,
-    htmlContent: `<p>${text}</p>`,
-    title: null,
-    appearance: 'PRIMARY',
-    icon: 'NONE',
-    dismissible: true,
-    audience: 'EVERYONE',
-    placement: 'SITE_TOP',
-    pageTargets: [{ kind: 'ALL' }],
-    priority,
-    presentationHash: `hash-${uuid}`,
-    status: 'PUBLISHED',
-    lifecycle: 'ACTIVE',
-    startAt: '2026-08-27T12:00:00Z',
-    endAt: null,
-    createdAt: '2026-08-27T12:00:00Z',
-    createdBy: 'admin-id',
-    updatedAt: '2026-08-27T12:00:00Z',
-    updatedBy: 'admin-id',
-    publishedAt: '2026-08-27T12:00:00Z',
-    publishedBy: 'admin-id',
-    disabledAt: null,
-    disabledBy: null,
-    restoredFromUuid: null,
-  };
-}
+const published = (uuid: string, priority: number, text: string) =>
+  managedBanner({ uuid, priority, title: null, htmlContent: `<p>${text}</p>` });
 
 const first = published('a', 1, 'Maintenance');
 const second = published('b', 2, 'New dataset');

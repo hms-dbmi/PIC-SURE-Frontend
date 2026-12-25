@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 import { test, mockApiConfig } from '../custom-context';
-import { facetResultPath, searchResultPath } from '../../support/mock-data';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 
 // a real 429 from the gateway, so the message has to survive the API client, the state and the components

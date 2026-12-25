@@ -70,7 +70,7 @@ export default defineConfig(async ({ mode }) => {
     } satisfies ViteUserConfig['test'],
     server: {
       // Forwards to `npm run mock-api` (tests/end-to-end/mock-server), which serves fixture
-      // data from tests/support/mock-data.ts so `npm run dev` has something to talk to.
+      // data from tests/support/data so `npm run dev` has something to talk to.
       // The double-slash variants cover VITE_ORIGIN values with a trailing slash (see
       // config/server/cache.ts, which builds `${ORIGIN}/${path}`). Dev-only: this never applies to
       // Playwright's build+preview run (mode 'test'), which mocks routes per-test instead.

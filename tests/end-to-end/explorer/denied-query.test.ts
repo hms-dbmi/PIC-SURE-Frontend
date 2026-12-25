@@ -1,14 +1,8 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import {
-  countResultPath,
-  deniedFilterTree,
-  facetResultPath,
-  facetsResponse,
-  searchResultPath,
-  searchResults,
-} from '../../support/mock-data';
+import { deniedFilterTree, facetsResponse, searchResults } from '../../support/data/explore';
+import { countResultPath, facetResultPath, searchResultPath } from '../../support/paths';
 
 // null when nothing is stored, which is all a forbidden logout leaves until the stores are reset
 function storedFilterIds(page: Page) {
@@ -83,7 +77,7 @@ test.describe('Logout from a rejected query', () => {
     await page.goto('/discover/distributions');
 
     await expect(page).toHaveURL(/\/login$/);
-    expect(await storedFilterIds(page)).toEqual(['\\denied-study\\variable\\']);
+    expect(await storedFilterIds(page)).toEqual([deniedFilterTree.children[0].id]);
   });
 
   test('keeps saved filters when Discover’s distributions are forbidden on an open explorer', async ({
@@ -104,7 +98,7 @@ test.describe('Logout from a rejected query', () => {
     await page.goto('/discover/distributions');
 
     await expect(page).toHaveURL(/\/login$/);
-    expect(await storedFilterIds(page)).toEqual(['\\denied-study\\variable\\']);
+    expect(await storedFilterIds(page)).toEqual([deniedFilterTree.children[0].id]);
   });
 
   test('clears saved filters when the explorer’s distributions are forbidden', async ({ page }) => {
@@ -128,6 +122,6 @@ test.describe('Logout from a rejected query', () => {
     await page.goto('/explorer');
 
     await expect(page).toHaveURL(/\/login\?/);
-    expect(await storedFilterIds(page)).toEqual(['\\denied-study\\variable\\']);
+    expect(await storedFilterIds(page)).toEqual([deniedFilterTree.children[0].id]);
   });
 });
