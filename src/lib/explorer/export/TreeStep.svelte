@@ -35,8 +35,9 @@
         return node || undefined;
       }
 
-      // Search through children for matching concept path only if concept path starts with current
-      if (conceptPath.startsWith(node.conceptPath + '/')) {
+      // Search through children for matching concept path only if concept path starts with current.
+      // Paths end in a backslash, so one can't match a sibling whose name only starts the same.
+      if (conceptPath.startsWith(node.conceptPath)) {
         for (const child of node.children || []) {
           const result = getParentNode(child);
           if (result) {

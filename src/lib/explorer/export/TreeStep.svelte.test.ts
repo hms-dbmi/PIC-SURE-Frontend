@@ -23,6 +23,7 @@ vi.mock('#lib/query/counts/resultCounts.svelte.ts', () => ({
 import TreeStep from '#lib/explorer/export/TreeStep.svelte';
 import { exportState, mapSearchResultAsExport } from '#lib/explorer/export/export.svelte.ts';
 import type { SearchResult } from '#lib/api/picsure/dictionary.types.ts';
+import { allTrees, concepts, tree as treeFrom } from '../../../../tests/support/data/catalog';
 
 const concept = (conceptPath: string, children?: SearchResult[]) =>
   ({
@@ -56,6 +57,22 @@ describe('TreeStep', () => {
 
     expect(dictionary.getInitialTree).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('treeitem', { name: 'ds' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('loads a nested folder when the user opens it', async () => {
+    const { study, table, variable } = concepts[0];
+    dictionary.getInitialTree.mockResolvedValue(allTrees(1));
+    dictionary.getConceptTree.mockImplementation(
+      async (dataset: string, depth: number, conceptPath: string) =>
+        treeFrom(dataset, conceptPath, depth),
+    );
+    render(TreeStep);
+    await fireEvent.click(await screen.findByTestId(`ui-tree-toggle-${study.ref}-${study.ref}`));
+    expect(screen.queryByRole('treeitem', { name: variable.name })).toBeNull();
+
+    await fireEvent.click(screen.getByTestId(`ui-tree-toggle-${table.name}-${table.name}`));
+
+    expect(await screen.findByRole('treeitem', { name: variable.name })).toBeVisible();
   });
 
   it('loads the tree deep enough for the variables already selected', async () => {

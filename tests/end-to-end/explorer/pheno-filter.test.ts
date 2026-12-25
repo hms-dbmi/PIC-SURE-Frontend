@@ -524,8 +524,8 @@ test.describe('Add Filters', () => {
   });
 });
 test.describe('Any record of filter', () => {
-  // The folder that holds the first search result. Its tree starts at the study, so the app
-  // counts the folder itself along with the variables in it.
+  // The folder that holds the first search result. A folder can hold data of its own in HPDS, so
+  // the filter counts the folder itself along with the variables in it.
   const folder = hierarchyResponse[1];
   const counted = [folder, ...concepts]
     .map(({ conceptPath }) => conceptPath)
@@ -583,7 +583,9 @@ test.describe('Any record of filter', () => {
     await expect(h1).toBeVisible();
     await expect(h1).toHaveText(summary);
   });
-  test('Clicking the Any Record of filter modal has the correct variables', async ({ page }) => {
+  test('Clicking the Any Record of filter modal lists the folder, then its variables', async ({
+    page,
+  }) => {
     const addedFilter = page.getByTestId(/^results-filter-any-record-of-.*-trigger$/);
     await addedFilter.click();
     await expect(page.getByTestId('results-any-record-of-view')).toBeVisible();
