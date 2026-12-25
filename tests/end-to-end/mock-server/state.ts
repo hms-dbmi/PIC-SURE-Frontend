@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  datasets as datasetsSeed,
   roles as rolesSeed,
   connections as connectionsSeed,
   privileges as privilegesSeed,
@@ -11,13 +10,13 @@ import {
 // Loosely typed on purpose: handlers build partial rows (a create request plus a
 // generated uuid) that don't match the full fixture shape, and this is a mock, not a
 // place that needs compile-time guarantees about PSAMA's actual record shapes.
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
 // Mutable, in-memory copies of the mock-data.ts fixtures. Deep-cloned on boot so admin CRUD
 // (add/edit/delete a role, connection, etc.) can mutate freely without touching the shared
 // fixtures Playwright tests import from the same file, and resets on every server restart.
 export const state = {
-  datasets: structuredClone(datasetsSeed) as Row[],
+  datasets: [] as Row[], // seeded in query.ts, from the catalog,
   roles: structuredClone(rolesSeed) as Row[],
   connections: structuredClone(connectionsSeed) as Row[],
   privileges: structuredClone(privilegesSeed) as Row[],

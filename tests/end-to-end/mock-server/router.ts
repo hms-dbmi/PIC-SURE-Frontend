@@ -44,6 +44,11 @@ export function on(method: string, path: string, handler: Handler): void {
   routes.push({ method: method.toUpperCase(), source: path, pattern, keys, handler });
 }
 
+/** Whether any method is mocked for a path. */
+export function hasRoute(path: string): boolean {
+  return routes.some((route) => route.pattern.test(path));
+}
+
 export function json(res: ServerResponse, data: unknown, status = 200): void {
   const payload = JSON.stringify(data ?? null);
   res.writeHead(status, { 'content-type': 'application/json' });
