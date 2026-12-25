@@ -31,6 +31,7 @@ import { ApiError } from '#lib/api/errors.ts';
 import {
   activeKey,
   apiKeyPage,
+  apiKeys,
   expiredKey,
   revokedKey,
 } from '../../../../tests/support/data/apiKeys';
@@ -66,6 +67,26 @@ describe('ApiKeyTable', () => {
 
     await screen.findByText(`picsure_u_${activeKey.displayPrefix}…`);
     expect(psama.list).toHaveBeenCalledWith(0, expect.any(Number), 'PLATFORM');
+  });
+
+  it('asks the server for the second page and shows only its keys', async () => {
+    const userKeys = apiKeys.filter((key) => key.keyType === 'USER');
+    psama.list.mockImplementation(async (page: number, size: number) =>
+      apiKeyPage(userKeys, page, size),
+    );
+    const prefixes = (page: number) =>
+      apiKeyPage(userKeys, page).keys.map((key) => `picsure_u_${key.displayPrefix}…`);
+    expect(prefixes(1)).not.toHaveLength(0);
+    render(ApiKeyTable, { props: { keyType: 'USER', tableName: 'UserApiKeys' } });
+    await screen.findByText(prefixes(0)[0]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+
+    await screen.findByText(prefixes(1)[0]);
+    expect(psama.list).toHaveBeenLastCalledWith(1, 10, 'USER');
+    expect(screen.getAllByText(/^picsure_u_/).map((cell) => cell.textContent?.trim())).toEqual(
+      prefixes(1),
+    );
   });
 
   it('only offers revoke on active keys', async () => {

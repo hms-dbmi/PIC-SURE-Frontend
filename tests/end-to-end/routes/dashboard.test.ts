@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
+import { test, mockApiFail, mockApiSuccess, mockApiConfig } from '../custom-context';
 
+import { studies } from '../../support/data/catalog';
 import { dashboard, dashboardDrawer } from '../../support/data/dashboard';
 import { userIsLoggedIn } from '../utils';
 
@@ -42,6 +43,30 @@ test.describe('Dashboard page', () => {
 
       // Then
       await expect(page.getByText('More Info')).toHaveCount(dashboard.rows.length);
+    });
+    test('Studies the user has access to show a tick in place of the button', async ({ page }) => {
+      // Given
+      await page.goto('/dashboard');
+      await userIsLoggedIn(page);
+
+      // Then
+      for (const { fullName, authorized } of studies) {
+        const study = page.getByRole('row').filter({ hasText: fullName });
+        await expect(study.locator('.fa-circle-check')).toHaveCount(authorized ? 1 : 0);
+        await expect(study.getByText('More Info')).toHaveCount(authorized ? 0 : 1);
+      }
+    });
+    test('Says so when the dashboard fails to load', async ({ page }) => {
+      // Given
+      await mockApiFail(page, dashboardPath, 'failed');
+      await page.goto('/dashboard');
+      await userIsLoggedIn(page);
+
+      // Then
+      await expect(page.locator('#dashboard-data').getByTestId('ui-error-alert')).toContainText(
+        "We're having trouble fetching the data dashboard items right now.",
+      );
+      await expect(page.getByTestId('dashboard-table')).toHaveCount(0);
     });
     test('Dashboard renders disabled buttons when link is not available', async ({ page }) => {
       // Given
@@ -96,6 +121,51 @@ test.describe('Dashboard page', () => {
         await expect(fields.nth(i).locator('strong')).toHaveText(label);
         for (const text of [value].flat()) await expect(fields.nth(i)).toContainText(String(text));
       }
+    });
+    test('Dashboard drawer links to more information about the study', async ({ page }) => {
+      // Given
+      await mockApiSuccess(page, `${dashboardPath}-drawer/${row.dataset_id}`, drawer);
+      await page.goto('/dashboard');
+      await userIsLoggedIn(page);
+
+      // When
+      await page.getByRole('gridcell', { name: String(row.name) }).click();
+
+      // Then
+      const link = page.getByRole('dialog').getByRole('link', { name: 'More Info' });
+      await expect(link).toHaveAttribute('href', String(row.additional_info_link));
+      await expect(link).toHaveAttribute('target', '_blank');
+    });
+    test('Dashboard drawer has no link when the study has none', async ({ page }) => {
+      // Given
+      const unlinked = dashboard.rows.find((study) => !study.additional_info_link)!;
+      const id = String(unlinked.dataset_id);
+      await mockApiSuccess(page, `${dashboardPath}-drawer/${id}`, dashboardDrawer(id));
+      await page.goto('/dashboard');
+      await userIsLoggedIn(page);
+
+      // When
+      await page.getByRole('gridcell', { name: String(unlinked.name) }).click();
+
+      // Then
+      await expect(page.getByTestId('dashboard-drawer-details')).toBeVisible();
+      await expect(page.getByRole('dialog').getByText('More Info')).toHaveCount(0);
+    });
+    test('Dashboard drawer says so when the details fail to load', async ({ page }) => {
+      // Given
+      await mockApiFail(page, `${dashboardPath}-drawer/${row.dataset_id}`, 'failed');
+      await page.goto('/dashboard');
+      await userIsLoggedIn(page);
+
+      // When
+      await page.getByRole('gridcell', { name: String(row.name) }).click();
+
+      // Then
+      const drawerPanel = page.getByRole('dialog');
+      await expect(drawerPanel.getByTestId('ui-error-alert')).toContainText(
+        "We're having trouble fetching the dataset details right now.",
+      );
+      await expect(drawerPanel.getByTestId('dashboard-drawer-title')).toHaveText(String(row.name));
     });
   });
 });

@@ -1,5 +1,12 @@
 import { expect, type Route } from '@playwright/test';
-import { test, mockApiFail, mockApiConfig, mockConceptLookups } from '../custom-context';
+import {
+  test,
+  mockApiFail,
+  mockApiConfig,
+  mockApiSuccess,
+  mockConceptLookups,
+} from '../custom-context';
+import { searchPage } from '../../support/data/catalog';
 import {
   details,
   facetsResponse,
@@ -7,7 +14,12 @@ import {
   hierarchyResponse,
   searchResults as mockData,
 } from '../../support/data/explore';
-import { facetResultPath, searchResultPath } from '../../support/paths';
+import {
+  conceptHierarchyPath,
+  conceptTreePath,
+  facetResultPath,
+  searchResultPath,
+} from '../../support/paths';
 import { Internal } from '../../../src/lib/api/paths';
 import {
   expectUniqueIds,
@@ -71,6 +83,16 @@ test.describe('Explorer for authenticated users', () => {
         .first()
         .getByTestId(`explorer-facet-label-${facetWithNoMatches.name}`),
     ).not.toBeVisible();
+  });
+  test('Says so when a search matches nothing', async ({ page }) => {
+    // Given
+    await mockApiSuccess(page, searchResultPath, searchPage([]));
+    await page.goto('/explorer?search=somedata');
+    await userIsLoggedIn(page);
+
+    // Then
+    await expect(page.locator('tbody')).toHaveText('No entries found.');
+    await expect(page.getByTestId('ui-error-alert')).toHaveCount(0);
   });
   test('Can search with empty search bar', async ({ page }) => {
     // Given
@@ -1047,6 +1069,67 @@ test.describe('Explorer for authenticated users', () => {
           await radios.nth(i).click();
           await expect(radios.nth(i)).toBeChecked();
         }
+      });
+      test('Says so when the filter cannot be added', async ({ page }) => {
+        // Given
+        await mockApiFail(page, `${conceptTreePath}/*`, 'failed');
+        const hierarchy = page.getByTestId('explorer-hierarchy');
+
+        // When
+        await hierarchy.getByTestId('filter-add').click();
+
+        // Then: nothing is added, and the user can try again
+        await expect(page.getByTestId('toast-root')).toContainText(
+          'Something went wrong when adding the filter.',
+        );
+        await expect(page.getByTestId(/^results-filter-any-record-of-/)).toHaveCount(0);
+        await expect(hierarchy.getByTestId('filter-add')).toBeEnabled();
+      });
+      test('Refuses a selection of more than 9,500 variables', async ({ page }) => {
+        // Given
+        const [study, folder, variable] = hierarchyResponse;
+        const children = Array.from({ length: 9500 }, (_, i) => ({
+          ...variable,
+          conceptPath: `${folder.conceptPath}${i}\\`,
+        }));
+        await mockApiSuccess(page, `${conceptTreePath}/*`, {
+          ...study,
+          children: [{ ...folder, children }],
+        });
+
+        // When
+        await page.getByTestId('explorer-hierarchy').getByTestId('filter-add').click();
+
+        // Then
+        const modal = page.getByTestId('explorer-hierarchy-error-modal');
+        await expect(modal).toContainText('exceeds 9,500 variables');
+        await modal.getByRole('button', { name: 'Okay' }).click();
+        await expect(modal).toBeHidden();
+        await expect(page.getByTestId(/^results-filter-any-record-of-/)).toHaveCount(0);
+      });
+    });
+    test.describe('Hierarchy that fails to load', () => {
+      test('Shows an error in the panel', async ({ page }) => {
+        // Given
+        await mockApiFail(page, `${conceptHierarchyPath}/*`, 'failed');
+        await page.goto('/explorer?search=somedata');
+        await userIsLoggedIn(page);
+
+        // When
+        await page
+          .locator('#explorer-table-row-0')
+          .locator('td')
+          .last()
+          .locator('button')
+          .nth(2)
+          .click();
+
+        // Then
+        const hierarchy = page.getByTestId('explorer-hierarchy');
+        await expect(hierarchy.getByTestId('ui-error-alert')).toContainText(
+          'Error loading hierarchy',
+        );
+        await expect(hierarchy.getByRole('radio')).toHaveCount(0);
       });
     });
   });
