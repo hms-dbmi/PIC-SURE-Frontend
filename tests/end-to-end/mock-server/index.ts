@@ -98,7 +98,8 @@ on('GET', path(Psama.User.Refresh), ({ res }) => {
 });
 
 on('GET', path(Psama.User.Consents), ({ res }) => {
-  json(res, { consents: state.persona === 'noScope' ? [] : userConsents });
+  // The same for every persona: the dictionary reads an empty list as "no consent filter".
+  json(res, { consents: userConsents });
 });
 
 on('GET', path(Psama.User.Logout), ({ res }) => {

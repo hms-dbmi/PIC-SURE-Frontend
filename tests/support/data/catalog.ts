@@ -673,8 +673,8 @@ function withChildren(study: Study, levels: number, table?: Table): SearchResult
 }
 
 /**
- * The dictionary's subtree answer: always from the study's root, with only the concepts on the way
- * down to `conceptPath`, then `depth` levels of children below it.
+ * The dictionary's subtree answer: the concept at `conceptPath` with `depth` levels of children,
+ * as the only child of its immediate parent. A study has no parent, so it is the root itself.
  */
 export function tree(ref: string, conceptPath: string, depth: number): SearchResult | undefined {
   const study = studies.find((s) => s.ref === ref);
@@ -683,8 +683,8 @@ export function tree(ref: string, conceptPath: string, depth: number): SearchRes
   if (chain.length === 1) return withChildren(study, depth);
   const [root, folder, variable] = chain;
   const table = study.tables.find((t) => t.name === folder.name);
-  const below = variable ? { ...folder, children: [variable] } : withChildren(study, depth, table);
-  return { ...root, children: [below] };
+  if (variable) return { ...folder, children: [variable] };
+  return { ...root, children: [withChildren(study, depth, table)] };
 }
 
 export const allTrees = (depth: number) => studies.map((study) => withChildren(study, depth));

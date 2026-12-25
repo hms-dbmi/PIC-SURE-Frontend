@@ -103,6 +103,15 @@ describe('dictionary', () => {
     expect(consented.totalElements).toBeLessThan(open.totalElements);
   });
 
+  it('gives the noScope persona consents, since an empty list would show every study', async () => {
+    const { consents: usual } = await get(Psama.User.Consents);
+    await post(`${Psama.Auth}/mock`, { persona: 'noScope' });
+    const { consents } = await get(Psama.User.Consents);
+    await post(`${Psama.Auth}/mock`, { persona: 'general' });
+    expect(consents).not.toHaveLength(0);
+    expect(consents).toEqual(usual);
+  });
+
   it('answers detail, hierarchy and tree for the concept asked about', async () => {
     const all = await search('', {}, 'page_number=0&page_size=1000');
     for (const { conceptPath, dataset } of all.content) {

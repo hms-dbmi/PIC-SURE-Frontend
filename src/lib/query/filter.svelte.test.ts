@@ -15,4 +15,15 @@ describe('createAnyRecordOfFilter', () => {
 
     expect(filter.concepts).toEqual([folder.conceptPath, ...variables]);
   });
+
+  it('counts only the variable when a variable is selected', () => {
+    const variable = hierarchyResponse[2];
+
+    const filter = createAnyRecordOfFilter(
+      variable,
+      tree(variable.dataset, variable.conceptPath, 5)!,
+    );
+
+    expect(filter.concepts).toEqual([variable.conceptPath]);
+  });
 });
