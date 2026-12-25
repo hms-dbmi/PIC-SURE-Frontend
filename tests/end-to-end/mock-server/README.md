@@ -34,6 +34,10 @@ one is added without a mock here.
 | `openapi.ts`    | the API page's service documents                                     |
 | `index.ts`      | configuration, login, PSAMA admin (roles, users, ...), audit logging |
 
+The data lives in `tests/support/data`, which the unit and browser tests read too: a change there
+shows up in both, and tests take names and counts from it instead of repeating them. Data only one
+test needs stays in that test.
+
 The studies and variables are in `catalog.ts`. Search, facets, trees, the dashboard, counts and
 plots are all derived from it (`cohort.ts` does the numbers), so edit that one list to review a
 page with other data. The mock user has no access to ARIC, so it appears in Discover but not in
@@ -84,7 +88,7 @@ restarts: log in again, or also start it with the same persona in `MOCK_USER_PER
 **Option 2: skip the login UI.** From the browser console:
 
 ```js
-localStorage.setItem('token', '<mockToken from mock-data.ts>');
+localStorage.setItem('token', '<mockToken from tests/support/data/users.ts>');
 ```
 
 then reload - `psama/user/me` answers as `picsureUser` regardless of how the token got there.

@@ -1,18 +1,13 @@
 import { expect, type Route } from '@playwright/test';
-import { test, mockApiFail, mockApiConfig } from '../custom-context';
+import { test, mockApiFail, mockApiConfig, mockConceptLookups } from '../custom-context';
 import {
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCat2,
-  detailResponseCatSameDataset,
-  facetResultPath,
+  details,
   facetsResponse,
-  searchResults as mockData,
-  searchResultPath,
-  facetResponseWithZeroCount,
+  facetsWithZeroCounts,
   hierarchyResponse,
-} from '../../support/mock-data';
-import { type SearchResult } from '../../../src/lib/api/picsure/dictionary.types';
+  searchResults as mockData,
+} from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { Internal } from '../../../src/lib/api/paths';
 import {
   expectUniqueIds,
@@ -31,6 +26,7 @@ test.describe('Explorer for authenticated users', () => {
         { name: 'ENABLE_HIERARCHY', value: 'true' },
       ],
     });
+    await mockConceptLookups(page);
     await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
     await page.route(facetResultPath, async (route: Route) =>
       route.fulfill({ json: facetsResponse }),
@@ -59,8 +55,9 @@ test.describe('Explorer for authenticated users', () => {
     await expect(page.locator('#explorer-facet-sidebar')).toBeVisible();
   });
   test('Facets with zero count are hidden', async ({ page }) => {
+    const facetWithNoMatches = facetsWithZeroCounts[0].facets.find(({ count }) => count === 0)!;
     await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetResponseWithZeroCount }),
+      route.fulfill({ json: facetsWithZeroCounts }),
     );
     // Given
     await page.goto('/explorer?search=somedata');
@@ -72,7 +69,7 @@ test.describe('Explorer for authenticated users', () => {
       page
         .getByTestId('accordion-item')
         .first()
-        .getByTestId(`explorer-facet-label-${facetResponseWithZeroCount[0].name}`),
+        .getByTestId(`explorer-facet-label-${facetWithNoMatches.name}`),
     ).not.toBeVisible();
   });
   test('Can search with empty search bar', async ({ page }) => {
@@ -245,10 +242,6 @@ test.describe('Explorer for authenticated users', () => {
     await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
       route.fulfill({ body: '9999' }),
     );
-    await page.route(
-      '*/**/picsure/dictionary/concepts/detail/' + mockData.content[0].dataset,
-      async (route: Route) => route.fulfill({ json: detailResponseCat }),
-    );
     const logs: { action?: string; metadata?: Record<string, unknown> }[] = [];
     await page.route('**/api/v1/log', (route) => {
       const { action, metadata } = route.request().postDataJSON() ?? {};
@@ -297,12 +290,7 @@ test.describe('Explorer for authenticated users', () => {
   });
   test.describe('Search row actions', () => {
     // TODO: Some feartures will be hidden in the future. Cannot use nth.
-    test.beforeEach(async ({ page }) => {
-      await page.route(
-        '*/**/picsure/dictionary/concepts/detail/' + mockData.content[0].dataset,
-        async (route: Route) => route.fulfill({ json: detailResponseCat }),
-      );
-    });
+    test.beforeEach(({ page }) => mockConceptLookups(page));
     test.describe('Keyboard navigation', () => {
       test('Enter expands the info panel and Escape closes it', async ({ page }) => {
         // Given
@@ -621,25 +609,23 @@ test.describe('Explorer for authenticated users', () => {
         await expect(variableInfo).toBeVisible();
         // Check Variable Information
         await expect(variableInfo.getByText('Variable Information')).toBeVisible();
-        await expect(variableInfo).toContainText('Name: ' + detailResponseCat.display);
-        await expect(variableInfo).toContainText('Accession: ' + detailResponseCat.name);
-        await expect(variableInfo).toContainText('Type: ' + detailResponseCat.type);
-        await expect(variableInfo).toContainText('Description: ' + detailResponseCat.description);
+        await expect(variableInfo).toContainText('Name: ' + details[0].display);
+        await expect(variableInfo).toContainText('Accession: ' + details[0].name);
+        await expect(variableInfo).toContainText('Type: ' + details[0].type);
+        await expect(variableInfo).toContainText('Description: ' + details[0].description);
 
         // Check Dataset Information
         const datasetInfo = infoPanel.getByTestId('dataset-info');
         await expect(datasetInfo.getByText('Dataset Information')).toBeVisible();
-        await expect(datasetInfo).toContainText('Name: ' + detailResponseCat.table.display);
-        await expect(datasetInfo).toContainText('Accession: ' + detailResponseCat.table.name);
-        await expect(datasetInfo).toContainText(
-          'Description: ' + detailResponseCat.table.description,
-        );
+        await expect(datasetInfo).toContainText('Name: ' + details[0].table.display);
+        await expect(datasetInfo).toContainText('Accession: ' + details[0].table.name);
+        await expect(datasetInfo).toContainText('Description: ' + details[0].table.description);
 
         // Check Study Information
         const studyInfo = infoPanel.getByTestId('explorer-study-info');
         await expect(studyInfo.getByText('Study Information')).toBeVisible();
-        await expect(studyInfo).toContainText('Study Name: ' + detailResponseCat.study.fullName);
-        await expect(studyInfo).toContainText('Study Accession: ' + detailResponseCat.study.ref);
+        await expect(studyInfo).toContainText('Study Name: ' + details[0].study.fullName);
+        await expect(studyInfo).toContainText('Study Accession: ' + details[0].study.ref);
       });
       test('Clicking a filter button opens the filter panel & then clicking another row opens the info panel', async ({
         page,
@@ -703,17 +689,12 @@ test.describe('Explorer for authenticated users', () => {
 
         // When
         await clickNthFilterIcon(page);
-        const mockdataType = mockData.content[0].type;
 
         // Then
         const tableBody = page.locator('tbody');
         const panel = tableBody.locator('tr.expandable-row').first();
         await expect(panel).toBeVisible();
-        if (mockdataType === 'Categorical') {
-          await expect(page.getByTestId('filter-categorical')).toBeVisible();
-        } else {
-          await expect(page.getByTestId('filter-numerical')).toBeVisible();
-        }
+        await expect(page.getByTestId('filter-categorical')).toBeVisible();
       });
       test('Clicking the filter button opens the correct filter panel (numerical)', async ({
         page,
@@ -726,30 +707,21 @@ test.describe('Explorer for authenticated users', () => {
         await userIsLoggedIn(page);
 
         // When
-        await clickNthFilterIcon(page, 2);
-        const mockdataType = mockData.content[2].type;
+        await clickNthFilterIcon(page, 3);
 
         // Then
         const tableBody = page.locator('tbody');
         const panel = tableBody.locator('tr.expandable-row').first();
         await expect(panel).toBeVisible();
-        if (mockdataType === 'Categorical') {
-          await expect(page.getByTestId('filter-categorical')).toBeVisible();
-        } else {
-          await expect(page.getByTestId('filter-numerical')).toBeVisible();
-        }
+        await expect(page.getByTestId('filter-numerical')).toBeVisible();
       });
       test('Searching in filter shows only searched options', async ({ page }) => {
         // Given
-        const row = mockData.content[0] as SearchResult;
+        const row = mockData.content[0];
         const searchValue = 'No';
 
         await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
           route.fulfill({ body: '9999' }),
-        );
-        await page.route(
-          '*/**/picsure/dictionary/concepts/detail/' + row.dataset,
-          async (route: Route) => route.fulfill({ body: JSON.stringify(row) }),
         );
         await page.goto('/explorer?search=somedata');
         await userIsLoggedIn(page);
@@ -780,14 +752,8 @@ test.describe('Explorer for authenticated users', () => {
       });
       test('Select all disabled when all options are added', async ({ page }) => {
         // Given
-        const row = mockData.content[0] as SearchResult;
-
         await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
           route.fulfill({ body: '9999' }),
-        );
-        await page.route(
-          '*/**/picsure/dictionary/concepts/detail/' + row.dataset,
-          async (route: Route) => route.fulfill({ body: JSON.stringify(row) }),
         );
         await page.goto('/explorer?search=somedata');
         await userIsLoggedIn(page);
@@ -803,10 +769,6 @@ test.describe('Explorer for authenticated users', () => {
       });
       test('The dictionary details are different for the same dataset', async ({ page }) => {
         // Given
-        await page.route(
-          `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-          async (route: Route) => route.fulfill({ json: detailResponseCat }),
-        );
         await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
           route.fulfill({ body: '9999' }),
         );
@@ -819,32 +781,28 @@ test.describe('Explorer for authenticated users', () => {
 
         // Then
         const firstItemText: string | null = await firstItem.textContent();
-        expect(firstItemText?.trim()).toBe(detailResponseCat.values[0]);
+        expect(firstItemText?.trim()).toBe(details[0].values[0]);
         // Close the filter panel
         await clickNthFilterIcon(page);
 
         // Then Given
-        await page.route(
-          `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-          async (route: Route) => route.fulfill({ json: detailResponseCatSameDataset }),
-        );
         // When
-        await clickNthFilterIcon(page, 1);
+        await clickNthFilterIcon(page, 2);
 
-        const secondItem = await getOption(page);
-        // Then
-        const secondItemText: string | null = await secondItem.textContent();
-        expect(secondItemText?.trim()).toBe(detailResponseCatSameDataset.values[0]);
+        // Then: once the first panel has slid shut
+        await expect(
+          page.getByTestId('ui-options-selection-list-available').getByRole('listitem').first(),
+        ).toHaveText(details[2].values[0]);
       });
       test('The dictionary details are cached', async ({ page }) => {
         // Given
-        await page.route(
-          `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-          async (route: Route) => route.fulfill({ json: detailResponseCat }),
-        );
         await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
           route.fulfill({ body: '9999' }),
         );
+        const requested: (string | null)[] = [];
+        page.on('request', (request) => {
+          if (request.url().includes('/concepts/detail/')) requested.push(request.postData());
+        });
         await page.goto('/explorer?search=somedata');
         await userIsLoggedIn(page);
 
@@ -854,40 +812,32 @@ test.describe('Explorer for authenticated users', () => {
 
         // Then
         const firstItemText: string | null = await firstItem.textContent();
-        expect(firstItemText?.trim()).toBe(detailResponseCat.values[0]);
+        expect(firstItemText?.trim()).toBe(details[0].values[0]);
         // Close the filter panel and wait for it to fully disappear
         await clickNthFilterIcon(page);
         await expect(page.getByTestId('ui-options-selection-list')).toHaveCount(0);
 
         // Then Given
-        await page.route(
-          `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-          async (route: Route) => route.fulfill({ json: detailResponseCatSameDataset }),
-        );
         // When
-        await clickNthFilterIcon(page, 1);
+        await clickNthFilterIcon(page, 2);
 
         const secondItem = await getOption(page);
         // Then
         const secondItemText: string | null = await secondItem.textContent();
-        expect(secondItemText?.trim()).toBe(detailResponseCatSameDataset.values[0]);
+        expect(secondItemText?.trim()).toBe(details[2].values[0]);
 
         // Then Given
-        // This should not be hit so I am putting detailResponseCat2 which is wrong
-        await clickNthFilterIcon(page, 1);
+        await clickNthFilterIcon(page, 2);
         await expect(page.getByTestId('ui-options-selection-list')).toHaveCount(0);
-        await page.route(
-          `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-          async (route: Route) => route.fulfill({ json: detailResponseCat2 }),
-        );
 
         // When
         await clickNthFilterIcon(page, 0);
         firstItem = await getOption(page);
         // Then
         const sameString: string | null = await firstItem.textContent();
-        expect(sameString?.trim()).toBe(detailResponseCat.values[0]);
+        expect(sameString?.trim()).toBe(details[0].values[0]);
         expect(sameString?.trim()).toBe(firstItemText?.trim());
+        expect(requested).toHaveLength(2);
       });
     });
     test.describe('Export Actions', () => {
@@ -1045,10 +995,6 @@ test.describe('Explorer for authenticated users', () => {
         await page.route('*/**/picsure/hpds/auth/query/sync', async (route: Route) =>
           route.fulfill({ body: '9999' }),
         );
-        await page.route(
-          '*/**/picsure/dictionary/concepts/hierarchy/test_data_set',
-          async (route: Route) => route.fulfill({ json: hierarchyResponse }),
-        );
         await page.goto('/explorer?search=somedata');
         await userIsLoggedIn(page);
         // When
@@ -1078,9 +1024,7 @@ test.describe('Explorer for authenticated users', () => {
       test('Hierarchy component data is expected', async ({ page }) => {
         // Then: the tree runs from the shallowest concept down to the selected one
         const radios = page.getByTestId('explorer-hierarchy').getByRole('radio');
-        const names = [...hierarchyResponse]
-          .reverse()
-          .map(({ display, name }) => `${display} (${name})`);
+        const names = hierarchyResponse.map(({ display, name }) => `${display} (${name})`);
         await expect(radios).toHaveCount(names.length);
         for (const [i, name] of names.entries()) {
           await expect(radios.nth(i)).toHaveAccessibleName(name);

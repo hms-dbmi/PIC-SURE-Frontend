@@ -1,22 +1,17 @@
 import { expect, type Page } from '@playwright/test';
-import { test, mockApiSuccess, mockApiFail, mockApiConfig } from '../end-to-end/custom-context';
 import {
-  datasets,
-  facetsResponse,
-  facetResultPath,
-  mockDashboard,
-  roles,
-  connections,
-  privileges,
-  users,
-  searchResults,
-  searchResultPath,
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCatSameDataset,
-  tourSearchResults,
-  mockBanner,
-} from '../support/mock-data';
+  test,
+  mockApiSuccess,
+  mockApiFail,
+  mockApiConfig,
+  mockConceptLookups,
+} from '../end-to-end/custom-context';
+import { activeBanner } from '../support/data/banners';
+import { dashboard } from '../support/data/dashboard';
+import { datasets } from '../support/data/datasets';
+import { facetsResponse, searchResults } from '../support/data/explore';
+import { connections, privileges, roles, users } from '../support/data/users';
+import { facetResultPath, searchResultPath } from '../support/paths';
 import { clickNthFilterIcon, getOption } from '../end-to-end/utils';
 
 // Screenshot comparison of the main pages in each theme, for styling changes that must not
@@ -43,14 +38,14 @@ interface Shot {
 }
 
 async function addTwoFilters(page: Page) {
-  const add = async (row: number, detail: { dataset: string }) => {
-    await mockApiSuccess(page, `${conceptsDetailPath}/${detail.dataset}`, detail);
+  await mockConceptLookups(page);
+  const add = async (row: number) => {
     await clickNthFilterIcon(page, row);
     await (await getOption(page)).click();
     await page.getByTestId('filter-add').click();
   };
-  await add(0, detailResponseCat);
-  await add(1, detailResponseCatSameDataset);
+  await add(0);
+  await add(1);
   await expect(page.locator('#results-panel')).toBeVisible();
 }
 
@@ -60,11 +55,7 @@ const searchShot = (name: string, act: (page: Page) => Promise<unknown>): Shot =
   user: 'generalUser',
   mock: async (page) => {
     await mockApiSuccess(page, searchResultPath, searchResults);
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
+    await mockConceptLookups(page);
   },
   ready: async (page) => {
     const actions = page.locator('table tbody tr').first().locator('td').last().locator('button');
@@ -80,7 +71,7 @@ const shots: Shot[] = [
   {
     name: 'login-warning-banner',
     path: '/login',
-    mock: (page) => mockApiSuccess(page, '**/picsure/operations/banners/active', [mockBanner]),
+    mock: (page) => mockApiSuccess(page, '**/picsure/operations/banners/active', [activeBanner]),
     ready: (page) => expect(page.getByTestId('banner-item')).toBeVisible(),
   },
   {
@@ -103,8 +94,8 @@ const shots: Shot[] = [
     path: '/explorer',
     user: 'generalUser',
     mock: async (page) => {
-      await mockApiSuccess(page, searchResultPath, tourSearchResults);
-      await mockApiSuccess(page, '*/**/picsure/dictionary/concepts*', detailResponseCat);
+      await mockApiSuccess(page, searchResultPath, searchResults);
+      await mockConceptLookups(page);
     },
     ready: async (page) => {
       await page.getByTestId('explorer-tour-start').click();
@@ -190,7 +181,7 @@ const shots: Shot[] = [
     name: 'dashboard',
     path: '/dashboard',
     user: 'generalUser',
-    mock: (page) => mockApiSuccess(page, '*/**/picsure/dictionary/dashboard', mockDashboard),
+    mock: (page) => mockApiSuccess(page, '*/**/picsure/dictionary/dashboard', dashboard),
     ready: (page) => expect(page.locator('table tbody tr').first()).toBeVisible(),
   },
   {

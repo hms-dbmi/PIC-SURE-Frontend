@@ -1,20 +1,18 @@
-import { expect, type Route } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../custom-context';
 import {
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCat2,
-  facetResultPath,
+  details,
   facetsResponse,
+  plots,
   searchResults as mockData,
-  searchResultPath,
-} from '../../support/mock-data';
+} from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { getOption, userIsLoggedIn } from '../utils';
 
 const countResultPath = '*/**/picsure/hpds/auth/query/sync';
 const distributionsPath = '*/**/picsure/visualization/auth/distributions';
 
-async function addFilterFromRow(page: import('@playwright/test').Page, rowIndex: number) {
+async function addFilterFromRow(page: Page, rowIndex: number) {
   await page.locator(`#explorer-table-row-${rowIndex} button[title^=Filter]`).click();
   const firstItem = await getOption(page);
   await firstItem.click();
@@ -22,6 +20,10 @@ async function addFilterFromRow(page: import('@playwright/test').Page, rowIndex:
 }
 
 test.describe('Variable Distributions visualizations', () => {
+  const [heartPlot, educationPlot] = plots.categoricalData;
+  const plotOf = (page: Page, { title }: { title: string }) =>
+    page.locator(`[aria-label="Column chart showing the visualization of ${title}"]`);
+
   test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
   test.beforeEach(async ({ page }) => {
@@ -31,38 +33,14 @@ test.describe('Variable Distributions visualizations', () => {
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
     await mockApiSuccess(page, countResultPath, '9999');
-    await page.route(`${conceptsDetailPath}/${detailResponseCat.dataset}`, async (route: Route) => {
-      const requestBody = route.request().postData() || '';
-      if (requestBody.includes(detailResponseCat2.conceptPath)) {
-        await route.fulfill({ json: detailResponseCat2 });
-        return;
-      }
-      await route.fulfill({ json: detailResponseCat });
-    });
+    await mockConceptLookups(page);
   });
 
   test('shows an insufficient data warning for empty returned charts and graphs charts with data', async ({
     page,
   }) => {
     await mockApiSuccess(page, distributionsPath, {
-      categoricalData: [
-        {
-          title: detailResponseCat.display,
-          conceptPath: detailResponseCat.conceptPath,
-          categoricalMap: {},
-          obfuscated: false,
-          xaxisName: detailResponseCat.display,
-          yaxisName: 'Participants',
-        },
-        {
-          title: detailResponseCat2.display,
-          conceptPath: detailResponseCat2.conceptPath,
-          categoricalMap: { Yes: 12, No: 4 },
-          obfuscated: false,
-          xaxisName: detailResponseCat2.display,
-          yaxisName: 'Participants',
-        },
-      ],
+      categoricalData: [{ ...heartPlot, categoricalMap: {} }, educationPlot],
       continuousData: [],
     });
 
@@ -77,31 +55,16 @@ test.describe('Variable Distributions visualizations', () => {
     await expect(warning).toContainText(
       'Some variables were excluded from visualization because there was insufficient participant data for the selected query.',
     );
-    await expect(warning).toContainText(`TDS - ${detailResponseCat.display}`);
-    await expect(
-      page.locator('[aria-label="Column chart showing the visualization of Any tests today?"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator(
-        '[aria-label="Column chart showing the visualization of Any family with heart attack?"]',
-      ),
-    ).not.toBeVisible();
+    await expect(warning).toContainText(`${details[0].studyAcronym} - ${details[0].display}`);
+    await expect(plotOf(page, educationPlot)).toBeVisible();
+    await expect(plotOf(page, heartPlot)).not.toBeVisible();
   });
 
   test('does not show the insufficient data warning when all returned charts have data', async ({
     page,
   }) => {
     await mockApiSuccess(page, distributionsPath, {
-      categoricalData: [
-        {
-          title: detailResponseCat.display,
-          conceptPath: detailResponseCat.conceptPath,
-          categoricalMap: { Yes: 1 },
-          obfuscated: false,
-          xaxisName: detailResponseCat.display,
-          yaxisName: 'Participants',
-        },
-      ],
+      categoricalData: [heartPlot],
       continuousData: [],
     });
 
@@ -111,25 +74,12 @@ test.describe('Variable Distributions visualizations', () => {
     await page.getByTestId('results-distributions-open').click();
 
     await expect(page.getByTestId('explorer-visualizations-excluded-warning')).not.toBeVisible();
-    await expect(
-      page.locator(
-        '[aria-label="Column chart showing the visualization of Any family with heart attack?"]',
-      ),
-    ).toBeVisible();
+    await expect(plotOf(page, heartPlot)).toBeVisible();
   });
 
   test('logs a plot image download', async ({ page }) => {
     await mockApiSuccess(page, distributionsPath, {
-      categoricalData: [
-        {
-          title: detailResponseCat.display,
-          conceptPath: detailResponseCat.conceptPath,
-          categoricalMap: { Yes: 1 },
-          obfuscated: false,
-          xaxisName: detailResponseCat.display,
-          yaxisName: 'Participants',
-        },
-      ],
+      categoricalData: [heartPlot],
       continuousData: [],
     });
     const downloads: { action?: string; metadata?: Record<string, unknown> }[] = [];
@@ -144,15 +94,15 @@ test.describe('Variable Distributions visualizations', () => {
     await userIsLoggedIn(page);
     await addFilterFromRow(page, 0);
     await page.getByTestId('results-distributions-open').click();
-    const plot = page.locator(
-      '[aria-label="Column chart showing the visualization of Any family with heart attack?"]',
-    );
+    const plot = plotOf(page, heartPlot);
     await plot.hover();
     const download = page.waitForEvent('download');
     await plot.locator('[data-title="Download plot as a png"]').click();
 
-    // Browsers replace the title's '?', so only its start and the extension are checked.
-    expect((await download).suggestedFilename()).toMatch(/^Any family with heart attack.*\.png$/);
+    const filename = (await download).suggestedFilename();
+    // Browsers replace the title's ':', so only the rest of it is checked.
+    expect(filename).toContain(details[0].display);
+    expect(filename).toMatch(/\.png$/);
     // The log request is sent separately from the download, so it may land after it.
     await expect
       .poll(() => downloads)
@@ -160,8 +110,8 @@ test.describe('Variable Distributions visualizations', () => {
         {
           action: 'visualization.image_download',
           metadata: {
-            title: detailResponseCat.display,
-            conceptPath: detailResponseCat.conceptPath,
+            title: heartPlot.title,
+            conceptPath: details[0].conceptPath,
             format: 'png',
           },
         },
@@ -175,16 +125,7 @@ test.describe('Variable Distributions visualizations', () => {
       await distributionsHeld;
       await route.fulfill({
         json: {
-          categoricalData: [
-            {
-              title: detailResponseCat.display,
-              conceptPath: detailResponseCat.conceptPath,
-              categoricalMap: { Yes: 1 },
-              obfuscated: false,
-              xaxisName: detailResponseCat.display,
-              yaxisName: 'Participants',
-            },
-          ],
+          categoricalData: [heartPlot],
           continuousData: [],
         },
       });
@@ -199,11 +140,7 @@ test.describe('Variable Distributions visualizations', () => {
     await expect(status).toHaveText('Generating visualizations…');
 
     releaseDistributions();
-    await expect(
-      page.locator(
-        '[aria-label="Column chart showing the visualization of Any family with heart attack?"]',
-      ),
-    ).toBeVisible();
+    await expect(plotOf(page, heartPlot)).toBeVisible();
     await expect(status).not.toBeAttached();
   });
 });

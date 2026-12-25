@@ -8,16 +8,15 @@ import {
   mockTermsNotAccepted,
   tokenOnlyState,
 } from '../custom-context';
+import { facetsResponse, searchResults as mockSearchResults } from '../../support/data/explore';
 import {
-  searchResults as mockSearchResults,
-  facetsResponse,
-  privileges as mockPrivileges,
-  roles as mockRoles,
   applications as mockApps,
   connections as mockConnections,
-  picsureUser,
   mockToken,
-} from '../../support/mock-data';
+  picsureUser,
+  privileges as mockPrivileges,
+  roles as mockRoles,
+} from '../../support/data/users';
 import { userIsLoggedIn } from '../utils';
 
 import type { Branding } from '../../../src/lib/config/branding';

@@ -1,8 +1,17 @@
 import { expect } from '@playwright/test';
 import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
 
-import { mockDashboard } from '../../support/mock-data';
+import { dashboard, dashboardDrawer } from '../../support/data/dashboard';
 import { userIsLoggedIn } from '../utils';
+
+const dashboardPath = '*/**/picsure/dictionary/dashboard';
+const [row] = dashboard.rows;
+const drawer = dashboardDrawer(String(row.dataset_id))!;
+// A study the user has access to shows a tick in place of its button
+const withoutAccess = {
+  ...dashboard,
+  rows: dashboard.rows.map((study) => ({ ...study, accession: null })),
+};
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
@@ -14,7 +23,7 @@ test.describe('Dashboard page', () => {
         { name: 'DASHBOARD', value: 'true' },
       ],
     });
-    await mockApiSuccess(page, '*/**/picsure/dictionary/dashboard', mockDashboard);
+    await mockApiSuccess(page, dashboardPath, dashboard);
   });
   test.describe('Dashboard table', () => {
     test('Has a dashboard once request loads', async ({ page }) => {
@@ -27,14 +36,16 @@ test.describe('Dashboard page', () => {
     });
     test('Dashboard renders buttons', async ({ page }) => {
       // Given
+      await mockApiSuccess(page, dashboardPath, withoutAccess);
       await page.goto('/dashboard');
       await userIsLoggedIn(page);
 
       // Then
-      await expect(page.getByText('More Info')).toHaveCount(mockDashboard.rows.length);
+      await expect(page.getByText('More Info')).toHaveCount(dashboard.rows.length);
     });
     test('Dashboard renders disabled buttons when link is not available', async ({ page }) => {
       // Given
+      await mockApiSuccess(page, dashboardPath, withoutAccess);
       await page.goto('/dashboard');
       await userIsLoggedIn(page);
 
@@ -52,50 +63,38 @@ test.describe('Dashboard page', () => {
     });
     test('Dashboard rows are clickable and open drawer', async ({ page }) => {
       // Given
-      await mockApiSuccess(page, '*/**/picsure/dictionary/dashboard-drawer/1', {
-        dashboardDrawerList: [{ ...mockDashboard.rows[0] }],
-      });
+      await mockApiSuccess(page, `${dashboardPath}-drawer/${row.dataset_id}`, drawer);
       await page.goto('/dashboard');
       await userIsLoggedIn(page);
 
       // When
-      await page.locator('#dashboard-table-row-0-col-0').click();
+      await page.getByRole('gridcell', { name: String(row.name) }).click();
 
       // Then
       await expect(page.getByRole('dialog')).toBeVisible();
       await expect(page.getByRole('dialog').getByTestId('dashboard-drawer-title')).toHaveText(
-        mockDashboard.rows[0].name as string,
+        String(row.name),
       );
     });
     test('Dashboard drawer displays correct data', async ({ page }) => {
       // Given
-      await mockApiSuccess(page, '*/**/picsure/dictionary/dashboard-drawer/1', {
-        ...mockDashboard.rows[0],
-      });
+      await mockApiSuccess(page, `${dashboardPath}-drawer/${row.dataset_id}`, drawer);
       await page.goto('/dashboard');
       await userIsLoggedIn(page);
 
       // When
-      await page.locator('#dashboard-table-row-0-col-0').click();
+      await page.getByRole('gridcell', { name: String(row.name) }).click();
 
-      // Then
-      await expect(page.getByRole('dialog')).toBeVisible();
-      const entries = Object.entries(mockDashboard.rows[0]);
-      const drawerText = await page
-        .getByRole('dialog')
-        .getByTestId('dashboard-drawer-details')
-        .innerText();
-      const lines = drawerText.split('\n');
-
-      for (let i = 0; i < entries.length; i++) {
-        const [key, value] = entries[i];
-        if (key === 'additional_info_link' || key === 'dataset_id') continue;
-
-        const formattedKey = key
-          .replace(/([A-Z])/g, ' $1')
-          .toLowerCase()
-          .trim();
-        expect(lines[i].toLowerCase()).toBe(`${formattedKey}: ${value}`.toLowerCase());
+      // Then: every field but the ID and the name, which is already the title
+      const shown = Object.entries(drawer).filter(
+        ([key]) => !['datasetId', 'studyFullname'].includes(key),
+      );
+      const fields = page.getByTestId('dashboard-drawer-details').locator('> li');
+      await expect(fields).toHaveCount(shown.length);
+      for (const [i, [key, value]] of shown.entries()) {
+        const label = key.replace(/([A-Z])/g, ' $1').toLowerCase();
+        await expect(fields.nth(i).locator('strong')).toHaveText(label);
+        for (const text of [value].flat()) await expect(fields.nth(i)).toContainText(String(text));
       }
     });
   });

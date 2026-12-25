@@ -6,14 +6,13 @@
  * Run with `npm run mock-api`, then enable the matching proxy in vite.config.ts (already
  * wired up) so `/picsure` and `/psama` requests reach this server instead of failing.
  *
- * Studies and variables come from catalog.ts, which search, counts and plots are derived from;
- * users and access records come from tests/support/mock-data.ts, shared with e2e. Coverage favors
+ * What it answers with comes from tests/support/data, which the tests use too. Coverage favors
  * "good enough to click through the app" over replicating backend business logic.
  */
 import { createServer } from 'node:http';
 import { Picsure, Psama } from '../../../src/lib/api/paths';
-import { mockToken, picsureUser, userTypes } from '../../support/mock-data';
-import { userConsents } from './catalog';
+import { mockToken, picsureUser, userTypes } from '../../support/data/users';
+import { userConsents } from '../../support/data/catalog';
 import { on, json, text, noContent, dispatch } from './router';
 import { state, nextId } from './state';
 // Each registers its own routes.
@@ -67,7 +66,7 @@ on('DELETE', path(`${Picsure.Configuration.Admin}/:uuid`), ({ params, res }) => 
  * Real OAuth redirects (Auth0/Okta/Fence/RAS) go to a real external IDP and can't be
  * satisfied by a local mock - use the MOCK provider (src/lib/auth/providers/MOCK.ts) instead, or
  * skip the login UI entirely and seed a session from the browser console:
- *   localStorage.setItem('token', '<mockToken from mock-data.ts>')
+ *   localStorage.setItem('token', '<mockToken from tests/support/data/users.ts>')
  * then reload - psama/user/me below will answer as picsureUser either way.
  *
  * To log in as something other than the default fully-privileged picsureUser - useful for
@@ -77,18 +76,16 @@ on('DELETE', path(`${Picsure.Configuration.Admin}/:uuid`), ({ params, res }) => 
  *   - via the localStorage-token shortcut: set MOCK_USER_PERSONA before `npm run mock-api`
  * ------------------------------------------------------------------------------------- */
 
-const scoped = { consents: userConsents, queryScopes: ['Gene_with_variant', ...userConsents] };
-const defaultUser = { ...picsureUser, ...scoped };
 const personas: Record<string, unknown> = {
-  admin: { ...defaultUser, ...userTypes.adminUser },
-  super: { ...defaultUser, ...userTypes.superUser },
-  general: { ...defaultUser, ...userTypes.generalUser },
-  noScope: { ...defaultUser, ...userTypes.noScopeUser },
-  noTOS: { ...defaultUser, ...userTypes.noTOS },
+  admin: { ...picsureUser, ...userTypes.adminUser },
+  super: { ...picsureUser, ...userTypes.superUser },
+  general: { ...picsureUser, ...userTypes.generalUser },
+  noScope: { ...picsureUser, ...userTypes.noScopeUser },
+  noTOS: { ...picsureUser, ...userTypes.noTOS },
 };
 
 function userForPersona(persona: string | undefined | null): unknown {
-  const user = (persona && personas[persona]) || defaultUser;
+  const user = (persona && personas[persona]) || picsureUser;
   return state.acceptedTOS ? { ...(user as object), acceptedTOS: true } : user;
 }
 

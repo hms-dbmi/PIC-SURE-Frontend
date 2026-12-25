@@ -11,36 +11,17 @@ vi.mock('#lib/api/picsure/banners.ts', () => ({
 }));
 
 import { BannerDraftForm } from '#lib/banners/draft.svelte.ts';
-import type { ManagedBanner } from '#lib/banners/model/banner.ts';
 import { restoreBanner, saveBanner, updateSavedBanner } from '#lib/api/picsure/banners.ts';
 import { toaster } from '#lib/ui/toaster.ts';
+import { savedBanner } from '../../../tests/support/data/banners';
 
-const saved: ManagedBanner = {
+const saved = savedBanner({
   uuid: '99999999-9999-9999-9999-999999999999',
   htmlContent: '<p>Saved content</p>',
   title: 'Saved title',
-  appearance: 'WARNING',
-  icon: 'WARNING',
   dismissible: false,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
   pageTargets: [{ kind: 'EXACT', path: '/help' }],
-  priority: null,
-  presentationHash: 'server-hash',
-  status: 'SAVED',
-  lifecycle: 'SAVED',
-  startAt: null,
-  endAt: null,
-  createdAt: '2026-08-27T12:00:00Z',
-  createdBy: 'admin-id',
-  updatedAt: '2026-08-27T12:00:00Z',
-  updatedBy: 'admin-id',
-  publishedAt: null,
-  publishedBy: null,
-  disabledAt: null,
-  disabledBy: null,
-  restoredFromUuid: null,
-};
+});
 
 beforeEach(() => {
   vi.clearAllMocks();

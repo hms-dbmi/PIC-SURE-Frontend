@@ -1,11 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { test, mockApiConfig } from '../custom-context';
-import {
-  searchResults,
-  facetsResponse,
-  searchResultPath,
-  facetResultPath,
-} from '../../support/mock-data';
+import { facetsResponse, searchResults } from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 
 // The ordering rules themselves (superseded responses, spinner, totals, facets vs

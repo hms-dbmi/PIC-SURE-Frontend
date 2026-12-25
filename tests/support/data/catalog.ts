@@ -1,10 +1,14 @@
 /**
- * The studies and variables the mock server knows about. Search, facets, concept details and
- * trees, the dashboard, counts and plots are all derived from this one list, so they agree with
- * each other. Study names are real, for believable screens; every number and description is made
- * up. To review a page with other data, edit `studies` below.
+ * The studies and variables the mock server and the tests know about. Search, facets, concept
+ * details and trees, the dashboard, counts and plots are all derived from this one list, so they
+ * agree with each other. Study names are real, for believable screens; every number and
+ * description is made up. To review a page with other data, edit `studies` below.
  */
-import type { Facet, SearchResult } from '#lib/api/picsure/dictionary.types.ts';
+import type {
+  DictionaryConceptResult,
+  Facet,
+  SearchResult,
+} from '#lib/api/picsure/dictionary.types.ts';
 
 type Topic =
   | 'demographics'
@@ -571,15 +575,16 @@ export const concepts: CatalogConcept[] = studies.flatMap((study) =>
 const byPath = new Map(concepts.map((concept) => [concept.conceptPath, concept]));
 export const findConcept = (conceptPath: string) => byPath.get(conceptPath);
 
-/** The path of a variable, for data that refers to the catalog. */
-export function pathOf(name: string): string {
+/** A variable by name, for data that refers to the catalog. */
+export function conceptOf(name: string): CatalogConcept {
   const concept = concepts.find(({ variable }) => variable.name === name);
   if (!concept) throw new Error(`No variable ${name} in the mock catalog`);
-  return concept.conceptPath;
+  return concept;
 }
+export const pathOf = (name: string) => conceptOf(name).conceptPath;
 
 /** A variable as concept search lists it. */
-export function toSearchResult({ conceptPath, study, variable }: CatalogConcept): SearchResult {
+function toSearchResult({ conceptPath, study, variable }: CatalogConcept): SearchResult {
   const { name, display, description, values, min, max } = variable;
   return {
     conceptPath,
@@ -841,7 +846,39 @@ export function searchCatalog(
   });
 }
 
+/** One page of concepts, as the dictionary answers a search. */
+export function searchPage(
+  matching: CatalogConcept[],
+  number = 0,
+  size = 10,
+): DictionaryConceptResult {
+  const content = matching.slice(number * size, (number + 1) * size).map(toSearchResult);
+  const totalPages = Math.ceil(matching.length / size);
+  const sort = { sorted: false, unsorted: true, empty: true };
+  return {
+    content,
+    number,
+    size,
+    sort,
+    totalPages,
+    totalElements: matching.length,
+    numberOfElements: content.length,
+    first: number === 0,
+    last: number >= totalPages - 1,
+    empty: content.length === 0,
+    pageable: {
+      pageNumber: number,
+      pageSize: size,
+      offset: number * size,
+      paged: true,
+      unpaged: false,
+      sort,
+    },
+  };
+}
+
 /** Every facet with its count. A category's own selections don't change its counts. */
+/** Like the dictionary, facets come most matches first; a nested facet's children don't. */
 export function countFacets(request: CatalogSearch) {
   return facetCategories.map(({ facets, ...category }) => {
     const matching = searchCatalog(request, category.name);
@@ -852,6 +889,6 @@ export function countFacets(request: CatalogSearch) {
       children: children?.map(toFacet),
       meta: null,
     });
-    return { ...category, facets: facets.map(toFacet) };
+    return { ...category, facets: facets.map(toFacet).sort((a, b) => b.count - a.count) };
   });
 }

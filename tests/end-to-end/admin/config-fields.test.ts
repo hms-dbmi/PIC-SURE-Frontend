@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test, mockApiSuccess, mockApiConfig, mockApiFail } from '../custom-context';
 import { userIsLoggedIn } from '../utils';
-import { configurationPath } from '../../support/mock-data';
+import { configurationPath } from '../../support/paths';
 
 test.use({ storageState: 'tests/end-to-end/.auth/superUser.json' });
 

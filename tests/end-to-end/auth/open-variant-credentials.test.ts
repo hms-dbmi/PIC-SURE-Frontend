@@ -1,12 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import {
-  crossCountSyncResponseInital,
-  facetResultPath,
-  facetsResponse,
-  mockToken,
-  searchResults,
-} from '../../support/mock-data';
+import { facetsResponse, searchResults } from '../../support/data/explore';
+import { mockToken } from '../../support/data/users';
+import { facetResultPath } from '../../support/paths';
 
 // The open variant's data requests, the landing page's public stats and /discover's
 // distributions, carry a signed-in user's login token so the backend's access log can tell who
@@ -54,7 +50,6 @@ async function mockBackend(page: Page) {
   await mockApiSuccess(page, '*/**/psama/user/me?hasToken', {});
   await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', '88');
   await mockApiSuccess(page, '*/**/picsure/hpds/open/query/sync', '88');
-  await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
   await mockApiSuccess(page, '*/**/picsure/dictionary/concepts?*', searchResults);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
   await mockApiSuccess(page, '*/**/picsure/visualization/*/distributions', {

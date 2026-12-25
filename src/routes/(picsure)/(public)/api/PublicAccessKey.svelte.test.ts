@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import PublicAccessKey from './PublicAccessKey.svelte';
 import { ApiError } from '#lib/api/errors.ts';
 import { rateLimited, WAIT_MESSAGE } from '../../../../../tests/support/helpers';
+import { mintedKey } from '../../../../../tests/support/data/apiKeys';
 
 const { requestPublic, log } = vi.hoisted(() => ({ requestPublic: vi.fn(), log: vi.fn() }));
 
@@ -21,13 +22,7 @@ vi.mock('#lib/telemetry/logger.ts', () => ({
   }),
 }));
 
-const mockKeyResponse = {
-  apiKey: 'picsure_0Zx9AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abc',
-  uuid: '0b6cf65e-6f9e-4a3c-9d0e-1f2a3b4c5d6e',
-  displayPrefix: '0Zx9AbCd',
-  keyType: 'USER',
-  expiresAt: '2026-10-11T12:13:14Z',
-};
+const mockKeyResponse = mintedKey('USER');
 
 async function openForm() {
   await fireEvent.click(screen.getByRole('button', { name: 'Request Public Key' }));

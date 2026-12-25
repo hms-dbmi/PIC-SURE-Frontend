@@ -1,16 +1,7 @@
-import { expect, type Route } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
-import {
-  conceptsDetailPath,
-  detailResponseCat,
-  detailResponseCat2,
-  searchResults as mockData,
-  searchResultPath,
-  geneValues,
-  geneValuesPage2,
-  facetResultPath,
-  facetsResponse,
-} from '../../support/mock-data';
+import { expect, type Page, type Route } from '@playwright/test';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../custom-context';
+import { details, facetsResponse, searchResults as mockData } from '../../support/data/explore';
+import { conceptsDetailPath, facetResultPath, searchResultPath } from '../../support/paths';
 import {
   getOption,
   clickNthFilterIcon,
@@ -18,8 +9,17 @@ import {
   userIsLoggedIn,
   chooseGenomicFilterType,
 } from '../utils';
+import { genePage, geneValues } from '../../support/data/genomic';
 
 const queryResultPath = '*/**/picsure/hpds/auth/query/sync';
+
+// More values than any variable in the catalog has, and than the list shows at once
+const manyOptions = Array.from({ length: 100 }, (_, i) => `Option ${i + 1}`);
+const mockManyOptions = (page: Page) =>
+  mockApiSuccess(page, `${conceptsDetailPath}/${details[0].dataset}`, {
+    ...details[0],
+    values: manyOptions,
+  });
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
@@ -29,23 +29,19 @@ test.describe('OptionalSelectionList', () => {
     // (public) layout guard redirects to /explorer when it's off.
     await mockApiConfig(page, { features: [{ name: 'DISCOVER', value: 'true' }] });
     await mockApiSuccess(page, facetResultPath, facetsResponse);
+    await mockConceptLookups(page);
+    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
+    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
   });
   // TODO: Some feartures will be hidden in the future. Cannot use nth.
   // TODO: Test infinite scroll
   test('Options are shown unchecked with nothing selected', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
     await page.goto('/discover?search=somedata');
 
     // When
     await clickNthFilterIcon(page);
-    const firstValues = detailResponseCat.meta.values;
+    const firstValues = details[0].values;
 
     // Then
     await optionsHaveLoaded(page);
@@ -65,11 +61,6 @@ test.describe('OptionalSelectionList', () => {
   });
   test('Selected option moves to selected option', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat.dataset}`, async (route: Route) =>
-      route.fulfill({ json: detailResponseCat }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
     await page.goto('/discover?search=somedata');
 
     // When
@@ -92,16 +83,12 @@ test.describe('OptionalSelectionList', () => {
   });
   test('Clicking select all button selects all options in the data', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat2.dataset}`, async (route: Route) =>
-      route.fulfill({ json: detailResponseCat2 }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
+    await mockManyOptions(page);
     await page.goto('/discover?search=somedata');
-    const dataValues = mockData.content[2].values || [];
 
     // When
-    await clickNthFilterIcon(page, 2);
+    await clickNthFilterIcon(page);
+    await optionsHaveLoaded(page);
 
     // Select All
     const component = page.getByTestId('ui-options-selection-list');
@@ -112,7 +99,7 @@ test.describe('OptionalSelectionList', () => {
     const selectedOptions = selectedOptionContainer.getByRole('listitem');
 
     // Then: the list renders one page of 20 at a time
-    await expect(selectedOptions).toHaveText(dataValues.slice(0, 20));
+    await expect(selectedOptions).toHaveText(manyOptions.slice(0, 20));
     for (const option of await selectedOptions.all()) {
       await expect(option).toBeChecked();
     }
@@ -121,11 +108,6 @@ test.describe('OptionalSelectionList', () => {
   });
   test('Clicking clears removes selected and repopulates the options', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat.dataset}`, async (route: Route) =>
-      route.fulfill({ json: detailResponseCat }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
     await page.goto('/discover?search=somedata');
     await clickNthFilterIcon(page);
     const component = page.getByTestId('ui-options-selection-list');
@@ -145,15 +127,7 @@ test.describe('OptionalSelectionList', () => {
   });
   test('Loads next values when scrolling', async ({ page }) => {
     // Given
-    const mockDataWithManyOptions = {
-      ...detailResponseCat2,
-      values: Array.from({ length: 100 }, (_, i) => `Option ${i + 1}`),
-    };
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat2.dataset}`, async (route: Route) =>
-      route.fulfill({ json: mockDataWithManyOptions }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
+    await mockManyOptions(page);
     await page.goto('/discover?search=somedata');
 
     // When
@@ -189,21 +163,11 @@ test.describe('OptionalSelectionList', () => {
         { name: 'ENABLE_SNP_QUERY', value: 'true' },
       ],
     });
-    const mockDataWithManyOptions = {
-      ...detailResponseCat2,
-      values: Array.from({ length: 100 }, (_, i) => `Option ${i + 1}`),
-    };
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat2.dataset}`, async (route: Route) =>
-      route.fulfill({ json: mockDataWithManyOptions }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
+    await mockManyOptions(page);
     await mockApiSuccess(
       page,
       `*/**/picsure/hpds/auth/search/values?genomicConceptPath=Gene_with_variant&query=&page=1&size=20`,
-      {
-        ...geneValues,
-      },
+      geneValues,
     );
     await page.goto('/explorer');
     await userIsLoggedIn(page);
@@ -225,9 +189,7 @@ test.describe('OptionalSelectionList', () => {
     await mockApiSuccess(
       page,
       `*/**/picsure/hpds/auth/search/values?genomicConceptPath=Gene_with_variant&query=&page=2&size=20`,
-      {
-        ...geneValuesPage2,
-      },
+      genePage(2),
     );
 
     // Scroll to bottom
@@ -244,15 +206,7 @@ test.describe('OptionalSelectionList', () => {
   });
   test('Loads next selected values when scrolling', async ({ page }) => {
     // Given
-    const mockDataWithManyOptions = {
-      ...detailResponseCat2,
-      values: Array.from({ length: 100 }, (_, i) => `Option ${i + 1}`),
-    };
-    await page.route(searchResultPath, async (route: Route) => route.fulfill({ json: mockData }));
-    await page.route(`${conceptsDetailPath}/${detailResponseCat2.dataset}`, async (route: Route) =>
-      route.fulfill({ json: mockDataWithManyOptions }),
-    );
-    await page.route(queryResultPath, async (route: Route) => route.fulfill({ body: '9999' }));
+    await mockManyOptions(page);
     await page.goto('/discover?search=somedata');
 
     // When

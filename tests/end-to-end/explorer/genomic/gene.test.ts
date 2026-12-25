@@ -1,12 +1,8 @@
 import { expect } from '@playwright/test';
 import { mockApiSuccess, test, mockApiConfig } from '../../custom-context';
-import {
-  geneValues,
-  searchResults,
-  facetsResponse,
-  searchResultPath,
-  facetResultPath,
-} from '../../../support/mock-data';
+import { facetsResponse, searchResults } from '../../../support/data/explore';
+import { geneValues } from '../../../support/data/genomic';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 import { userIsLoggedIn, chooseGenomicFilterType } from '../../utils';
 import type { Branding } from '#lib/config/branding.ts';
 import brandingJson from '../../../../src/lib/assets/configuration.json' with { type: 'json' };

@@ -13,36 +13,15 @@ import {
   reconcileBannerSuccess,
   visibleBannerRecords,
 } from '#lib/banners/model/list.ts';
+import { managedBanner } from '../../../../tests/support/data/banners';
 
-function banner(overrides: Partial<ManagedBanner> = {}): ManagedBanner {
-  return {
+const banner = (fields: Partial<ManagedBanner> = {}) =>
+  managedBanner({
     uuid: 'uuid-1',
-    status: 'PUBLISHED',
-    lifecycle: 'ACTIVE',
-    htmlContent: '<p>Maintenance window</p>',
     title: null,
-    appearance: 'PRIMARY',
-    icon: 'NONE',
-    dismissible: true,
-    audience: 'EVERYONE',
-    placement: 'SITE_TOP',
-    pageTargets: [{ kind: 'ALL' }],
-    startAt: '2026-01-01T00:00:00Z',
-    endAt: null,
-    priority: 1,
-    presentationHash: 'hash-1',
-    createdAt: '2026-01-01T00:00:00Z',
-    createdBy: 'admin',
-    updatedAt: '2026-01-01T00:00:00Z',
-    updatedBy: 'admin',
-    publishedAt: '2026-01-01T00:00:00Z',
-    publishedBy: 'admin',
-    disabledAt: null,
-    disabledBy: null,
-    restoredFromUuid: null,
-    ...overrides,
-  };
-}
+    htmlContent: '<p>Maintenance window</p>',
+    ...fields,
+  });
 
 describe('banner management list reconciliation', () => {
   const active = banner();

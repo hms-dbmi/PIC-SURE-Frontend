@@ -23,16 +23,9 @@ vi.mock('#lib/api/psama/apiKeys.ts', () => ({ ...psama, list: vi.fn(), revoke: v
 import MintPlatformKeyModal from '#lib/admin/apiKeys/MintPlatformKeyModal.svelte';
 import { log, createLog } from '#lib/telemetry/logger.ts';
 import { ApiError } from '#lib/api/errors.ts';
+import { mintedKey } from '../../../../tests/support/data/apiKeys';
 
-const FAKE_KEY = 'picsure_FAKE-TEST-FIXTURE-VALUE-0000000000000000000';
-
-const mintedFixture = {
-  apiKey: FAKE_KEY,
-  uuid: 'uuid-new',
-  displayPrefix: 'zzz99999',
-  keyType: 'PLATFORM' as const,
-  expiresAt: null,
-};
+const minted = mintedKey('PLATFORM');
 
 async function openFormAndFill() {
   await fireEvent.click(screen.getByTestId('admin-api-key-mint-trigger'));
@@ -50,7 +43,7 @@ beforeEach(() => {
 
 describe('MintPlatformKeyModal', () => {
   it('mints a key and reveals it once with a see-once warning', async () => {
-    psama.mintPlatform.mockResolvedValue(mintedFixture);
+    psama.mintPlatform.mockResolvedValue(minted);
     render(MintPlatformKeyModal);
 
     await openFormAndFill();
@@ -62,8 +55,8 @@ describe('MintPlatformKeyModal', () => {
     });
 
     const key = await screen.findByTestId('admin-api-key-minted-value');
-    expect(key).toHaveTextContent(FAKE_KEY);
-    expect(screen.getByText('picsure_p_zzz99999…')).toBeInTheDocument();
+    expect(key).toHaveTextContent(minted.apiKey);
+    expect(screen.getByText(`picsure_p_${minted.displayPrefix}…`)).toBeInTheDocument();
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent(/shown only once/i);
@@ -71,7 +64,7 @@ describe('MintPlatformKeyModal', () => {
   });
 
   it('sends the expiry date as a UTC start-of-day instant', async () => {
-    psama.mintPlatform.mockResolvedValue(mintedFixture);
+    psama.mintPlatform.mockResolvedValue(minted);
     render(MintPlatformKeyModal);
 
     await openFormAndFill();
@@ -89,7 +82,7 @@ describe('MintPlatformKeyModal', () => {
   });
 
   it('sends neverExpires only when the never option is deliberately selected', async () => {
-    psama.mintPlatform.mockResolvedValue(mintedFixture);
+    psama.mintPlatform.mockResolvedValue(minted);
     render(MintPlatformKeyModal);
 
     await openFormAndFill();
@@ -104,7 +97,7 @@ describe('MintPlatformKeyModal', () => {
   });
 
   it('closes the reveal and clears the key from view when done', async () => {
-    psama.mintPlatform.mockResolvedValue(mintedFixture);
+    psama.mintPlatform.mockResolvedValue(minted);
     render(MintPlatformKeyModal);
 
     await openFormAndFill();
@@ -118,7 +111,7 @@ describe('MintPlatformKeyModal', () => {
   });
 
   it('never passes the plaintext key to the logger', async () => {
-    psama.mintPlatform.mockResolvedValue(mintedFixture);
+    psama.mintPlatform.mockResolvedValue(minted);
     render(MintPlatformKeyModal);
 
     await openFormAndFill();
@@ -127,8 +120,8 @@ describe('MintPlatformKeyModal', () => {
     await fireEvent.click(screen.getByTestId('admin-api-key-minted-done'));
 
     const logged = JSON.stringify([vi.mocked(log).mock.calls, vi.mocked(createLog).mock.calls]);
-    expect(logged).not.toContain(FAKE_KEY);
-    expect(logged).not.toContain(mintedFixture.displayPrefix);
+    expect(logged).not.toContain(minted.apiKey);
+    expect(logged).not.toContain(minted.displayPrefix);
   });
 
   it('shows the backend message inline when minting fails', async () => {

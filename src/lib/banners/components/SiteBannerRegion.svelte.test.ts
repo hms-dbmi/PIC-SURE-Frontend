@@ -35,19 +35,12 @@ vi.mock('#lib/auth/session.svelte.ts', () => {
 import SiteBannerRegion from '#lib/banners/components/SiteBannerRegion.svelte';
 import { createLog, log } from '#lib/telemetry/logger.ts';
 import type { BannerAudience } from '#lib/banners/model/banner.ts';
+import { activeBanner } from '../../../../tests/support/data/banners';
 
 const banner = {
-  uuid: '11111111-1111-1111-1111-111111111111',
+  ...activeBanner,
   htmlContent: '<p>Scheduled maintenance <a href="/help">details</a></p>',
-  title: 'Maintenance',
-  appearance: 'PRIMARY',
-  icon: 'INFORMATION',
-  dismissible: true,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
-  pageTargets: [{ kind: 'ALL' }],
   priority: 10,
-  presentationHash: 'abc123',
 };
 
 const fetchMock = vi.fn();

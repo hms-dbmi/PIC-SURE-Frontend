@@ -9,17 +9,12 @@ import {
 } from '../custom-context';
 import type { Branding } from '#lib/config/branding.ts';
 import brandingJson from '../../../src/lib/assets/configuration.json' with { type: 'json' };
-import {
-  datasets,
-  mockBanner,
-  mockConsents,
-  mockToken,
-  picsureUser,
-  searchResultPath,
-  searchResults,
-  facetResultPath,
-  facetsResponse,
-} from '../../support/mock-data';
+import { activeBanner } from '../../support/data/banners';
+import { userConsents } from '../../support/data/catalog';
+import { datasets } from '../../support/data/datasets';
+import { facetsResponse, searchResults } from '../../support/data/explore';
+import { mockToken, picsureUser } from '../../support/data/users';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 const branding: Branding = JSON.parse(JSON.stringify(brandingJson));
 const PROVIDER_PREFIX = 'VITE_AUTH_PROVIDER_MODULE_';
@@ -131,7 +126,7 @@ test.describe('Login page', () => {
   }) => {
     // Given a window short enough that the banner and login content overflow it
     await page.setViewportSize({ width: 1280, height: 480 });
-    await mockApiSuccess(page, '**/picsure/operations/banners/active', [mockBanner]);
+    await mockApiSuccess(page, '**/picsure/operations/banners/active', [activeBanner]);
     await page.goto('/login');
     // When
     const bannerRegion = page.getByTestId('banner-region');
@@ -301,7 +296,7 @@ test.describe('Login state', () => {
     });
     await mockApiSuccess(page, '*/**/psama/user/me?hasToken', picsureUser);
     await mockApiSuccess(page, '*/**/psama/user/me', picsureUser);
-    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: mockConsents });
+    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: userConsents });
   });
 
   const storedState = (page: Page) => page.evaluate(() => sessionStorage.getItem('loginState'));
@@ -376,7 +371,7 @@ test.describe('Logout in another tab', () => {
     await mockApiSuccess(context, '*/**/psama/authentication/ras', oktaUser);
     await mockApiSuccess(context, '*/**/psama/user/me?hasToken', picsureUser);
     await mockApiSuccess(context, '*/**/psama/user/me', picsureUser);
-    await mockApiSuccess(context, '*/**/psama/user/me/consents', { consents: mockConsents });
+    await mockApiSuccess(context, '*/**/psama/user/me/consents', { consents: userConsents });
     await mockApiSuccess(context, '*/**/psama/logout', {});
     await page.route(/^https:\/\/pic-sure\.org\/ras/, (route: Route) => {
       const authorize = new URL(route.request().url());
@@ -427,7 +422,7 @@ test.describe('Login redirect preserves search state', () => {
     await mockApiSuccess(page, '*/**/psama/authentication/auth0', picsureUser);
     await mockApiSuccess(page, '*/**/psama/user/me?hasToken', picsureUser);
     await mockApiSuccess(page, '*/**/psama/user/me', picsureUser);
-    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: mockConsents });
+    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: userConsents });
     await page.route(searchResultPath, async (route: Route) =>
       route.fulfill({ json: searchResults }),
     );
@@ -520,7 +515,7 @@ test.describe('Login with the terms of service enforced', () => {
     });
     await page.addInitScript(() => sessionStorage.setItem('type', 'AUTH0'));
     await mockApiSuccess(page, '*/**/picsure/hpds/auth/query/sync', 99);
-    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: mockConsents });
+    await mockApiSuccess(page, '*/**/psama/user/me/consents', { consents: userConsents });
     await page.route(searchResultPath, (route: Route) => route.fulfill({ json: searchResults }));
     await page.route(facetResultPath, (route: Route) => route.fulfill({ json: facetsResponse }));
   });

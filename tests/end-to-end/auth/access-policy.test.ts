@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test, auth0Callback, mockApiConfig, mockApiSuccess } from '../custom-context';
-import { mockToken, picsureUser } from '../../support/mock-data';
+import { mockToken, picsureUser } from '../../support/data/users';
 import { userIsLoggedIn } from '../utils';
 import { PicsurePrivileges } from '#lib/auth/model/privilege.ts';
 

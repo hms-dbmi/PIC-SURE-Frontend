@@ -5,6 +5,7 @@ vi.mock('#lib/api/client.ts', () => ({ request: vi.fn() }));
 import { request } from '#lib/api/client.ts';
 import { ApiError } from '#lib/api/errors.ts';
 import { apiKeys } from '#lib/admin/apiKeys/apiKeys.svelte.ts';
+import { mintedKey } from '../../../../tests/support/data/apiKeys';
 
 const mockRequest = vi.mocked(request);
 
@@ -48,13 +49,7 @@ describe('apiKeys', () => {
   });
 
   it('mints a platform key via POST and bumps the list version', async () => {
-    const minted = {
-      apiKey: 'picsure_FAKE-TEST-FIXTURE-VALUE-0000000000000000000',
-      uuid: 'uuid-2',
-      displayPrefix: 'abc12345',
-      keyType: 'PLATFORM',
-      expiresAt: null,
-    };
+    const minted = mintedKey('PLATFORM');
     mockRequest.mockResolvedValue(minted);
     const keyRequest = { name: 'Pipeline', email: 'ops@example.org' };
     const before = apiKeys.version;

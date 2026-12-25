@@ -26,17 +26,17 @@ import ExternalLinkWarning from '#lib/shell/ExternalLinkWarning.svelte';
 import SiteBanner from '#lib/banners/components/SiteBanner.svelte';
 import type { BannerAppearance, BannerPresentation } from '#lib/banners/model/banner.ts';
 import { tones, warningMessageClass } from '#lib/ui/surface.ts';
+import { activeBanner } from '../../../../tests/support/data/banners';
 
 const banner: BannerPresentation = {
+  ...activeBanner,
   htmlContent:
     '<p class="fixed"><a href="https://example.org/page" target="_blank" rel="noopener noreferrer">External</a> ' +
     '<a href="/help" target="_blank" rel="noopener noreferrer">Help</a> ' +
     '<a href="mailto:help@example.org" target="_blank" rel="noopener noreferrer">Email</a>' +
     '<img src="https://example.org/image.png"></p>',
-  title: 'Maintenance',
   appearance: 'PRIMARY',
   icon: 'INFORMATION',
-  dismissible: true,
 };
 
 beforeEach(() => {

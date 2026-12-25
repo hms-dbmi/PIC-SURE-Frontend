@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test, mockApiConfig } from '../custom-context';
 import { userIsLoggedIn } from '../utils';
-import { mockBanner as banner } from '../../support/mock-data';
+import { activeBanner as banner, managedBanner } from '../../support/data/banners';
+import type { ActiveBanner } from '#lib/banners/model/banner.ts';
 import { warningMessageClass } from '#lib/ui/surface.ts';
 
 test.describe('Visitors receive banners across navigation', () => {
@@ -127,7 +128,7 @@ test.describe('Signed-out visitors can read banners and reach login', () => {
 test.describe('Admins review and target published banners', () => {
   test.use({ storageState: 'tests/end-to-end/.auth/adminUser.json' });
 
-  const everyone = {
+  const everyone: ActiveBanner = {
     ...banner,
     uuid: '77777777-7777-7777-7777-777777777777',
     htmlContent: '<p>Open to every visitor</p>',
@@ -136,7 +137,7 @@ test.describe('Admins review and target published banners', () => {
     priority: 10,
     presentationHash: 'server-everyone-hash',
   };
-  const targeted = {
+  const targeted: ActiveBanner = {
     ...banner,
     uuid: '88888888-8888-8888-8888-888888888888',
     htmlContent: '<p>Saved query limits are changing</p>',
@@ -145,21 +146,9 @@ test.describe('Admins review and target published banners', () => {
     priority: 20,
     presentationHash: 'server-everyone-targeted-hash',
   };
-  const managementFields = {
-    status: 'PUBLISHED',
-    lifecycle: 'ACTIVE',
-    startAt: '2026-08-27T12:00:00Z',
-    endAt: null,
-    createdAt: '2026-08-27T12:00:00Z',
-    createdBy: 'admin-id',
-    updatedAt: '2026-08-27T12:00:00Z',
-    updatedBy: 'admin-id',
-    publishedAt: '2026-08-27T12:00:00Z',
-    publishedBy: 'admin-id',
-  };
   // The server recomputes the hash because audience is material: ticket 09 uses it to make a
   // dismissed occurrence eligible to reappear.
-  const retargeted = {
+  const retargeted: ActiveBanner = {
     ...targeted,
     audience: 'SIGNED_IN',
     pageTargets: [{ kind: 'EXACT', path: '/help' }],
@@ -176,11 +165,10 @@ test.describe('Admins review and target published banners', () => {
   test('finds full banner text and keeps keyboard focus after removing page targets', async ({
     page,
   }) => {
-    const longNotice = {
+    const longNotice = managedBanner({
       ...everyone,
-      ...managementFields,
       htmlContent: `<p>${'Maintenance information. '.repeat(12)}Recovery instructions</p>`,
-    };
+    });
     await page.route('**/picsure/operations/banners', (route) =>
       route.fulfill({ json: [longNotice] }),
     );
@@ -210,10 +198,7 @@ test.describe('Admins review and target published banners', () => {
 
   test('retargets a published banner and filters the visitor feed by session', async ({ page }) => {
     let feed = [everyone, targeted];
-    let managed = [
-      { ...everyone, ...managementFields },
-      { ...targeted, ...managementFields },
-    ];
+    let managed = [managedBanner(everyone), managedBanner(targeted)];
     let submitted: Record<string, unknown> | undefined;
     let credentialedFeedRequests = 0;
     const servedAudiences: string[][] = [];
@@ -231,11 +216,8 @@ test.describe('Admins review and target published banners', () => {
       if (method === 'PUT' && url.pathname.endsWith(`/banners/${targeted.uuid}`)) {
         submitted = route.request().postDataJSON();
         feed = [everyone, retargeted];
-        managed = [
-          { ...everyone, ...managementFields },
-          { ...retargeted, ...managementFields },
-        ];
-        return route.fulfill({ json: { ...retargeted, ...managementFields } });
+        managed = [managedBanner(everyone), managedBanner(retargeted)];
+        return route.fulfill({ json: managedBanner(retargeted) });
       }
       return route.fallback();
     });
@@ -303,20 +285,6 @@ test.describe('Visitors dismiss a banner until its content changes', () => {
     title: 'Dismissible maintenance',
     presentationHash: 'dismissal-hash-v1',
   };
-  const managementFields = {
-    status: 'PUBLISHED',
-    lifecycle: 'ACTIVE',
-    startAt: '2026-08-28T12:00:00Z',
-    endAt: null,
-    createdAt: '2026-08-28T12:00:00Z',
-    createdBy: 'admin-id',
-    updatedAt: '2026-08-28T12:00:00Z',
-    updatedBy: 'admin-id',
-    publishedAt: '2026-08-28T12:00:00Z',
-    publishedBy: 'admin-id',
-    disabledAt: null,
-    disabledBy: null,
-  };
 
   test.beforeEach(async ({ page }) => {
     await mockApiConfig(page, { features: [{ name: 'OPEN', value: 'true' }] });
@@ -329,7 +297,7 @@ test.describe('Visitors dismiss a banner until its content changes', () => {
     page,
   }) => {
     let active = dismissalBanner;
-    let managed = { ...dismissalBanner, ...managementFields };
+    let managed = managedBanner(dismissalBanner);
     let submitted: Record<string, unknown> | undefined;
     let feedRequests = 0;
     await page.route('**/picsure/operations/banners/active', (route) => {
@@ -350,12 +318,11 @@ test.describe('Visitors dismiss a banner until its content changes', () => {
           title: 'Updated dismissible maintenance',
           presentationHash: 'dismissal-hash-v2',
         };
-        managed = {
+        managed = managedBanner({
           ...active,
-          ...managementFields,
           updatedAt: '2026-08-28T13:00:00Z',
           updatedBy: 'second-admin-id',
-        };
+        });
         return route.fulfill({ json: managed });
       }
       return route.fallback();

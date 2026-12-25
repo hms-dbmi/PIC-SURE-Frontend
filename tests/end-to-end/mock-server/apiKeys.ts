@@ -2,55 +2,17 @@ import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { Psama } from '#lib/api/paths.ts';
 import type {
-  ApiKeyMetadata,
-  ApiKeyPage,
   ApiKeyType,
   MintedPlatformKey,
   PlatformKeyRequest,
 } from '#lib/admin/apiKeys/model.ts';
+import { apiKeyPage, apiKeys, daysFromNow, mintedKey, TTL_DAYS } from '../../support/data/apiKeys';
 import { json, on } from './router';
 import { nextId } from './state';
 
-const DAY = 24 * 60 * 60 * 1000;
 const SESSION_SECONDS = 60 * 60;
-const TTL_DAYS: Record<ApiKeyType, number> = { USER: 30, PLATFORM: 365 };
-const daysFromNow = (days: number) => new Date(Date.now() + days * DAY).toISOString();
-const randomKeyBody = () => randomBytes(24).toString('hex');
 
-function seedKey(
-  keyType: ApiKeyType,
-  name: string | null,
-  createdDaysAgo: number,
-  extra: Partial<ApiKeyMetadata> = {},
-): ApiKeyMetadata {
-  return {
-    uuid: nextId(),
-    displayPrefix: randomKeyBody().slice(0, 8),
-    keyType,
-    name,
-    email: name && `${name.toLowerCase().replaceAll(/\W+/g, '.')}@example.org`,
-    createdAt: daysFromNow(-createdDaysAgo),
-    expiresAt: daysFromNow(TTL_DAYS[keyType] - createdDaysAgo),
-    revokedAt: null,
-    lastUsedAt: createdDaysAgo > 1 ? daysFromNow(-1) : null,
-    ...extra,
-  };
-}
-
-// Active, revoked, expired, unnamed and never-expiring keys, with enough user keys for two pages.
-const keys: ApiKeyMetadata[] = [
-  seedKey('PLATFORM', 'Terra integration', 40),
-  seedKey('PLATFORM', 'Nightly pipeline', 200, { expiresAt: null }),
-  seedKey('PLATFORM', 'Old dashboard', 300, { revokedAt: daysFromNow(-90) }),
-  seedKey('PLATFORM', 'Pilot project', 420),
-  ...['Alex Rivera', null, 'Sam Chen', 'Priya Patel', null, 'Jordan Lee', 'Noor Haddad'].map(
-    (name, i) => seedKey('USER', name, i * 3),
-  ),
-  seedKey('USER', 'Casey Morgan', 12, { revokedAt: daysFromNow(-2) }),
-  ...['Robin Diaz', null, 'Taylor Kim', 'Morgan Wu'].map((name, i) =>
-    seedKey('USER', name, 35 + i * 5),
-  ),
-];
+const keys = structuredClone(apiKeys);
 
 function mint(
   keyType: ApiKeyType,
@@ -58,12 +20,12 @@ function mint(
   email: string | null,
   expiresAt: string | null,
 ): MintedPlatformKey {
-  const body = randomKeyBody();
-  const displayPrefix = body.slice(0, 8);
-  const created = new Date().toISOString();
-  const key = { uuid: nextId(), displayPrefix, keyType, expiresAt };
-  keys.unshift({ ...key, name, email, createdAt: created, revokedAt: null, lastUsedAt: null });
-  return { ...key, apiKey: `picsure_${keyType === 'USER' ? 'u' : 'p'}_${body}` };
+  const minted = mintedKey(keyType, randomBytes(24).toString('hex'), nextId(), expiresAt);
+  const { uuid, displayPrefix } = minted;
+  const createdAt = new Date().toISOString();
+  const owner = { name, email, createdAt, revokedAt: null, lastUsedAt: null };
+  keys.unshift({ uuid, displayPrefix, keyType, expiresAt, ...owner });
+  return minted;
 }
 
 const reject = (res: ServerResponse, message: string) => json(res, { message }, 400);
@@ -72,16 +34,8 @@ on('GET', `/${Psama.ApiKey.Admin}`, ({ query, res }) => {
   const page = Number(query.get('page') ?? 0);
   const size = Number(query.get('size') ?? 100);
   const keyType = query.get('keyType');
-  const matching = keys
-    .filter((key) => !keyType || key.keyType === keyType)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const answer: ApiKeyPage = {
-    keys: matching.slice(page * size, (page + 1) * size),
-    totalCount: matching.length,
-    page,
-    size,
-  };
-  json(res, answer);
+  const matching = keys.filter((key) => !keyType || key.keyType === keyType);
+  json(res, apiKeyPage(matching, page, size));
 });
 
 on('POST', `/${Psama.ApiKey.Platform}`, ({ body, res }) => {

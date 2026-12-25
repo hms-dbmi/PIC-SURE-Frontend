@@ -1,16 +1,12 @@
 import { expect } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../../custom-context';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../../custom-context';
 import {
-  facetResultPath,
   facetsResponse,
-  searchResultPath,
-  searchResults as mockData,
-  conceptsDetailPath,
-  detailResponseCat,
-  crossCountSyncResponseInital,
-  crossCountSyncResponsePlus3,
+  filteredOpenCounts,
   hierarchyResponse,
-} from '../../../support/mock-data';
+  searchResults as mockData,
+} from '../../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../../support/paths';
 import { getOption, nthFilterIcon, clickNthFilterIcon } from '../../utils';
 
 test.use({ storageState: 'tests/end-to-end/.auth/unauthenticated.json' });
@@ -31,6 +27,7 @@ test.describe('Discover for unauthenticated users', () => {
     await mockApiConfig(page, { features: discoverFeatures });
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, facetResultPath, facetsResponse);
+    await mockConceptLookups(page);
   });
 
   test('Has filters, and searchbar', async ({ page }) => {
@@ -43,13 +40,7 @@ test.describe('Discover for unauthenticated users', () => {
   });
   test('Discover can display ±3 ', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
-    await mockApiSuccess(page, '*/**/picsure/search/2', crossCountSyncResponseInital);
-    await mockApiSuccess(page, '*/**/picsure/hpds/open/query/sync', crossCountSyncResponsePlus3);
+    await mockApiSuccess(page, '*/**/picsure/hpds/open/query/sync', filteredOpenCounts);
     await page.goto('/discover?search=somedata');
 
     // When
@@ -58,7 +49,7 @@ test.describe('Discover for unauthenticated users', () => {
     await firstItem.click();
     const addFilterButton = page.getByTestId('filter-add');
     await addFilterButton.click();
-    const raw = crossCountSyncResponsePlus3['\\_studies_consents\\'];
+    const raw = filteredOpenCounts['\\_studies_consents\\'];
     const match = raw.match(/^(\d[\d,]*)\s*±(\d+)$/);
     const numeric = parseInt((match?.[1] || '0').replace(/,/g, '')) || 0;
     const plusMinus = match?.[2] || '0';
@@ -97,11 +88,6 @@ test.describe('Discover for unauthenticated users', () => {
   }) => {
     // Given: a variable that doesn't allow filtering
     const rowIndex = mockData.content.findIndex((concept) => !concept.allowFiltering);
-    await mockApiSuccess(
-      page,
-      `*/**/picsure/dictionary/concepts/hierarchy/${mockData.content[rowIndex].dataset}`,
-      hierarchyResponse,
-    );
     await page.goto('/discover?search=somedata');
     const row = page.locator(`#explorer-table-row-${rowIndex}`);
     const hierarchyButton = row.locator('td').last().locator('button').nth(2);

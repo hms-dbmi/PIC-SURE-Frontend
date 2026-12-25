@@ -1,15 +1,10 @@
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
 import { scrollIntoViewAtRest } from '../utils';
+import { mintedKey } from '../../support/data/apiKeys';
 
 const apiKeyPath = '*/**/psama/open/apiKey';
-const mockKeyResponse = {
-  apiKey: 'picsure_0Zx9AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abc',
-  uuid: '0b6cf65e-6f9e-4a3c-9d0e-1f2a3b4c5d6e',
-  displayPrefix: '0Zx9AbCd',
-  keyType: 'USER',
-  expiresAt: '2026-10-11T12:13:14Z',
-};
+const mockKeyResponse = mintedKey('USER');
 
 // .env.test bakes a Turnstile sitekey into the build, so the widget is active in every
 // test here. Serve a stub api.js instead of Cloudflare's so CI stays hermetic: it issues

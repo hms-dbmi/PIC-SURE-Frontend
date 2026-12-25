@@ -1,14 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test, mockApiConfig, mockApiSuccess } from '../custom-context';
-import {
-  countResultPath,
-  deniedFilterTree,
-  facetResultPath,
-  facetsResponse,
-  searchResultPath,
-  searchResults,
-} from '../../support/mock-data';
+import { deniedFilterTree, facetsResponse, searchResults } from '../../support/data/explore';
+import { countResultPath, facetResultPath, searchResultPath } from '../../support/paths';
 
 async function seedDeniedFilter(page: Page) {
   await page.addInitScript((tree) => {

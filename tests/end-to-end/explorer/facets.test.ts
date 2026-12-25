@@ -1,13 +1,7 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { mockApiFail, test, mockApiSuccess, mockApiConfig } from '../custom-context';
-import {
-  searchResults,
-  facetsResponse,
-  searchResultPath,
-  facetResultPath,
-  nestedFacetsResponse,
-  facetsResponseToTestZeroCount,
-} from '../../support/mock-data';
+import { facetsResponse, facetsWithZeroCounts, searchResults } from '../../support/data/explore';
+import { facetResultPath, searchResultPath } from '../../support/paths';
 import { userIsLoggedIn } from '../utils';
 
 const MAX_FACETS_TO_SHOW = 5;
@@ -34,20 +28,22 @@ async function checkFacet(page: Page, checkbox: Locator) {
 
 test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
 
-test.describe('Facet checkbox reordering', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
+test.beforeEach(async ({ page }) => {
+  await mockApiConfig(page);
+  await mockApiSuccess(page, searchResultPath, searchResults);
+  await mockApiSuccess(page, facetResultPath, facetsResponse);
+});
 
+test.describe('Facet checkbox reordering', () => {
   test('Clicking a parent facet name checks it instead of expanding it', async ({ page }) => {
-    await mockApiSuccess(page, searchResultPath, searchResults);
-    await mockApiSuccess(page, facetResultPath, nestedFacetsResponse);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
-    const label = page.getByTestId('explorer-facet-label-nested_facet');
+    const label = page.getByTestId('explorer-facet-label-conditions');
     await label.locator('span').last().click();
 
     await expect(label.getByRole('checkbox')).toBeChecked();
-    await expect(page.getByTestId('explorer-facet-children-nested_facet')).toHaveCount(0);
+    await expect(page.getByTestId('explorer-facet-children-conditions')).toHaveCount(0);
   });
 
   for (const nested of [false, true]) {
@@ -56,16 +52,14 @@ test.describe('Facet checkbox reordering', () => {
     }) => {
       const clockStart = new Date();
       await page.clock.install({ time: clockStart });
-      await mockApiSuccess(page, searchResultPath, searchResults);
-      await mockApiSuccess(page, facetResultPath, nestedFacetsResponse);
       await page.goto('/explorer?search=age');
       await userIsLoggedIn(page);
 
-      if (nested) await page.getByTestId('explorer-facet-toggle-nested_facet').click();
+      if (nested) await page.getByTestId('explorer-facet-toggle-conditions').click();
       const list = nested
-        ? page.getByTestId('explorer-facet-children-nested_facet')
+        ? page.getByTestId('explorer-facet-children-conditions')
         : page.getByTestId('accordion-item').first();
-      const selectedName = nested ? 'nested_facet_child_3' : 'phs000284';
+      const selectedName = nested ? 'respiratory' : 'phs000284';
       const checkbox = list
         .getByTestId(`explorer-facet-label-${selectedName}`)
         .getByRole('checkbox');
@@ -102,14 +96,12 @@ test.describe('Facet checkbox reordering', () => {
   }) => {
     const clockStart = new Date();
     await page.clock.install({ time: clockStart });
-    await mockApiSuccess(page, searchResultPath, searchResults);
-    await mockApiSuccess(page, facetResultPath, nestedFacetsResponse);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
-    await page.getByTestId('explorer-facet-toggle-nested_facet').click();
+    await page.getByTestId('explorer-facet-toggle-conditions').click();
 
-    const child = page.getByTestId('explorer-facet-label-nested_facet_child').locator('input');
-    const parent = page.getByTestId('explorer-facet-label-nested_facet').locator('input');
+    const child = page.getByTestId('explorer-facet-label-cardiovascular').locator('input');
+    const parent = page.getByTestId('explorer-facet-label-conditions').locator('input');
     await checkFacet(page, child);
     await expect(parent).toHaveClass(/indeterminate/);
 
@@ -130,15 +122,8 @@ test.describe('Facet checkbox reordering', () => {
 });
 
 test.describe('Facet Side Bar', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
   test('Facet Side Bar is shown after loading', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     //When
@@ -148,9 +133,6 @@ test.describe('Facet Side Bar', () => {
   });
   test("Facet Side Bar shows error when it doesn't load data", async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
     await mockApiFail(page, facetResultPath, 'aborted');
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
@@ -165,14 +147,6 @@ test.describe('Facet Side Bar', () => {
     );
   });
   test('Facet Side Bar showes all categories', async ({ page }) => {
-    // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
-
     //When
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
@@ -183,20 +157,13 @@ test.describe('Facet Side Bar', () => {
     await expect(facetSideBar.getByTestId('accordion-item')).toHaveCount(facetsResponse.length);
 
     // Then
-    const checkboxes = page.getByTestId('accordion-item').nth(1).locator('label');
-    for (let i = 0; i < facetsResponse[1].facets.length; i++) {
-      await expect(checkboxes.nth(i)).toContainText(facetsResponse[1].facets[i].display);
+    const category = facetsResponse.findIndex(({ facets }) => facets.length <= MAX_FACETS_TO_SHOW);
+    const checkboxes = page.getByTestId('accordion-item').nth(category).locator('label');
+    for (const [i, { display }] of facetsResponse[category].facets.entries()) {
+      await expect(checkboxes.nth(i)).toContainText(display);
     }
   });
   test('Facet Side Bar categories are all open', async ({ page }) => {
-    // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
-
     //When
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
@@ -218,15 +185,8 @@ test.describe('Facet Side Bar', () => {
 });
 
 test.describe('Facet Categories', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
   test('Facet Category has a title', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
@@ -243,8 +203,6 @@ test.describe('Facet Categories', () => {
   });
   test('Facet categories render in the order the api serves them', async ({ page }) => {
     // Given
-    await mockApiSuccess(page, searchResultPath, searchResults);
-    await mockApiSuccess(page, facetResultPath, facetsResponse);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
@@ -265,12 +223,6 @@ test.describe('Facet Categories', () => {
   });
   test('Facet Category has facets listed', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -293,12 +245,6 @@ test.describe('Facet Categories', () => {
     page,
   }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -322,18 +268,13 @@ test.describe('Facet Categories', () => {
     page,
   }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponseToTestZeroCount }),
-    );
+    await mockApiSuccess(page, facetResultPath, facetsWithZeroCounts);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
     await expect(facetSideBar).toBeVisible();
 
-    for (let i = 0; i < facetsResponseToTestZeroCount.length; i++) {
+    for (let i = 0; i < facetsWithZeroCounts.length; i++) {
       //When
       const facetList = page.getByTestId('accordion-item').nth(i);
       // Then
@@ -343,12 +284,6 @@ test.describe('Facet Categories', () => {
   });
   test(`Clicking Show More shows more`, async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -372,12 +307,6 @@ test.describe('Facet Categories', () => {
   });
   test(`Clicking Show More toggles text to Show Less`, async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -400,12 +329,6 @@ test.describe('Facet Categories', () => {
   });
   test(`Clicking Show Less shows less`, async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -431,12 +354,6 @@ test.describe('Facet Categories', () => {
   });
   test('Clicking a facet category header closes the category', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -453,12 +370,6 @@ test.describe('Facet Categories', () => {
   });
   test('Clicking a closed facet category header opens the category', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -479,12 +390,6 @@ test.describe('Facet Categories', () => {
     page,
   }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -502,12 +407,6 @@ test.describe('Facet Categories', () => {
   });
   test(`Facet search filters facets`, async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -520,24 +419,15 @@ test.describe('Facet Categories', () => {
       if (numFacets > MAX_FACETS_TO_SHOW) {
         const searchInput = facetList.locator('input[type="search"]');
         await expect(searchInput).toBeVisible();
-        await searchInput.fill('Study Display');
-        await expect(searchInput).toHaveValue('Study Display');
-        const facetItems = await facetList.locator('label').all();
-        for (const facetItem of facetItems) {
-          const facetItemText = await facetItem.textContent();
-          expect(facetItemText).toContain('Study Display');
-        }
+        const { display } = facetsResponse[i].facets[1];
+        await searchInput.fill(display);
+        await expect(facetList.locator('label')).toHaveCount(1);
+        await expect(facetList.locator('label')).toContainText(display);
       }
     }
   });
   test(`Facet search filters facets includes full name`, async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -550,27 +440,18 @@ test.describe('Facet Categories', () => {
       if (numFacets > MAX_FACETS_TO_SHOW) {
         const searchInput = facetList.locator('input[type="search"]');
         await expect(searchInput).toBeVisible();
-        await searchInput.fill('NSRR CFS full name');
-        await expect(searchInput).toHaveValue('NSRR CFS full name');
-        const facetItems = await facetList.locator('label').all();
-        for (const facetItem of facetItems) {
-          await expect(facetItem).toContainText('NSRR CFS');
-        }
+        const { display, description } = facetsResponse[i].facets[1];
+        await searchInput.fill(description!);
+        await expect(facetList.locator('label')).toHaveCount(1);
+        await expect(facetList.locator('label')).toContainText(display);
       }
     }
   });
 });
 
 test.describe('Facet & search', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
   test('Facet toggles included icon on', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const firstCheckName = facetsResponse[0].facets[0].name;
@@ -589,12 +470,6 @@ test.describe('Facet & search', () => {
   });
   test('Facet toggle adds badge', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const firstCheckName = facetsResponse[0].facets[0].name;
@@ -615,12 +490,6 @@ test.describe('Facet & search', () => {
   });
   test('Facet toggles included icon off', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const firstCheckName = facetsResponse[0].facets[0].name;
@@ -638,12 +507,6 @@ test.describe('Facet & search', () => {
   });
   test('Unselecting facet removes badge', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetCategory = page.getByTestId('accordion-control').first();
@@ -668,12 +531,6 @@ test.describe('Facet & search', () => {
   });
   test('Unselecting facet using badge removes badge & unchecks facet', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetCategory = page.getByTestId('accordion-control').first();
@@ -698,12 +555,6 @@ test.describe('Facet & search', () => {
   });
   test('Facet toggles included', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const firstCheckName = facetsResponse[0].facets[0].name;
@@ -721,12 +572,6 @@ test.describe('Facet & search', () => {
   });
   test('Facets have counts', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
@@ -805,21 +650,16 @@ test.describe('Facet & search', () => {
 });
 
 test.describe('Nested Facets', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
   test('Nested facets are displayed', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: nestedFacetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
     // When
-    const nestedCategory = page.getByText('Nested Category');
-    const nestedFacetArrow = page.getByTestId('explorer-facet-toggle-nested_facet');
+    const nestedCategory = page
+      .getByTestId('accordion-control')
+      .getByText(facetsResponse[1].display);
+    const nestedFacetArrow = page.getByTestId('explorer-facet-toggle-conditions');
 
     // Then
     await expect(nestedCategory).toBeVisible();
@@ -827,58 +667,40 @@ test.describe('Nested Facets', () => {
   });
   test('Nested facets are toggleable', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: nestedFacetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
     // When
-    const nestedFacetArrow = page.getByTestId('explorer-facet-toggle-nested_facet');
+    const nestedFacetArrow = page.getByTestId('explorer-facet-toggle-conditions');
     await nestedFacetArrow.click();
 
     // Then
-    const nestedFacetChildren = page.getByTestId('explorer-facet-children-nested_facet');
+    const nestedFacetChildren = page.getByTestId('explorer-facet-children-conditions');
     await expect(nestedFacetChildren).toBeVisible();
     await nestedFacetArrow.click();
     await expect(nestedFacetChildren).not.toBeVisible();
   });
   test('Nested facets stay expanded after selecting a child', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: nestedFacetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
-    await page.getByTestId('explorer-facet-toggle-nested_facet').click();
+    await page.getByTestId('explorer-facet-toggle-conditions').click();
 
     // When
     const facetsReloaded = page.waitForResponse(facetResultPath);
-    await page.getByTestId('explorer-facet-label-nested_facet_child').locator('input').click();
+    await page.getByTestId('explorer-facet-label-cardiovascular').locator('input').click();
     await facetsReloaded;
 
     // Then
-    await expect(page.getByTestId('explorer-facet-children-nested_facet')).toBeVisible();
-    await expect(page.getByTestId('explorer-facet-label-nested_facet_child_2')).toBeVisible();
+    await expect(page.getByTestId('explorer-facet-children-conditions')).toBeVisible();
+    await expect(page.getByTestId('explorer-facet-label-metabolic')).toBeVisible();
   });
 });
 
 test.describe('Hidden Facets', () => {
-  test.beforeEach(({ page }) => mockApiConfig(page));
   test('Facets with zero counts are not displayed', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponseToTestZeroCount }),
-    );
+    await mockApiSuccess(page, facetResultPath, facetsWithZeroCounts);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
     const facetSideBar = page.locator('#explorer-facet-sidebar');
@@ -888,7 +710,7 @@ test.describe('Hidden Facets', () => {
     const studyCategoryPanel = page.getByTestId('accordion-item').first();
 
     // Then - Verify that facets with count=0 are not shown
-    for (const facet of facetsResponseToTestZeroCount[0].facets) {
+    for (const facet of facetsWithZeroCounts[0].facets) {
       if (facet.count === 0) {
         const facetCheckBox = studyCategoryPanel
           .getByTestId(`explorer-facet-label-${facet.name}`)
@@ -904,25 +726,17 @@ test.describe('Hidden Facets', () => {
   });
   test('Hidden facets are correctly identified when facets are updated', async ({ page }) => {
     // Given - Start with facets that have non-zero counts
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponse }),
-    );
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 
     // When - Perform a search that returns facets with zero counts
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponseToTestZeroCount }),
-    );
+    await mockApiSuccess(page, facetResultPath, facetsWithZeroCounts);
     await page.getByTestId('ui-search-input').fill('new search term');
     await page.locator('#explorer-search-submit').click();
 
     // Then - Zero count facets from the second response should be hidden
     const studyCategoryPanel = page.getByTestId('accordion-item').first();
-    for (const facet of facetsResponseToTestZeroCount[0].facets) {
+    for (const facet of facetsWithZeroCounts[0].facets) {
       if (facet.count === 0) {
         const facetCheckBox = studyCategoryPanel
           .getByTestId(`explorer-facet-label-${facet.name}`)
@@ -933,12 +747,11 @@ test.describe('Hidden Facets', () => {
   });
   test('Empty category is still displayed but with no facets', async ({ page }) => {
     // Given
-    await page.route(searchResultPath, async (route: Route) =>
-      route.fulfill({ json: searchResults }),
-    );
-    await page.route(facetResultPath, async (route: Route) =>
-      route.fulfill({ json: facetsResponseToTestZeroCount }),
-    );
+    const noMatches = facetsWithZeroCounts[0].facets.map((facet) => ({ ...facet, count: 0 }));
+    await mockApiSuccess(page, facetResultPath, [
+      ...facetsResponse,
+      { ...facetsWithZeroCounts[0], name: 'empty', display: 'Empty Category', facets: noMatches },
+    ]);
     await page.goto('/explorer?search=age');
     await userIsLoggedIn(page);
 

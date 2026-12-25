@@ -1,20 +1,13 @@
-import { expect, type Route } from '@playwright/test';
-import { test, mockApiSuccess, mockApiConfig } from '../custom-context';
+import { expect } from '@playwright/test';
+import { test, mockApiSuccess, mockApiConfig, mockConceptLookups } from '../custom-context';
 
+import { concepts } from '../../support/data/catalog';
 import {
-  conceptTreePath,
-  conceptsDetailPath,
-  countResultPath,
-  detailResponseCat,
-  facetResultPath,
   facetsResponse,
-  searchResults as mockData,
-  searchResultPath,
-  detailResForAge,
-  detailResForAge2,
-  mockDataWithChildren,
   hierarchyResponse,
-} from '../../support/mock-data';
+  searchResults as mockData,
+} from '../../support/data/explore';
+import { countResultPath, facetResultPath, searchResultPath } from '../../support/paths';
 import {
   expectAnimationsFinished,
   getOption,
@@ -23,7 +16,6 @@ import {
   userIsLoggedIn,
 } from '../utils';
 import { createCategoricalFilter, createNumericFilter } from '../../../src/lib/query/filter.svelte';
-import type { SearchResult } from '../../../src/lib/api/picsure/dictionary.types';
 
 test.beforeEach(async ({ page }) => {
   await mockApiConfig(page, {
@@ -35,13 +27,7 @@ test.beforeEach(async ({ page }) => {
   });
   await mockApiSuccess(page, searchResultPath, mockData);
   await mockApiSuccess(page, facetResultPath, facetsResponse);
-  // Adding a filter looks up the concept's details in the background; answer with the
-  // matching search result. Tests that need richer details register their own route.
-  await page.route(`${conceptsDetailPath}/*`, (route: Route) =>
-    route.fulfill({
-      json: mockData.content.find(({ conceptPath }) => conceptPath === route.request().postData()),
-    }),
-  );
+  await mockConceptLookups(page);
 });
 
 test.describe('Add Filters', () => {
@@ -61,11 +47,6 @@ test.describe('Add Filters', () => {
   });
   test('Add button is enabled when something is selected', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -79,11 +60,6 @@ test.describe('Add Filters', () => {
   });
   test('Clicking the add butoon options the results panel', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -100,11 +76,6 @@ test.describe('Add Filters', () => {
   });
   test('Clicking the add button adds the filter to the results panel', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -115,19 +86,7 @@ test.describe('Add Filters', () => {
     await firstItem.click();
     const addFilterButton = page.getByTestId('filter-add');
     await addFilterButton.click();
-    const searchResult: SearchResult = {
-      conceptPath: '\\SOMEDATA\\questionnaire\\disease\\Any family with heart attack?\\',
-      name: 'heart_test',
-      display: 'Any family with heart attack?',
-      dataset: 'test_data_set',
-      studyAcronym: 'TDS',
-      description: 'Do you have a history of heart attack? Including extended family?',
-      values: ['Yes', 'No', "Don't know"],
-      children: null,
-      meta: null,
-      type: 'Categorical',
-      allowFiltering: true,
-    };
+    const searchResult = mockData.content[0];
     const firstAddedFilter = page.getByTestId(`results-filter-item-${searchResult.conceptPath}`);
 
     // Then
@@ -136,11 +95,6 @@ test.describe('Add Filters', () => {
   });
   test('Added Filter has expected buttons', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -171,11 +125,6 @@ test.describe('Add Filters', () => {
   });
   test('Clicking added filter opens more info', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -197,11 +146,6 @@ test.describe('Add Filters', () => {
   });
   test('Clicking open filter closes the more info section', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -225,18 +169,13 @@ test.describe('Add Filters', () => {
   });
   test('Fitlers with selected values list values and count', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
     // When
     const filter = createCategoricalFilter(
-      mockData.content[0] as SearchResult,
+      mockData.content[0],
       mockData.content[0]?.values?.slice(0, 1) || [],
     );
     await clickNthFilterIcon(page);
@@ -257,11 +196,6 @@ test.describe('Add Filters', () => {
   });
   test('Fitlers with all values selected list count and correct text', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -286,39 +220,32 @@ test.describe('Add Filters', () => {
     await expect(infoSection).toContainText('Restricting to any value.');
   });
   test('Fitlers with the same name but different id are both added', async ({ page }) => {
-    // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${mockData.content[5].dataset}`,
-      detailResForAge,
-    );
+    // Given: the first two results share a name
+    const [searchResult1, searchResult2] = mockData.content;
+    const sameName = { ...searchResult2, name: searchResult1.name, display: searchResult1.display };
+    await mockApiSuccess(page, searchResultPath, {
+      ...mockData,
+      content: [searchResult1, sameName, ...mockData.content.slice(2)],
+    });
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
     // When
-    await clickNthFilterIcon(page, 5);
+    await clickNthFilterIcon(page, 0);
     const selectAllButton = page.getByTestId('ui-options-selection-list-select-all');
     await selectAllButton.click();
 
     const addFilterButton = page.getByTestId('filter-add');
     await addFilterButton.click();
 
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${mockData.content[5].dataset}`,
-      detailResForAge2,
-    );
-
-    await clickNthFilterIcon(page, 6);
+    await clickNthFilterIcon(page, 1);
     const selectAllButton2 = page.getByTestId('ui-options-selection-list-select-all');
     await selectAllButton2.click();
 
     const addFilterButton2 = page.getByTestId('filter-add');
     await addFilterButton2.click();
 
-    const searchResult1 = mockData.content[5];
-    const searchResult2 = mockData.content[6];
     const firstAddedFilter = page.getByTestId(`results-filter-item-${searchResult1.conceptPath}`);
     const secondAddedFilter = page.getByTestId(`results-filter-item-${searchResult2.conceptPath}`);
 
@@ -334,9 +261,9 @@ test.describe('Add Filters', () => {
 
     // When
     const filter = createNumericFilter(
-      mockData.content[2] as SearchResult,
-      mockData.content[2]?.min?.toString(),
-      mockData.content[2]?.max?.toString(),
+      mockData.content[3],
+      mockData.content[3].min?.toString(),
+      mockData.content[3].max?.toString(),
     );
     await clickNthFilterIcon(page, 3);
     await page.getByTestId('filter-numerical-min').fill(filter.min + '');
@@ -363,9 +290,9 @@ test.describe('Add Filters', () => {
 
     // When
     const filter = createNumericFilter(
-      mockData.content[2] as SearchResult,
-      mockData.content[2]?.min?.toString(),
-      mockData.content[2]?.max?.toString(),
+      mockData.content[3],
+      mockData.content[3].min?.toString(),
+      mockData.content[3].max?.toString(),
     );
     await clickNthFilterIcon(page, 3);
     await page.getByTestId('filter-numerical-max').fill(filter.max + '');
@@ -389,9 +316,9 @@ test.describe('Add Filters', () => {
 
     // When
     const filter = createNumericFilter(
-      mockData.content[2] as SearchResult,
-      mockData.content[2].min?.toString(),
-      mockData.content[2].max?.toString(),
+      mockData.content[3],
+      mockData.content[3].min?.toString(),
+      mockData.content[3].max?.toString(),
     );
     await clickNthFilterIcon(page, 3);
     await page.getByTestId('filter-numerical-min').fill(filter.min + '');
@@ -451,11 +378,6 @@ test.describe('Add Filters', () => {
   });
   test('Clicking the remove button removes the filter from the results panel', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -480,11 +402,6 @@ test.describe('Add Filters', () => {
     page,
   }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -508,11 +425,6 @@ test.describe('Add Filters', () => {
   });
   test('Edit modal maintains selected items', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -541,11 +453,6 @@ test.describe('Add Filters', () => {
   });
   test('Edit modal maintains info on the top', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -574,11 +481,6 @@ test.describe('Add Filters', () => {
   });
   test('Edit modal changes the filter', async ({ page }) => {
     // Given
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await mockApiSuccess(page, countResultPath, '9999');
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -622,20 +524,18 @@ test.describe('Add Filters', () => {
   });
 });
 test.describe('Any record of filter', () => {
+  // The folder that holds the first search result. Its tree starts at the study, so the app
+  // counts the folder itself along with the variables in it.
+  const folder = hierarchyResponse[1];
+  const counted = [folder, ...concepts]
+    .map(({ conceptPath }) => conceptPath)
+    .filter((path) => path.startsWith(folder.conceptPath));
+  const summary = `${counted.length} variable(s) in ${folder.name} category`;
   test.use({ storageState: 'tests/end-to-end/.auth/generalUser.json' });
   test.beforeEach(async ({ page }) => {
     await mockApiSuccess(page, facetResultPath, facetsResponse);
     await mockApiSuccess(page, searchResultPath, mockData);
     await mockApiSuccess(page, countResultPath, '9999');
-    await mockApiSuccess(
-      page,
-      `${conceptTreePath}/${mockData.content[0].dataset}?depth=100`,
-      mockDataWithChildren,
-    );
-    await page.route(
-      '*/**/picsure/dictionary/concepts/hierarchy/test_data_set',
-      async (route: Route) => route.fulfill({ json: hierarchyResponse }),
-    );
 
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
@@ -650,7 +550,7 @@ test.describe('Any record of filter', () => {
     // The row clips its content while it slides open. Playwright scrolls a click target into
     // view inside it, and that scroll resets when the slide ends, moving the Add Filter button.
     await expectAnimationsFinished(page.locator('tr.expandable-row'));
-    const secondItem = page.getByTestId('ui-tree-radio-Disease (disease)');
+    const secondItem = page.getByTestId(`ui-tree-radio-${folder.display} (${folder.name})`);
     await secondItem.click();
     const addFilterButton = page.getByTestId('filter-add');
     await addFilterButton.click();
@@ -665,9 +565,7 @@ test.describe('Any record of filter', () => {
     page,
   }) => {
     await expect(page.locator('#results-panel')).toBeVisible();
-    await expect(page.getByTestId(/^results-filter-any-record-of-.*$/)).toHaveText(
-      `${mockDataWithChildren.children.length} variable(s) in disease category`,
-    );
+    await expect(page.getByTestId(/^results-filter-any-record-of-.*$/)).toHaveText(summary);
   });
   test('Clicking the Any Record of filter button opens the modal', async ({ page }) => {
     const addedFilter = page.getByTestId(/^results-filter-any-record-of-.*-trigger$/);
@@ -683,17 +581,15 @@ test.describe('Any record of filter', () => {
     await expect(page.getByTestId('results-any-record-of-view')).toBeVisible();
     const h1 = page.getByTestId('results-any-record-of-view').locator('header').locator('h1');
     await expect(h1).toBeVisible();
-    await expect(h1).toHaveText(
-      `${mockDataWithChildren.children.length} variable(s) in disease category`,
-    );
+    await expect(h1).toHaveText(summary);
   });
   test('Clicking the Any Record of filter modal has the correct variables', async ({ page }) => {
     const addedFilter = page.getByTestId(/^results-filter-any-record-of-.*-trigger$/);
     await addedFilter.click();
     await expect(page.getByTestId('results-any-record-of-view')).toBeVisible();
     const variablesLocator = page.getByTestId('results-any-record-of-view').locator('div');
-    await expect(variablesLocator).toHaveCount(mockDataWithChildren.children.length);
-    await expect(variablesLocator.first()).toHaveText(mockDataWithChildren.children[0].conceptPath);
+    await expect(variablesLocator).toHaveCount(counted.length);
+    await expect(variablesLocator.first()).toHaveText(counted[0]);
   });
   test('Clicking the close button closes the modal', async ({ page }) => {
     const addedFilter = page.getByTestId(/^results-filter-any-record-of-.*-trigger$/);
@@ -770,11 +666,6 @@ test.describe('Query V3 OR features', () => {
   test('sends request with QueryV3 structure', async ({ page }) => {
     // Given
     await mockApiSuccess(page, countResultPath, '9999');
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${detailResponseCat.dataset}`,
-      detailResponseCat,
-    );
     await page.goto('/explorer?search=somedata');
     await userIsLoggedIn(page);
 
@@ -796,23 +687,13 @@ test.describe('Query V3 OR features', () => {
     await userIsLoggedIn(page);
 
     // When
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${mockData.content[5].dataset}`,
-      detailResForAge,
-    );
     await clickNthFilterIcon(page, 5);
     const selectAllButton = page.getByTestId('ui-options-selection-list-select-all');
     await selectAllButton.click();
     const addFilterButton = page.getByTestId('filter-add');
     await addFilterButton.click();
 
-    await mockApiSuccess(
-      page,
-      `${conceptsDetailPath}/${mockData.content[5].dataset}`,
-      detailResForAge2,
-    );
-    await clickNthFilterIcon(page, 6);
+    await clickNthFilterIcon(page, 0);
     const selectAllButton2 = page.getByTestId('ui-options-selection-list-select-all');
     await selectAllButton2.click();
     const addFilterButton2 = page.getByTestId('filter-add');

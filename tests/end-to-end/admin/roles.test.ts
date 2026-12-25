@@ -2,13 +2,13 @@ import { expect, type Locator } from '@playwright/test';
 import { test, mockApiSuccess, mockApiFail, mockApiConfig } from '../custom-context';
 
 import {
-  privileges as mockPrivileges,
-  roles as mockRoles,
   applications as mockApps,
   connections as mockConnections,
   picsureUser,
+  privileges as mockPrivileges,
+  roles as mockRoles,
   userTypes,
-} from '../../support/mock-data';
+} from '../../support/data/users';
 import { expectUniqueIds, userIsLoggedIn } from '../utils';
 
 // Uses the browser's constraint validation state rather than its localized message text

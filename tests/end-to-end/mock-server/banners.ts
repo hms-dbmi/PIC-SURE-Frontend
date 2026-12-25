@@ -1,24 +1,14 @@
 /** Banners, with the lifecycle rules of the operations service's BannerService. */
 import { createHash } from 'node:crypto';
-import type {
-  ActiveBanner,
-  BannerDraft,
-  BannerLifecycle,
-  ManagedBanner,
-} from '#lib/banners/model/banner.ts';
+import type { BannerDraft, BannerLifecycle, ManagedBanner } from '#lib/banners/model/banner.ts';
 import { Picsure, PicsurePaths } from '#lib/api/paths.ts';
+import { bannerSeeds, toActiveBanner } from '../../support/data/banners';
 import { json, on, type RouteContext } from './router';
 import { nextId } from './state';
 
 type Stored = Omit<ManagedBanner, 'lifecycle'>;
 
 const ACTOR = 'test@pic-sure.org';
-const DAY = 24 * 60 * 60 * 1000;
-// The service only takes schedules on whole minutes.
-const daysFromNow = (days: number) => {
-  const time = Date.now() + days * DAY;
-  return new Date(time - (time % 60_000)).toISOString();
-};
 
 let banners: Stored[] = [];
 
@@ -107,109 +97,17 @@ function disable(banner: Stored): Stored {
   return Object.assign(banner, { status: 'DISABLED', disabledAt: now, disabledBy: ACTOR });
 }
 
-/* --- Seed: one of each lifecycle, and two active ones to reorder ----------------------- */
-
-const draft = (fields: Partial<BannerDraft>): BannerDraft => ({
-  htmlContent: '',
-  title: '',
-  appearance: 'PRIMARY',
-  icon: 'INFORMATION',
-  dismissible: true,
-  audience: 'EVERYONE',
-  placement: 'SITE_TOP',
-  pageTargets: [{ kind: 'ALL' }],
-  startAt: null,
-  endAt: null,
-  ...fields,
-});
-
-publish(
-  create(
-    draft({
-      title: 'Mock data',
-      htmlContent:
-        '<p>You are looking at <strong>made-up data</strong> from the local mock server.</p>',
-    }),
-  ),
-);
-publish(
-  create(
-    draft({
-      title: 'New studies',
-      htmlContent: '<p>MESA and CFS were added to the dashboard this week.</p>',
-      appearance: 'SUCCESS',
-      icon: 'SUCCESS',
-      pageTargets: [{ kind: 'SUBTREE', path: '/dashboard' }],
-    }),
-  ),
-);
-publish(
-  create(
-    draft({
-      title: 'Scheduled maintenance',
-      htmlContent: '<p>PIC-SURE will be unavailable for two hours on Saturday morning.</p>',
-      appearance: 'WARNING',
-      icon: 'WARNING',
-      dismissible: false,
-      startAt: daysFromNow(7),
-      endAt: daysFromNow(8),
-    }),
-  ),
-);
-create(
-  draft({
-    title: 'Survey invitation',
-    htmlContent: '<p>Tell us how you use PIC-SURE in a five-minute survey.</p>',
-    appearance: 'TERTIARY',
-    audience: 'SIGNED_IN',
-  }),
-);
-disable(
-  publish(
-    create(
-      draft({
-        title: 'Export delays',
-        htmlContent: '<p>Exports are taking longer than usual. We are looking into it.</p>',
-        appearance: 'ERROR',
-        icon: 'ERROR',
-      }),
-    ),
-  ),
-);
-publish(
-  create(
-    draft({
-      title: 'Office hours',
-      htmlContent: '<p>Join our office hours this Thursday.</p>',
-      appearance: 'SECONDARY',
-      startAt: daysFromNow(-14),
-      endAt: daysFromNow(-7),
-    }),
-  ),
-);
+for (const { status, draft } of bannerSeeds) {
+  const seeded = create(draft);
+  if (status !== 'SAVED') publish(seeded);
+  if (status === 'DISABLED') disable(seeded);
+}
 
 /* --- Routes --------------------------------------------------------------------------- */
 
 on('GET', `/${Picsure.Banners.Active}`, ({ res }) => {
   const active = banners.filter((b) => lifecycleOf(b) === 'ACTIVE').sort(byPriority);
-  json(
-    res,
-    active.map(
-      (b): ActiveBanner => ({
-        uuid: b.uuid,
-        htmlContent: b.htmlContent,
-        title: b.title,
-        appearance: b.appearance,
-        icon: b.icon,
-        dismissible: b.dismissible,
-        audience: b.audience,
-        placement: b.placement,
-        pageTargets: b.pageTargets,
-        priority: b.priority ?? 0,
-        presentationHash: b.presentationHash,
-      }),
-    ),
-  );
+  json(res, active.map(toActiveBanner));
 });
 
 on('GET', `/${Picsure.Banners.Manage}`, ({ res }) => {
