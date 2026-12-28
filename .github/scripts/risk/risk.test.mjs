@@ -11,8 +11,6 @@ import {
   parseLcov,
   diffCoverage,
   renderReport,
-  checkRunPayload,
-  reviewDecision,
 } from './lib.mjs';
 
 const policy = JSON.parse(readFileSync(new URL('../../risk/policy.json', import.meta.url), 'utf8'));
@@ -359,96 +357,11 @@ test('lcov diff coverage counts only executable changed lines, reports missing f
   assert.deepEqual(r.missing, ['src/lib/b.ts']);
 });
 
-test('report renders blockers and the review line', () => {
+test('report renders blockers', () => {
   const body = renderReport({
     result: run([file('package.json', ['x'])]),
     sha: 'abcdef123',
-    reviewText: 'Needs 1 human approval(s)',
   });
   assert.match(body, /needs human review/);
-  assert.match(body, /Review policy:\*\* Needs 1 human/);
-});
-
-// ---- review policy ------------------------------------------------
-test('check run stays in progress while pending and completes otherwise', () => {
-  const result = run([file('README.md', ['x'])]);
-  const payload = (state) =>
-    checkRunPayload({
-      name: 'Review policy',
-      sha: 'sha1',
-      result,
-      review: { state, description: 'd' },
-    });
-  assert.deepEqual(
-    [payload('pending'), payload('success'), payload('failure')].map((p) => [
-      p.status,
-      p.conclusion,
-    ]),
-    [
-      ['in_progress', undefined],
-      ['completed', 'success'],
-      ['completed', 'failure'],
-    ],
-  );
-  assert.equal(payload('success').head_sha, 'sha1');
-  assert.match(payload('success').output.summary, /Risk: low/);
-});
-
-const rv = (login, state, commit_id = 'sha1', type = 'User') => ({
-  user: { login, type },
-  state,
-  commit_id,
-});
-const headPr = { user: { login: 'author' }, head: { sha: 'sha1' } };
-const decide = (reviews, risk) => reviewDecision({ pr: headPr, reviews, risk, policy });
-
-test('risk:low waives review; risk:needs-review needs a human approval', () => {
-  assert.equal(decide([], 'low').state, 'success');
-  assert.equal(decide([], 'review').state, 'pending');
-  assert.equal(decide([rv('alice', 'APPROVED')], 'review').state, 'success');
-});
-
-test('approvals must be from a human, not the author, on the current commit', () => {
-  const latestOnly = {
-    ...policy,
-    review: { ...policy.review, requireApprovalOnLatestCommit: true },
-  };
-  const decideLatest = (reviews, risk) =>
-    reviewDecision({ pr: headPr, reviews, risk, policy: latestOnly });
-  assert.equal(decide([rv('author', 'APPROVED')], 'review').state, 'pending');
-  assert.equal(decide([rv('some-bot', 'APPROVED', 'sha1', 'Bot')], 'review').state, 'pending');
-  assert.equal(decideLatest([rv('alice', 'APPROVED', 'old-sha')], 'review').state, 'pending');
-});
-
-test('requireApprovalOnLatestCommit: false accepts an approval on an older commit', () => {
-  const anyCommit = {
-    ...policy,
-    review: { ...policy.review, requireApprovalOnLatestCommit: false },
-  };
-  const decideAny = (reviews, risk) =>
-    reviewDecision({ pr: headPr, reviews, risk, policy: anyCommit });
-  assert.equal(decideAny([rv('alice', 'APPROVED', 'old-sha')], 'review').state, 'success');
-  assert.equal(decideAny([rv('author', 'APPROVED', 'old-sha')], 'review').state, 'pending');
-  assert.equal(
-    decideAny([rv('alice', 'APPROVED', 'old-sha'), rv('alice', 'DISMISSED', 'old-sha')], 'review')
-      .state,
-    'pending',
-  );
-  assert.equal(
-    decideAny([rv('bob', 'CHANGES_REQUESTED'), rv('alice', 'APPROVED', 'old-sha')], 'review').state,
-    'failure',
-  );
-  assert.doesNotMatch(decideAny([], 'review').description, /latest commit/);
-});
-
-test('dismissed approvals and change requests are respected, even on risk:low', () => {
-  assert.equal(
-    decide([rv('alice', 'APPROVED'), rv('alice', 'DISMISSED')], 'review').state,
-    'pending',
-  );
-  assert.equal(decide([rv('bob', 'CHANGES_REQUESTED')], 'low').state, 'failure');
-  assert.equal(
-    decide([rv('bob', 'CHANGES_REQUESTED'), rv('bob', 'APPROVED')], 'review').state,
-    'success',
-  );
+  assert.match(body, /`category:build`/);
 });

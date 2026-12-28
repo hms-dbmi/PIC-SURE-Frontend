@@ -24,7 +24,7 @@ updates:
       - dependency-name: 'node'
         update-types: ['version-update:semver-major']
 
-  # Tools the risk workflows run (jscpd). Also under .github/, so always human-reviewed.
+  # Tools the risk workflows run (jscpd). Also under .github/, so always labelled risk:needs-review.
   - package-ecosystem: 'npm'
     directory: '/.github/scripts/risk'
     schedule:
