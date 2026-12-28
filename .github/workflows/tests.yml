@@ -4,9 +4,7 @@ on:
     branches: [main]
   pull_request:
 
-# Jobs here run PR code, so none may hold checks: write, or test code could post a fake
-# "Review policy" check as the GitHub Actions app. A PR that adds its own workflow is not
-# stopped here; code-owner review of .github/ is (see .github/RISK_REVIEW.md).
+# Jobs here run PR code, so the token stays read-only.
 permissions:
   contents: read
 
@@ -195,7 +193,7 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # Unit tests for the risk classifier and review-policy scripts. Needs no dependencies, so it
+  # Unit tests for the risk scripts. Needs no dependencies, so it
   # runs on every PR and push; without it a change to .github/scripts/risk or policy.json could
   # break the classifier unnoticed.
   risk-scripts:
