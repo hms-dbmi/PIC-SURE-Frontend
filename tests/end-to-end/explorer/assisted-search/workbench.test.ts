@@ -350,6 +350,56 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     expect(requests[1]).toMatch(/format=py/);
   });
 
+  test('asks for a draft report, then downloads it and says it contains results', async ({
+    page,
+  }) => {
+    const headings = ['Introduction', 'Methods', 'Results', 'Discussion', 'Conclusion'];
+    const chart = { output_type: 'display_data', metadata: {}, data: { 'image/png': PNG_1X1 } };
+    const report = {
+      cells: [
+        ...headings.map((h) => ({ cell_type: 'markdown', source: `## ${h}` })),
+        { cell_type: 'code', source: 'df.plot()', outputs: [chart] },
+      ],
+    };
+    const sent: string[] = [];
+    await page.route(workbenchPath, (route) => {
+      sent.push(route.request().postDataJSON().message);
+      return route.fulfill({
+        json: /draft report/.test(sent.at(-1)!)
+          ? { response: 'It is ready.', report: 'ready' }
+          : {
+              response: 'Ran it.',
+              report: 'available',
+              cells: [
+                { cellId: 'c1', language: 'python', code: 'df.plot()', outcome: 'SUCCEEDED' },
+              ],
+            },
+      });
+    });
+    const requests: string[] = [];
+    await page.route('**/picsure/ai/workbench/download*', (route) => {
+      requests.push(new URL(route.request().url()).search);
+      return route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+        body: JSON.stringify(report),
+      });
+    });
+    await openChat(page);
+    await ask(page, 'analyse my cohort');
+    await openWorkspace(page);
+    await page.getByTestId('workbench-report').click();
+    const saved = page.waitForEvent('download');
+    await page.getByTestId('workbench-download-report').click();
+    const file = await saved;
+
+    expect(sent.at(-1)).toBe('Write a draft report of this analysis.');
+    expect(requests).toEqual([expect.stringMatching(/conversationId=.+&format=report/)]);
+    expect(file.suggestedFilename()).toBe('draft-report.ipynb');
+    expect(JSON.parse(await readFile((await file.path())!, 'utf8'))).toEqual(report);
+    await expect(page.getByTestId('workbench-download-note')).toContainText('It contains results');
+  });
+
   test('a failed download shows the service’s message and the chat stays usable', async ({
     page,
   }) => {

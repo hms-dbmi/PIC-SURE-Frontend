@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   ChatRequest,
   ChatResponse,
+  ReportState,
   SavedChat,
   ScreenPart,
   ScreenState,
@@ -78,6 +79,7 @@ const forStorage = (m: ChatMessage): ChatMessage => {
   const saved = { ...m, text: '' };
   delete saved.notice;
   delete saved.unfinished;
+  delete saved.report;
   delete saved.cells;
   delete saved.cohortLoads;
   delete saved.updates;
@@ -91,6 +93,9 @@ const forStorage = (m: ChatMessage): ChatMessage => {
   }
   return saved;
 };
+
+// Anything else is ignored rather than failing the reply it came with.
+const isReportState = (v: unknown): v is ReportState => v === 'available' || v === 'ready';
 
 /** Raised when the stored reply never turned up within the polling budget. */
 class TurnTimedOut extends Error {
@@ -314,6 +319,8 @@ export class ChatSession {
               else delete reply.updates;
               if (result.unfinished) reply.unfinished = true;
               else delete reply.unfinished;
+              if (isReportState(result.report)) reply.report = result.report;
+              else delete reply.report;
             } else {
               reply.text = REPLY_NOT_LOADED;
               reply.unloaded = true;
@@ -328,6 +335,7 @@ export class ChatSession {
                 'cohortLoads',
                 'updates',
                 'unfinished',
+                'report',
                 'changed',
                 'before',
                 'after',
@@ -401,6 +409,12 @@ export class ChatSession {
   /** Whether a reply in the thread has cells whose session is still open. */
   get workbenchOpen(): boolean {
     return this.messages.some((m) => m.cells?.length && !m.sessionClosed);
+  }
+
+  /** Whether the open session's analysis can have a draft report, as the last reply said. */
+  get reportState(): ReportState | undefined {
+    if (!this.workbenchOpen) return undefined;
+    return this.messages.findLast((m) => m.role === 'assistant' && !m.failed)?.report;
   }
 
   /** Whether every reply that ran code belongs to a session the researcher closed. */
@@ -633,6 +647,7 @@ export class ChatSession {
     if (response.cohortLoads?.length) reply.cohortLoads = response.cohortLoads;
     if (response.updates?.length) reply.updates = response.updates;
     if (response.unfinished) reply.unfinished = true;
+    if (isReportState(response.report)) reply.report = response.report;
     this.#deps.log?.('chat.response', { requestId, changed: partsOf(changes) });
 
     if (partsOf(changes).length) {

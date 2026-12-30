@@ -121,6 +121,12 @@
     form?.querySelector('textarea')?.focus();
   }
 
+  // Like `carryOn`: the button is disabled while the report is written, so focus leaves it.
+  function writeReport() {
+    void session.send('Write a draft report of this analysis.');
+    form?.querySelector('textarea')?.focus();
+  }
+
   let form: HTMLElement | undefined = $state();
   let openButton: HTMLElement | undefined = $state();
   let back: HTMLElement | undefined = $state();
@@ -183,6 +189,8 @@
     closed={session.workbenchClosed}
     busy={session.pending}
     onclosed={() => session.markWorkbenchClosed()}
+    report={session.reportState}
+    onreport={writeReport}
     {controls}
   />
 {/snippet}

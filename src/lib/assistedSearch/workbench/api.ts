@@ -138,9 +138,10 @@ export async function fetchView(viewRef: string, signal?: AbortSignal): Promise<
   throw new Error('Unexpected view');
 }
 
-export type DownloadFormat = 'ipynb' | 'py';
+/** `report` is the draft report, a notebook that holds results; the others hold code only. */
+export type DownloadFormat = 'ipynb' | 'py' | 'report';
 
-/** `octet-stream`, so `request` returns bytes. 404: conversation gone; 422: no kept cells, with a message. */
+/** `octet-stream`, so `request` returns bytes. 404: conversation gone; 422: nothing to download, with a message. */
 export async function downloadCode(
   conversationId: string,
   format: DownloadFormat,

@@ -48,7 +48,12 @@ export type ChatResponse = {
   updates?: TurnUpdate[];
   /** The turn ran out of steps and kept what it had: sending "continue" carries on from it. */
   unfinished?: boolean;
+  /** Workbench turns only, where draft reports are switched on. */
+  report?: ReportState;
 };
+
+/** Whether a draft report of the analysis could be written, or is written and can be downloaded. */
+export type ReportState = 'available' | 'ready';
 
 export type ChatMessage = {
   /** The turn's requestId, shared by the user message and its reply. */
@@ -68,6 +73,8 @@ export type ChatMessage = {
   updates?: TurnUpdate[];
   /** Fetched back with the reply, never saved. */
   unfinished?: boolean;
+  /** Fetched back with the reply, never saved. */
+  report?: ReportState;
   /** Parts of the screen this reply changed. */
   changed?: ScreenPart[];
   /** The screen as it was before this reply changed it. */

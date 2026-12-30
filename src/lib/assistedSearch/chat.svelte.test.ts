@@ -1954,6 +1954,39 @@ describe('attaching a paper', () => {
     expect(again.messages[1].unfinished).toBe(true);
   });
 
+  it('knows from the last good reply whether a report can be had, never saves it, and learns it again', async () => {
+    const store = memoryStore();
+    const cells = [
+      { cellId: 'c1', language: 'python' as const, code: 'x', outcome: 'SUCCEEDED' as const },
+    ];
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ response: 'Done.', cells, report: 'available' })
+      .mockResolvedValueOnce({ response: 'Written.', report: 'ready' })
+      .mockRejectedValueOnce({ status: 500 })
+      .mockResolvedValueOnce({ response: 'Odd.', report: 'maybe' });
+    const { chat } = withUpload({ store, send });
+    expect(chat.reportState).toBeUndefined();
+    await chat.send('analyse');
+    expect(chat.reportState).toBe('available');
+    await chat.send('write it up');
+    expect(chat.reportState).toBe('ready');
+    expect(JSON.stringify(store.current())).not.toContain('"report"');
+
+    const { chat: again } = withUpload({
+      store,
+      fetchResult: vi.fn(async () => ({ response: 'Done.', cells, report: 'ready' as const })),
+    });
+    await again.restore();
+    expect(again.reportState).toBe('ready');
+
+    await chat.send('fail');
+    expect(chat.reportState).toBe('ready');
+    await chat.send('odd');
+    expect(chat.messages.at(-1)?.text).toBe('Odd.');
+    expect(chat.reportState).toBeUndefined();
+  });
+
   it('forgets a paper the service no longer has, says so, and takes another', async () => {
     const store = memoryStore();
     const send = vi

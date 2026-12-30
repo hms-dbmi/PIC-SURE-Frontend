@@ -93,6 +93,25 @@ describe('ChatWindow workbench actions', () => {
   });
 });
 
+describe('ChatWindow draft report', () => {
+  it('asks the assistant for one, then offers it, and neither once the session is closed', async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ ...reply, report: 'available' })
+      .mockResolvedValueOnce({ response: 'It is ready.', report: 'ready' });
+    const chat = chatSession(reply, { send });
+    await ask(chat);
+    await open();
+    await fireEvent.click(screen.getByTestId('workbench-report'));
+    expect(send.mock.lastCall![0].message).toBe('Write a draft report of this analysis.');
+    await screen.findByTestId('workbench-download-report');
+    expect(screen.queryByTestId('workbench-report')).toBeNull();
+
+    chat.markWorkbenchClosed();
+    await waitFor(() => expect(screen.queryByTestId('workbench-download-report')).toBeNull());
+  });
+});
+
 describe('ChatWindow while a turn runs', () => {
   function slowSession() {
     let answer!: (r: ChatResponse) => void;

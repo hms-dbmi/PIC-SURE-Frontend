@@ -469,6 +469,7 @@ interface ChatBody {
 
 interface ChatReply {
   unfinished?: boolean;
+  report?: 'available' | 'ready';
   response: string;
   facets?: { category: string; name: string }[];
   search?: string;
@@ -594,7 +595,8 @@ on('GET', path(`${Picsure.Chat}/:requestId`), ({ params, res }) => {
  * withheld item, one that timed out, one replaced and one dropped (the replaced one's output is gone,
  * a 404), and a cohort load. Each cell's output is served by GET /picsure/ai/workbench/view/:ref.
  * GET /picsure/ai/workbench/download?conversationId=&format=ipynb|py returns the kept code of a
- * conversation that has had a workbench turn; DELETE /picsure/ai/workbench/session closes the
+ * conversation that has had a workbench turn, and format=report a draft report once a message with
+ * "draft report" has been answered (every analysis reply says one is available); DELETE /picsure/ai/workbench/session closes the
  * session, after which every view is a 404 until the next workbench turn. Replies are kept by
  * requestId like the plain chat. A message with "slow" is answered after 6s; until then
  * GET /picsure/ai/workbench/chat/:requestId is a 202 with one update and a cell that runs for 4s.
@@ -665,6 +667,8 @@ const UNFINISHED_REPLY =
   'I reached the step limit for this message before the analysis was finished. Say "continue" to carry on.';
 
 const workbenchReply = (message: string): ChatReply => {
+  if (/draft report/i.test(message))
+    return { response: 'The draft report is ready to download.', report: 'ready' };
   if (/unfinished/i.test(message)) return { response: UNFINISHED_REPLY, unfinished: true };
   if (!/analy|plot|table|\bcell/i.test(message)) return cannedReply(message);
   const code = (cellId: string, text: string) => ({
@@ -675,6 +679,7 @@ const workbenchReply = (message: string): ChatReply => {
   });
   return {
     response: 'I loaded your cohort and ran the analysis.',
+    report: 'available',
     cohortLoads: [{ rows: 1204, columns: 7 }],
     cells: [
       { ...code('c1', 'df.head(120)'), viewRef: 'view-table' },
@@ -712,6 +717,8 @@ const workbenchProgress = (startedAt: number) => {
 };
 
 const workbenchConversations = new Set<string>();
+/** Conversations whose last analysis has a draft report. */
+const workbenchReports = new Set<string>();
 let workbenchSessionClosed = false;
 
 on('POST', path(Picsure.WorkbenchChat), async ({ body, res }) => {
@@ -738,6 +745,8 @@ on('POST', path(Picsure.WorkbenchChat), async ({ body, res }) => {
   const reply = paperId
     ? { ...workbenchReply('analyse'), updates: WORKBENCH_UPDATES }
     : workbenchReply(message);
+  if (conversationId && reply.report === 'ready') workbenchReports.add(conversationId);
+  else if (conversationId && reply.report) workbenchReports.delete(conversationId);
   if (requestId) {
     workbenchReplies.set(requestId, reply);
     if (workbenchReplies.size > CHAT_HISTORY_MAX)
@@ -801,6 +810,23 @@ function notebookOf(code: string[]): string {
   });
 }
 
+function reportNotebook(): string {
+  const notebook = JSON.parse(notebookOf(['df.age.plot.hist()']));
+  const markdown = (source: string) => ({ cell_type: 'markdown', metadata: {}, source });
+  const [chart] = notebook.cells;
+  chart.outputs = [
+    { output_type: 'display_data', metadata: {}, data: { 'image/png': HISTOGRAM_PNG } },
+  ];
+  const headings = ['Introduction', 'Methods', 'Results', 'Discussion', 'Conclusion', 'References'];
+  notebook.cells = [
+    markdown('# Age in the cohort'),
+    ...headings.flatMap((h) =>
+      h === 'Results' ? [markdown(`## ${h}`), chart] : [markdown(`## ${h}`)],
+    ),
+  ];
+  return JSON.stringify(notebook);
+}
+
 on('GET', path(Picsure.WorkbenchDownload), ({ query, res }) => {
   const conversationId = query.get('conversationId') ?? '';
   const format = query.get('format');
@@ -808,11 +834,20 @@ on('GET', path(Picsure.WorkbenchDownload), ({ query, res }) => {
     json(res, { message: 'No analysis session for this conversation.' }, 404);
     return;
   }
-  if (format !== 'ipynb' && format !== 'py') {
-    json(res, { message: 'format must be ipynb or py' }, 400);
+  if (format !== 'ipynb' && format !== 'py' && format !== 'report') {
+    json(res, { message: 'format must be ipynb, py or report' }, 400);
     return;
   }
-  const body = format === 'py' ? KEPT_CODE.join('\n\n') + '\n' : notebookOf(KEPT_CODE);
+  if (format === 'report' && !workbenchReports.has(conversationId)) {
+    json(res, { message: 'There is no draft report ready. Ask the assistant to write one.' }, 422);
+    return;
+  }
+  const body =
+    format === 'report'
+      ? reportNotebook()
+      : format === 'py'
+        ? KEPT_CODE.join('\n\n') + '\n'
+        : notebookOf(KEPT_CODE);
   res.writeHead(200, { 'content-type': 'application/octet-stream' });
   res.end(body);
 });
