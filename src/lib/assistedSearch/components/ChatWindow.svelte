@@ -11,6 +11,7 @@
   import { assistedSearchEnabled } from '../enabled.ts';
   import ChatInput from './ChatInput.svelte';
   import ChatMessage from './ChatMessage.svelte';
+  import NextStep from '../workbench/NextStep.svelte';
   import TurnProgress from '../workbench/TurnProgress.svelte';
   import PaperAttachButton from '../workbench/PaperAttachButton.svelte';
   import PaperAttachment from '../workbench/PaperAttachment.svelte';
@@ -121,11 +122,15 @@
     form?.querySelector('textarea')?.focus();
   }
 
-  // Like `carryOn`: the button is disabled while the report is written, so focus leaves it.
   function writeReport() {
     void session.send('Write a draft report of this analysis.');
     form?.querySelector('textarea')?.focus();
   }
+
+  // What can follow the last reply, offered by the message box. Without a report to offer, Continue
+  // stays under the reply.
+  const idle = $derived(!session.pending && !session.attaching);
+  const nextReport = $derived(workbench && idle ? session.reportState : undefined);
 
   let form: HTMLElement | undefined = $state();
   let openButton: HTMLElement | undefined = $state();
@@ -189,8 +194,6 @@
     closed={session.workbenchClosed}
     busy={session.pending}
     onclosed={() => session.markWorkbenchClosed()}
-    report={session.reportState}
-    onreport={writeReport}
     {controls}
   />
 {/snippet}
@@ -290,7 +293,7 @@
             cellsBefore={cellsBefore[i]}
             compact={!session.workspace}
             onopen={() => openWorkspace(message.id)}
-            oncontinue={i === session.messages.length - 1 && !session.pending && !session.attaching
+            oncontinue={i === session.messages.length - 1 && idle && !nextReport
               ? carryOn
               : undefined}
           />
@@ -325,6 +328,15 @@
           <div class="px-3">{@render workbenchActions(false)}</div>
         {/if}
         <PaperAttachment paper={session.paper} error={session.paperError} />
+        {#if nextReport}
+          <NextStep
+            conversationId={session.conversationId}
+            report={nextReport}
+            unfinished={session.messages.at(-1)?.unfinished ?? false}
+            oncontinue={carryOn}
+            onreport={writeReport}
+          />
+        {/if}
       {/if}
       <ChatInput
         pending={session.pending}

@@ -101,7 +101,7 @@ describe('ChatWindow draft report', () => {
       .mockResolvedValueOnce({ response: 'It is ready.', report: 'ready' });
     const chat = chatSession(reply, { send });
     await ask(chat);
-    await open();
+    // In the small panel too, not only the workspace.
     await fireEvent.click(screen.getByTestId('workbench-report'));
     expect(send.mock.lastCall![0].message).toBe('Write a draft report of this analysis.');
     await screen.findByTestId('workbench-download-report');
@@ -109,6 +109,30 @@ describe('ChatWindow draft report', () => {
 
     chat.markWorkbenchClosed();
     await waitFor(() => expect(screen.queryByTestId('workbench-download-report')).toBeNull());
+  });
+});
+
+describe('ChatWindow next step', () => {
+  const continues = () => screen.queryAllByTestId('explorer-assistant-continue');
+
+  it('offers a report beside a single Continue while there is more to do, and neither during a turn', async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ ...reply, unfinished: true, report: 'available' })
+      .mockReturnValueOnce(new Promise(() => {}));
+    await ask(chatSession(reply, { send }));
+    expect(screen.getByTestId('workbench-report')).toBeTruthy();
+    expect(continues()).toHaveLength(1);
+    await fireEvent.click(continues()[0]);
+    expect(send.mock.lastCall![0].message).toBe('continue');
+    expect(document.activeElement).toBe(screen.getByTestId('explorer-assistant-input'));
+    expect(screen.queryByTestId('workbench-next-step')).toBeNull();
+  });
+
+  it('keeps Continue under the reply when there is no report to offer', async () => {
+    await ask(chatSession({ ...reply, unfinished: true }));
+    expect(screen.queryByTestId('workbench-next-step')).toBeNull();
+    expect(continues()).toHaveLength(1);
   });
 });
 

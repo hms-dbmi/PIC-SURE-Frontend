@@ -125,60 +125,6 @@ describe('WorkbenchActions', () => {
     await waitFor(() => expect(screen.queryByTestId('workbench-action-error')).toBeNull());
   });
 
-  it('offers no report unless the service does', () => {
-    render(WorkbenchActions, props());
-    expect(screen.queryByTestId('workbench-report')).toBeNull();
-    expect(screen.queryByTestId('workbench-download-report')).toBeNull();
-  });
-
-  it('asks for a draft report when one can be written', async () => {
-    const onreport = vi.fn();
-    render(WorkbenchActions, props({ report: 'available', onreport }));
-    expect(screen.queryByTestId('workbench-download-report')).toBeNull();
-    await fireEvent.click(screen.getByTestId('workbench-report'));
-    expect(onreport).toHaveBeenCalledTimes(1);
-    expect(api.downloadCode).not.toHaveBeenCalled();
-  });
-
-  it('downloads a ready report, and says it contains results', async () => {
-    render(WorkbenchActions, props({ report: 'ready' }));
-    expect(screen.queryByTestId('workbench-report')).toBeNull();
-    await fireEvent.click(screen.getByTestId('workbench-download-report'));
-    await waitFor(() => expect(saved).toEqual([{ name: 'draft-report.ipynb' }]));
-    expect(api.downloadCode).toHaveBeenCalledWith('conv-1', 'report');
-    expect(screen.getByTestId('workbench-download-note').textContent?.trim()).toBe(
-      'Downloaded the draft report. It contains results, so share it only as the rules for this data allow.',
-    );
-    await pick('py');
-    await waitFor(() =>
-      expect(screen.getByTestId('workbench-download-note').textContent).toMatch(/code only/),
-    );
-  });
-
-  it('shows why a report was refused, and names the report in its own errors', async () => {
-    api.downloadCode.mockRejectedValueOnce({ status: 422, body: { message: 'Not in memory.' } });
-    render(WorkbenchActions, props({ report: 'ready' }));
-    await fireEvent.click(screen.getByTestId('workbench-download-report'));
-    expect((await screen.findByTestId('workbench-action-error')).textContent).toContain(
-      'Not in memory.',
-    );
-    api.downloadCode.mockRejectedValueOnce(new Error('network'));
-    await fireEvent.click(screen.getByTestId('workbench-download-report'));
-    await waitFor(() =>
-      expect(screen.getByTestId('workbench-action-error').textContent).toContain(
-        'The report could not be downloaded.',
-      ),
-    );
-  });
-
-  it.each([
-    ['available', 'workbench-report'],
-    ['ready', 'workbench-download-report'],
-  ])('disables the %s report button while a turn is running', (report, id) => {
-    render(WorkbenchActions, props({ busy: true, report }));
-    expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true);
-  });
-
   it('disables the actions while a turn is running', () => {
     render(WorkbenchActions, props({ busy: true }));
     for (const id of ['workbench-download-trigger', 'workbench-close']) {

@@ -397,7 +397,7 @@ test.describe('Analysis workbench, flag on, with the privilege', () => {
     expect(requests).toEqual([expect.stringMatching(/conversationId=.+&format=report/)]);
     expect(file.suggestedFilename()).toBe('draft-report.ipynb');
     expect(JSON.parse(await readFile((await file.path())!, 'utf8'))).toEqual(report);
-    await expect(page.getByTestId('workbench-download-note')).toContainText('It contains results');
+    await expect(page.getByTestId('workbench-report-note')).toContainText('It contains results');
   });
 
   test('a failed download shows the service’s message and the chat stays usable', async ({
